@@ -245,65 +245,107 @@ function bind_location_link(frm) {
 }
 
 
+// Fixed top banner: a summary card that stays visible above the tab bar on
+// every tab. Frappe puts fields placed before the first Tab Break into an
+// implicit "Details" tab, so a truly always-visible header cannot be a
+// doctype field — it is injected here by JS and re-rendered on refresh.
+// The visit_summary HTML field is hidden in the doctype; this banner is
+// the only visible rendering of the summary (no duplicate).
+function ensure_top_banner(frm) {
+	let banner = frm.$wrapper.find(".inst-top-banner");
+	if (banner.length) return banner;
+	banner = $('<div class="inst-top-banner">');
+	const layout = frm.$wrapper.find(".form-layout");
+	if (layout.length) {
+		layout.before(banner);
+	} else {
+		frm.$wrapper.prepend(banner);
+	}
+	return banner;
+}
+
 function render_visit_summary(frm) {
-        const field = frm.fields_dict.visit_summary;
-        if (!field) return;
-        field.$wrapper.empty();
-        if (frm.is_new() || !frm.doc.customer) return;
-        const summary = frm.doc.__onload && frm.doc.__onload.visit_summary;
-        if (!summary) return;
-        const safe = (value) => frappe.utils.escape_html(String(value));
-        const money = (amount) => amount == null ? __("Pending confirmation") :
-                format_currency(amount, summary.currency);
-        const phone = (frm.doc.customer_phone || "").trim();
-        const plain = new DOMParser().parseFromString(frm.doc.customer_address || "", "text/html");
-        plain.querySelectorAll("br").forEach((br) => br.replaceWith(", "));
-        const address = plain.body.textContent.trim();
-        const cell = (label, value) => `<div><div class="text-muted">${safe(__(label))}</div><strong>${value}</strong></div>`;
-        field.$wrapper.html(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:1rem;margin:0 0 1rem;padding:1rem;background:var(--subtle-fg);border-radius:var(--border-radius)">
-                ${cell("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
-                ${cell("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}">${safe(phone)}</a>` : "&ndash;")}
-                ${cell("Customer address", address ? `<div style="line-height:1.35;max-height:2.7em;overflow:auto" tabindex="0">${safe(address)}</div>` : "&ndash;")}
-                ${cell("Planned installations", safe(summary.installation_count))}
-                ${cell("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div class="small text-muted">${safe(__(summary.collection_basis))}</div>` : ""))}
-                ${cell("Amount received", money(summary.amount_received))}
-        </div>`);
-        frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
-                .css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
-        const options = frm.doc.__onload.collection_options;
-        if (frm.doc.status === "Cancelled" || !options?.can_record) return;
-        const ready = options.collectors.length > 0 && options.modes.length > 0;
-        const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
-        const form = $(`<form style="display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin-bottom:1rem">
-                <label>${safe(__("Received from customer"))}<input class="form-control" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
-                <label>${safe(__("Payment method"))}<select class="form-control" name="mode_of_payment" required>${!options.default_mode ? option("", __("Choose payment method")) : ""}${options.modes.map((mode) => option(mode, __(mode))).join("")}</select></label>
-                <label>${safe(__("Collector"))}<select class="form-control" name="collector" required>${options.collectors.length !== 1 ? option("", __("Choose collector")) : ""}${options.collectors.map((row) => option(row.value, row.label)).join("")}</select></label>
-                <button type="submit" class="btn btn-primary" ${ready ? "" : "disabled"}>${safe(__("Record receipt"))}</button>
-        </form>`);
-        if (options.default_mode) form.find('[name="mode_of_payment"]').val(options.default_mode);
-        field.$wrapper.append(form);
-        if (!ready) {
-                const message = options.modes.length
-                        ? __("Assign a technician or driver to this work order to record collection.")
-                        : __("Enable a payment method to record collection.");
-                field.$wrapper.append($("<div>").addClass("small text-muted").text(message));
-        }
-        form.on("submit", async (event) => {
-                event.preventDefault();
-                const values = Object.fromEntries(new FormData(form[0]));
-                const button = form.find("button").prop("disabled", true);
-                try {
-                        const response = await frappe.call({
-                                method: "installations.installations.api.visit_summary.record_collection",
-                                args: { ...values, work_order: frm.doc.name },
-                        });
-                        frm.doc.__onload.visit_summary = response.message.summary;
-                        render_visit_summary(frm);
-                        frappe.show_alert({ message: __("Receipt recorded"), indicator: "green" });
-                } finally {
-                        button.prop("disabled", false);
-                }
-        });
+	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
+		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
+	const banner = ensure_top_banner(frm);
+	banner.empty();
+	if (frm.is_new() || !frm.doc.customer) return;
+	const summary = frm.doc.__onload && frm.doc.__onload.visit_summary;
+	if (!summary) return;
+	const safe = (value) => frappe.utils.escape_html(String(value));
+	const money = (amount) => amount == null ? __("Pending confirmation") :
+		format_currency(amount, summary.currency);
+	const phone = (frm.doc.customer_phone || "").trim();
+	const plain = new DOMParser().parseFromString(frm.doc.customer_address || "", "text/html");
+	plain.querySelectorAll("br").forEach((br) => br.replaceWith(", "));
+	const address = plain.body.textContent.trim();
+	// Clean stat item: small caps muted label above a large bold value.
+	const stat = (label, value, color) => `<div>
+		<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#6c7680;margin-bottom:4px">${safe(__(label))}</div>
+		<div style="font-size:18px;font-weight:700;line-height:1.3;color:${color || "#1f272e"}">${value}</div>
+	</div>`;
+	const received = Number(summary.amount_received) || 0;
+	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
+		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
+			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
+			${stat("Planned installations", safe(summary.installation_count))}
+			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}
+			${stat("Amount received", money(summary.amount_received), received > 0 ? "#18794e" : "#6c7680")}
+		</div>
+		<div class="inst-customer-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;padding:10px 12px;border:1px solid #e3eaf2;border-radius:8px;background:#f8fafc;color:#2490ef;font-weight:700;font-size:13px">
+			<span class="inst-customer-chevron" style="font-size:14px;line-height:1">▸</span>
+			<span>${safe(__("Customer Details"))}</span>
+			<span style="color:#6c7680;font-weight:400;font-size:12px">${safe(__("Phone and address"))}</span>
+		</div>
+		<div class="inst-customer-body" style="display:none;margin-top:14px">
+			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
+				${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
+				${stat("Customer address", address ? `<div style="line-height:1.4;font-size:15px">${safe(address)}</div>` : "&ndash;")}
+			</div>
+		</div>
+	</div>`);
+	banner.append(card);
+	card.find(".inst-customer-toggle").on("click", () => {
+		const body = card.find(".inst-customer-body");
+		const chevron = card.find(".inst-customer-chevron");
+		const open = body.is(":visible");
+		body.toggle(!open);
+		chevron.text(open ? "▸" : "▾");
+	});
+	const options = frm.doc.__onload.collection_options;
+	if (frm.doc.status === "Cancelled" || !options?.can_record) return;
+	const ready = options.collectors.length > 0 && options.modes.length > 0;
+	const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
+	const form = $(`<form style="display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin-top:14px;padding-top:14px;border-top:1px solid #eef1f5">
+		<label>${safe(__("Received from customer"))}<input class="form-control" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+		<label>${safe(__("Payment method"))}<select class="form-control" name="mode_of_payment" required>${!options.default_mode ? option("", __("Choose payment method")) : ""}${options.modes.map((mode) => option(mode, __(mode))).join("")}</select></label>
+		<label>${safe(__("Collector"))}<select class="form-control" name="collector" required>${options.collectors.length !== 1 ? option("", __("Choose collector")) : ""}${options.collectors.map((row) => option(row.value, row.label)).join("")}</select></label>
+		<button type="submit" class="btn btn-primary" ${ready ? "" : "disabled"}>${safe(__("Record receipt"))}</button>
+	</form>`);
+	if (options.default_mode) form.find('[name="mode_of_payment"]').val(options.default_mode);
+	card.append(form);
+	if (!ready) {
+		const message = options.modes.length
+			? __("Assign a technician or driver to this work order to record collection.")
+			: __("Enable a payment method to record collection.");
+		card.append($("<div>").addClass("small text-muted").text(message));
+	}
+	form.on("submit", async (event) => {
+		event.preventDefault();
+		const values = Object.fromEntries(new FormData(form[0]));
+		const button = form.find("button").prop("disabled", true);
+		try {
+			const response = await frappe.call({
+				method: "installations.installations.api.visit_summary.record_collection",
+				args: { ...values, work_order: frm.doc.name },
+			});
+			frm.doc.__onload.visit_summary = response.message.summary;
+			render_visit_summary(frm);
+			frappe.show_alert({ message: __("Receipt recorded"), indicator: "green" });
+		} finally {
+			button.prop("disabled", false);
+		}
+	});
 }
 
 function update_additional_service_total(cdt, cdn) {

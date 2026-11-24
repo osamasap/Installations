@@ -52,13 +52,19 @@
  ],
  "fields": [
   {
+   "fieldname": "tab_supervisor",
+   "fieldtype": "Tab Break",
+   "label": "Supervisor",
+   "idx": 1
+  },
+  {
    "fieldname": "naming_series",
    "fieldtype": "Select",
    "label": "Series",
    "no_copy": 1,
    "options": "WO-.YYYY.-",
    "reqd": 1,
-   "idx": 1
+   "idx": 2
   },
   {
    "fieldname": "customer",
@@ -68,22 +74,27 @@
    "label": "Customer",
    "options": "Customer",
    "reqd": 1,
-   "idx": 2
+   "idx": 3
   },
   {
-   "fieldname": "sales_invoice",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Sales Invoice",
-   "options": "Sales Invoice",
-   "idx": 3
+   "fieldname": "customer_phone",
+   "fieldtype": "Data",
+   "label": "Customer Phone",
+   "idx": 4
+  },
+  {
+   "fieldname": "customer_address",
+   "fieldtype": "Small Text",
+   "label": "Customer Address",
+   "max_height": "48px",
+   "idx": 5
   },
   {
    "fieldname": "service_item",
    "fieldtype": "Link",
    "label": "Service Item",
    "options": "Item",
-   "idx": 4
+   "idx": 6
   },
   {
    "description": "The service item's name, shown instead of its code.",
@@ -93,14 +104,14 @@
    "in_list_view": 1,
    "label": "Service Item Name",
    "read_only": 1,
-   "idx": 5
+   "idx": 7
   },
   {
    "fieldname": "installation_job_type",
    "label": "Job Type",
    "fieldtype": "Select",
    "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
-   "idx": 6
+   "idx": 8
   },
   {
    "fieldname": "sales_order",
@@ -108,7 +119,42 @@
    "label": "Sales Order",
    "options": "Sales Order",
    "read_only": 1,
-   "idx": 7
+   "idx": 9
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sales Invoice",
+   "options": "Sales Invoice",
+   "idx": 10,
+   "hidden": 1
+  },
+  {
+   "fieldname": "service_area",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Service Area",
+   "options": "Installation Service Area",
+   "idx": 11
+  },
+  {
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "label": "Scheduled Date",
+   "idx": 12
+  },
+  {
+   "fieldname": "scheduled_start_time",
+   "label": "Scheduled Start Time",
+   "fieldtype": "Time",
+   "idx": 13
+  },
+  {
+   "fieldname": "scheduled_end_time",
+   "label": "Scheduled End Time",
+   "fieldtype": "Time",
+   "idx": 14
   },
   {
    "default": "Open",
@@ -119,15 +165,7 @@
    "label": "Status",
    "options": "Open\nAssigned\nIn Progress\nDone - Pending Approval\nClosed\nCancelled",
    "reqd": 1,
-   "idx": 8
-  },
-  {
-   "fieldname": "service_area",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Service Area",
-   "options": "Installation Service Area",
-   "idx": 9
+   "idx": 15
   },
   {
    "description": "The crew for this job. Add a row per person - at least one Technician is required; a Driver and one or more Assistants are optional.",
@@ -135,63 +173,39 @@
    "fieldtype": "Table",
    "label": "Team",
    "options": "Installation Work Order Team",
-   "idx": 10
+   "idx": 16
   },
   {
    "fieldname": "location",
    "fieldtype": "Geolocation",
    "label": "Location",
-   "idx": 11
+   "idx": 17
   },
   {
    "description": "Paste a Google Maps link or lat,lng - the location is set on the map on save",
    "fieldname": "location_link",
    "fieldtype": "Data",
    "label": "Location link",
-   "idx": 12
-  },
-  {
-   "fieldname": "customer_phone",
-   "fieldtype": "Data",
-   "label": "Customer Phone",
-   "idx": 13
-  },
-  {
-   "fieldname": "customer_address",
-   "fieldtype": "Small Text",
-   "label": "Customer Address",
-   "max_height": "48px",
-   "idx": 14
-  },
-  {
-   "fieldname": "scheduled_date",
-   "fieldtype": "Date",
-   "label": "Scheduled Date",
-   "idx": 15
-  },
-  {
-   "fieldname": "scheduled_start_time",
-   "label": "Scheduled Start Time",
-   "fieldtype": "Time",
-   "idx": 16
-  },
-  {
-   "fieldname": "scheduled_end_time",
-   "label": "Scheduled End Time",
-   "fieldtype": "Time",
-   "idx": 17
+   "idx": 18
   },
   {
    "fieldname": "notes",
    "fieldtype": "Text",
    "label": "Notes",
-   "idx": 18
+   "idx": 19
+  },
+  {
+   "fieldname": "work_approved",
+   "fieldtype": "Check",
+   "label": "Work Approved",
+   "description": "Manager approval of the completed work. Required before billing and closing.",
+   "idx": 20
   },
   {
    "fieldname": "tab_what_to_do",
    "fieldtype": "Tab Break",
    "label": "What to Do",
-   "idx": 19
+   "idx": 21
   },
   {
    "fieldname": "sales_items",
@@ -199,7 +213,7 @@
    "label": "Sales Order Items",
    "options": "Installation Sales Item",
    "read_only": 1,
-   "idx": 20
+   "idx": 22
   },
   {
    "fieldname": "bundle_components",
@@ -207,79 +221,79 @@
    "fieldtype": "Table",
    "options": "Installation Bundle Component",
    "read_only": 1,
-   "idx": 21
+   "idx": 23
   },
   {
    "fieldname": "additional_services",
    "label": "Additional Services",
    "fieldtype": "Table",
    "options": "Installation Additional Service",
-   "idx": 22
+   "idx": 24
   },
   {
    "fieldname": "tab_technicians_work",
    "fieldtype": "Tab Break",
    "label": "Technician's Work",
-   "idx": 23
+   "idx": 25
   },
   {
    "fieldname": "work_done",
    "fieldtype": "Text Editor",
    "label": "Work Done",
    "description": "Describe the work performed here. This description is REQUIRED - the Work Order cannot be marked Done - Pending Approval until it is filled in.",
-   "idx": 24
+   "idx": 26
   },
   {
    "description": "List materials and parts used, one per line",
    "fieldname": "materials_used",
    "fieldtype": "Text",
    "label": "Materials Used",
-   "idx": 25
+   "idx": 27
   },
   {
    "fieldname": "photos",
    "fieldtype": "Attach Image",
    "label": "Photos",
-   "idx": 26
+   "idx": 28
   },
   {
    "fieldname": "technician_notes",
    "fieldtype": "Text",
    "label": "Technician Notes",
    "description": "Optional extra notes (not a substitute for the Work Done description above).",
-   "idx": 27
+   "idx": 29
   },
   {
    "fieldname": "execution_date",
    "label": "Execution Date",
    "fieldtype": "Date",
-   "idx": 28
+   "idx": 30
   },
   {
    "fieldname": "execution_quantities",
    "label": "Execution Quantities",
    "fieldtype": "Table",
    "options": "Installation Execution Quantity",
-   "idx": 29
+   "idx": 31
   },
   {
    "fieldname": "tab_spare_parts",
    "fieldtype": "Tab Break",
    "label": "Spare Parts",
-   "idx": 30
+   "idx": 32
   },
   {
    "fieldname": "requested_parts",
    "label": "Request Spare Parts",
    "fieldtype": "Table",
    "options": "Installation Requested Part",
-   "idx": 31
+   "idx": 33
   },
   {
    "fieldname": "parts_summary",
    "label": "Spare Parts",
    "fieldtype": "HTML",
-   "idx": 32
+   "idx": 34
   },
   {
    "fieldname": "parts_source_warehouse",
@@ -287,7 +301,7 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 33
+   "idx": 35
   },
   {
    "fieldname": "parts_custody_warehouse",
@@ -295,32 +309,19 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 34
+   "idx": 36
   },
   {
    "fieldname": "used_parts",
    "label": "Parts Used During Work",
    "fieldtype": "Table",
    "options": "Installation Used Part",
-   "idx": 35
+   "idx": 37
   },
   {
    "fieldname": "tab_close",
    "fieldtype": "Tab Break",
    "label": "Close",
-   "idx": 36
-  },
-  {
-   "fieldname": "work_approved",
-   "fieldtype": "Check",
-   "label": "Work Approved",
-   "description": "Manager approval of the completed work. Required before billing and closing.",
-   "idx": 37
-  },
-  {
-   "fieldname": "visit_summary",
-   "label": "Visit Summary",
-   "fieldtype": "HTML",
    "idx": 38
   },
   {
@@ -360,6 +361,13 @@
    "options": "Cost Center",
    "read_only": 1,
    "idx": 43
+  },
+  {
+   "fieldname": "visit_summary",
+   "label": "Visit Summary",
+   "fieldtype": "HTML",
+   "idx": 44,
+   "hidden": 1
   }
  ],
  "index_web_pages_for_search": 1,
