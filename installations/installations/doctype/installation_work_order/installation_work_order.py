@@ -27,6 +27,7 @@ class InstallationWorkOrder(Document):
 			for row in previous.used_parts:
 				if row.name in complete and current.get(row.name) != (row.item_code, row.qty):
 					frappe.throw(_("Cancel the stock entry before changing a posted usage row."))
+		self.validate_materials_used()
 		from installations.installations.api.visit_summary import update_service_prices
 
 		update_service_prices(self)
@@ -64,6 +65,62 @@ class InstallationWorkOrder(Document):
 
 		self.set_onload("visit_summary", visit_summary(self))
 		self.set_onload("collection_options", collection_options(self))
+
+	def validate_materials_used(self):
+		"""Each used material must be available in the team custody warehouse.
+
+		The custody warehouse (parts_custody_warehouse, from Settings) is the
+		warehouse the team draws from. A material row is only allowed when
+		the item is a stock item present in that warehouse with at least
+		the requested quantity (Bin actual_qty). Quantities of the same
+		item across rows are summed before comparing.
+
+		This validates availability only: it does NOT deduct stock. Stock
+		is deducted only by posting a consumption Stock Entry (the same
+		manual pattern as used_parts), so posting remains a separate step.
+		"""
+		rows = self.get("materials_used", [])
+		if not rows:
+			return
+		custody = self.get("parts_custody_warehouse")
+		if not custody:
+			frappe.throw(
+				_("Set the team custody warehouse in Installation Settings before adding used materials."),
+				title=_("Custody warehouse required"),
+			)
+		from frappe.utils import flt
+
+		# Sum quantities per item (the same item may appear in several rows).
+		needed = {}
+		for row in rows:
+			if not row.get("item_code"):
+				frappe.throw(_("Select an item in every used material row."))
+			if flt(row.get("qty")) <= 0:
+				frappe.throw(_("Enter a positive quantity in every used material row."))
+			needed[row.item_code] = needed.get(row.item_code, 0) + flt(row.qty)
+		for item_code, qty in needed.items():
+			if not frappe.db.get_value("Item", item_code, "is_stock_item"):
+				frappe.throw(
+					_("Item {0} is not a stock item.").format(item_code),
+					title=_("Used material"),
+				)
+			available = frappe.db.get_value(
+				"Bin", {"item_code": item_code, "warehouse": custody}, "actual_qty"
+			)
+			if available is None or flt(available) <= 0:
+				frappe.throw(
+					_("Item {0} is not available in the custody warehouse {1}.").format(
+						item_code, custody
+					),
+					title=_("Not in custody warehouse"),
+				)
+			if flt(qty) > flt(available):
+				frappe.throw(
+					_(
+						"The quantity of {0} ({1}) is more than the available quantity in the custody warehouse {2} ({3})."
+					).format(item_code, qty, custody, available),
+					title=_("Not enough in custody warehouse"),
+				)
 
 	def validate_service_scope(self):
 		if self.sales_order:

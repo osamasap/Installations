@@ -165,7 +165,14 @@ def get_work_order_detail(work_order):
 	data["collection_options"] = collection_options(doc)
 	data["work"] = {
 		"work_done": doc.get("work_done"),
-		"materials_used": doc.get("materials_used"),
+		# The technician page still shows a free-text materials note; that
+		# note now lives in materials_used_legacy. The item/quantity table
+		# (materials_used) is returned separately as rows.
+		"materials_used": doc.get("materials_used_legacy"),
+		"materials_used_rows": [
+			{"item_code": row.item_code, "qty": row.qty}
+			for row in doc.get("materials_used", [])
+		],
 		"photos": doc.get("photos"),
 		"technician_notes": doc.get("technician_notes"),
 		"execution_date": str(doc.get("execution_date")) if doc.get("execution_date") else None,
@@ -181,24 +188,45 @@ def save_work(
 	photos=None,
 	technician_notes=None,
 	execution_date=None,
+	materials_used_rows=None,
 ):
 	"""Save the work done on a Work Order (the technician's write-up).
 
 	Writes the fields onto the Work Order itself. Only a team member
 	of the Work Order or a manager may do this.
 	Returns the work order name.
+
+	``materials_used`` (string) is the free-text materials note from the
+	technician page; it is stored in materials_used_legacy. The
+	item/quantity table is set via ``materials_used_rows`` (a list of
+	{item_code, qty} dicts) and is validated against the custody
+	warehouse on save.
 	"""
 	_require_access(work_order)
 	doc = frappe.get_doc("Installation Work Order", work_order)
 	for field, value in (
 		("work_done", work_done),
-		("materials_used", materials_used),
 		("photos", photos),
 		("technician_notes", technician_notes),
 		("execution_date", execution_date),
 	):
 		if value is not None:
 			doc.set(field, value)
+	if materials_used is not None:
+		# Free-text note from the technician page -> legacy field.
+		doc.set("materials_used_legacy", materials_used)
+	if materials_used_rows is not None:
+		# Item/quantity table rows (validated against custody on save).
+		if isinstance(materials_used_rows, str):
+			import json
+
+			materials_used_rows = json.loads(materials_used_rows)
+		doc.set("materials_used", [])
+		for row in materials_used_rows or []:
+			doc.append(
+				"materials_used",
+				{"item_code": row.get("item_code"), "qty": row.get("qty")},
+			)
 	doc.save(ignore_permissions=False)
 	return {"name": doc.name}
 
