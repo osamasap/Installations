@@ -151,12 +151,25 @@ def get_reports(from_date=None, to_date=None, member=None, role=None, work_order
     receipt = frappe.qb.DocType("Installation Field Receipt")
     team = frappe.qb.DocType("Installation Work Order Team")
     tm = frappe.qb.DocType("Installation Team Member")
+    from pypika import Case
+
+    # The team is one row with three columns; the collector's role is
+    # whichever column holds them.
+    collector_role = (
+        Case()
+        .when(team.technician == receipt.collector, "Technician")
+        .when(team.driver == receipt.collector, "Driver")
+        .else_("Assistant")
+    )
     cash = (
         frappe.qb.from_(receipt).join(team)
-        .on((team.parent == receipt.work_order) & (team.team_member == receipt.collector)
+        .on((team.parent == receipt.work_order)
+            & ((team.technician == receipt.collector)
+               | (team.driver == receipt.collector)
+               | (team.assistant == receipt.collector))
             & (team.parenttype == "Installation Work Order"))
         .join(tm).on(tm.name == receipt.collector)
-        .select(receipt.collector, team.role, tm.member_name, receipt.amount)
+        .select(receipt.collector, collector_role.as_("role"), tm.member_name, receipt.amount)
         .where(receipt.docstatus == 0)
     )
     for _, op, date in date_conditions("receipt_date", from_date, to_date):

@@ -63,11 +63,16 @@ def get_allowed_work_order_names(user=None):
 
 	members = team_members_for_user(user)
 	if members:
-		# Work Orders where this member is in the team table (any role).
-		team_orders = frappe.get_all(
-			"Installation Work Order Team",
-			filters={"team_member": ["in", members], "parenttype": "Installation Work Order", "parentfield": "team"},
-			pluck="parent",
+		# Work Orders where this member is in the team table (any of the
+		# three columns: Technician, Driver or Assistant).
+		team_orders = frappe.db.sql(
+			"""
+			SELECT DISTINCT parent FROM `tabInstallation Work Order Team`
+			WHERE parenttype = 'Installation Work Order' AND parentfield = 'team'
+				AND (technician IN %(members)s OR driver IN %(members)s OR assistant IN %(members)s)
+			""",
+			{"members": members},
+			pluck=True,
 		)
 		allowed.update(team_orders)
 
@@ -81,6 +86,27 @@ def get_allowed_work_order_names(user=None):
 		allowed.update(area_orders)
 
 	return sorted(allowed)
+
+
+@frappe.whitelist()
+def get_work_orders_for_member(member):
+	"""Work Order names where the member is on the team (any column).
+
+	Used by the Work Order list's Team Member picker: the team is one
+	row with three Link columns, so a single child-table field filter
+	cannot match all three columns.
+	"""
+	if not member:
+		return []
+	return frappe.db.sql(
+		"""
+		SELECT DISTINCT parent FROM `tabInstallation Work Order Team`
+		WHERE parenttype = 'Installation Work Order' AND parentfield = 'team'
+			AND (technician = %(member)s OR driver = %(member)s OR assistant = %(member)s)
+		""",
+		{"member": member},
+		pluck=True,
+	)
 
 
 def date_conditions(field, from_date=None, to_date=None):
@@ -116,10 +142,15 @@ def calendar_events(from_date, to_date):
         team = frappe.get_all("Installation Work Order Team", filters={
             "parenttype":"Installation Work Order", "parentfield":"team",
             "parent":["in", [row.name for row in orders]],
-        }, fields=["parent","team_member","member_name","role"], order_by="idx asc")
+        }, fields=["parent","technician","technician_name","driver","driver_name","assistant","assistant_name"], order_by="idx asc")
         assignments = {}
         for row in team:
-            assignments.setdefault(row.parent, []).append({"id": row.team_member, "name": row.member_name, "role": row.role})
+            for field, role in (("technician", "Technician"), ("driver", "Driver"), ("assistant", "Assistant")):
+                if not row.get(field):
+                    continue
+                assignments.setdefault(row.parent, []).append(
+                    {"id": row[field], "name": row.get(field + "_name") or row[field], "role": role}
+                )
         for order in orders:
             order.team = assignments.get(order.name, [])
             for key in ("scheduled_start_time","scheduled_end_time"):

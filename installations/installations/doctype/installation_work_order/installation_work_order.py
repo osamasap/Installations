@@ -3,6 +3,53 @@ from frappe import _
 from frappe.model.document import Document
 
 
+# The team table is a single row with three columns: one Technician, one
+# Driver and one Assistant. Any one of them is enough; the others are
+# optional. These helpers read the team back in the old per-person shape
+# so the rest of the app (collection, schedule, reports, costing, ...)
+# does not have to know about the columns.
+TEAM_COLUMNS = (
+	("technician", "Technician"),
+	("driver", "Driver"),
+	("assistant", "Assistant"),
+)
+
+
+def team_assignments(work):
+	"""The crew of a Work Order as a list of {team_member, member_name, role}.
+
+	Works with a Work Order Document or any dict-like with a "team" list
+	whose rows expose .get() (child rows and plain dicts both do).
+	"""
+	assignments = []
+	for row in work.get("team") or []:
+		for field, role in TEAM_COLUMNS:
+			member = row.get(field)
+			if not member:
+				continue
+			assignments.append(
+				frappe._dict(
+					team_member=member,
+					member_name=row.get(field + "_name") or member,
+					role=role,
+				)
+			)
+	return assignments
+
+
+def team_member_ids(work):
+	"""The set of Installation Team Member names assigned to a Work Order."""
+	return {row.team_member for row in team_assignments(work)}
+
+
+def team_role_of(work, member):
+	"""The role ("Technician" / "Driver" / "Assistant") of a member on a
+	Work Order, or None when the member is not on the team."""
+	for row in team_assignments(work):
+		if row.team_member == member:
+			return row.role
+	return None
+
 class InstallationWorkOrder(Document):
 	def validate(self):
 		# Once a Work Order is Closed or Cancelled it is frozen: no field
@@ -161,12 +208,15 @@ class InstallationWorkOrder(Document):
 		# Show each team member by name, not by code. fetch_from covers
 		# the form; this guarantees the stored value on every save.
 		for row in self.get("team") or []:
-			if row.get("team_member"):
+			for field, _role in TEAM_COLUMNS:
+				member = row.get(field)
+				if not member:
+					continue
 				name = frappe.db.get_value(
-					"Installation Team Member", row.team_member, "member_name"
+					"Installation Team Member", member, "member_name"
 				)
 				if name:
-					row.member_name = name
+					row.set(field + "_name", name)
 
 	def validate_team_edit_permission(self):
 		from installations.installations.api.schedule_access import _is_manager
@@ -175,55 +225,75 @@ class InstallationWorkOrder(Document):
 			return
 		previous = self.get_doc_before_save()
 		def assignments(doc):
-			return [(row.team_member, row.role) for row in doc.get("team", [])] if doc else []
+			if not doc:
+				return []
+			return [
+				(row.get("technician"), row.get("driver"), row.get("assistant"))
+				for row in doc.get("team", [])
+			]
 
 		if assignments(self) != assignments(previous):
 			frappe.throw(_("Only installation supervisors can change the assigned team."), frappe.PermissionError)
 
 	def validate_team(self):
-		"""The crew must include at least one Technician.
-
-		A Driver is optional, and one or more Assistants are optional.
-		An order fresh from a Sales Order has no crew yet (status Open),
-		so an empty team is allowed while the order is still Open. But
-		once a crew is assigned, at least one row must be a Technician,
-		and an order cannot move forward (Assigned / In Progress / ...)
-		without a Technician on the team.
+		"""The crew is one row with three columns: Technician, Driver,
+		Assistant. Any one of them is enough — picking a technician does
+		not require a driver or an assistant, and vice versa. An order
+		fresh from a Sales Order has no crew yet (status Open), so an
+		empty team is allowed while the order is still Open. But an order
+		cannot move forward (Assigned / In Progress / ...) with nobody
+		on the team.
 		"""
-		team = [
-			row for row in (self.get("team") or []) if row.get("team_member")
+		rows = [
+			row
+			for row in (self.get("team") or [])
+			if row.get("technician") or row.get("driver") or row.get("assistant")
 		]
-		# Each person may appear only once on the team. This is the
-		# backstop for the form picker, which hides members already on
-		# the team — a value typed in directly bypasses the picker.
-		seen = set()
-		for row in team:
-			member = row.get("team_member")
-			if member in seen:
+		# Drop rows that are entirely empty, so the table holds at most
+		# the one crew row.
+		self.set("team", rows)
+		if len(rows) > 1:
+			frappe.throw(
+				_("The team has a single row: one Technician, one Driver and one Assistant."),
+				title=_("Team"),
+			)
+		# Each person may appear only once on the team, and only in the
+		# column matching their own role. This is the backstop for the
+		# form pickers, which filter by role and hide members already
+		# picked — a value typed in directly bypasses the pickers.
+		seen = {}
+		for row in rows:
+			for field, role in TEAM_COLUMNS:
+				member = row.get(field)
+				if not member:
+					continue
 				label = (
-					row.get("member_name")
+					row.get(field + "_name")
 					or frappe.db.get_value(
 						"Installation Team Member", member, "member_name"
 					)
 					or member
 				)
-				frappe.throw(
-					_(
-						"Team member {0} is already on this work order's team. Each person can only be added once."
-					).format(label),
+				if member in seen:
+					frappe.throw(
+						_(
+							"Team member {0} is already on this work order's team. Each person can only be added once."
+						).format(label),
 					title=_("Duplicate team member"),
 				)
-			seen.add(member)
-		roles = [row.get("role") for row in team]
-		if team and "Technician" not in roles:
+				seen[member] = role
+				member_role = frappe.db.get_value(
+					"Installation Team Member", member, "role"
+				)
+				if member_role and member_role != role:
+					frappe.throw(
+						_("The {0} column accepts only members whose role is {0}.").format(_(role)),
+						title=_("Wrong role"),
+					)
+		if not rows and self.get("status") not in (None, "Open", "Cancelled"):
 			frappe.throw(
-				_("The team must include at least one Technician."),
-				title=_("Technician required"),
-			)
-		if not team and self.get("status") not in (None, "Open", "Cancelled"):
-			frappe.throw(
-				_("Assign a Technician to the team before moving the work order forward."),
-				title=_("Technician required"),
+				_("Assign a team member to the team before moving the work order forward."),
+				title=_("Team required"),
 			)
 
 	def validate_work_approval(self):

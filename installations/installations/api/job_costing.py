@@ -32,8 +32,12 @@ def validate_timesheet(doc, method=None):
         work = frappe.get_doc("Installation Work Order", name)
         if work.status == "Cancelled" or (work.installation_company and work.installation_company != doc.company):
             frappe.throw(_("The time entry must match an active work order in the same company."))
+        from installations.installations.doctype.installation_work_order.installation_work_order import (
+            team_assignments,
+        )
+
         employees = {frappe.db.get_value("Installation Team Member", member.team_member, "employee")
-                     for member in work.team}
+                     for member in team_assignments(work)}
         if not doc.employee or doc.employee not in employees:
             frappe.throw(_("The employee must be assigned to the installation crew."))
         if row.hours <= 0 or row.base_costing_rate <= 0:

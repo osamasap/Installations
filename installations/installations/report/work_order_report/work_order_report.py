@@ -34,7 +34,7 @@ def execute(filters=None):
 				WHERE t2.parent = wo.name
 					AND t2.parenttype = 'Installation Work Order'
 					AND t2.parentfield = 'team'
-					AND t2.team_member = %(team_member)s
+					AND (t2.technician = %(team_member)s OR t2.driver = %(team_member)s OR t2.assistant = %(team_member)s)
 			)"""
 		)
 		params["team_member"] = filters.get("team_member")
@@ -86,11 +86,10 @@ def execute(filters=None):
 			wo.service_area AS service_area,
 			wo.scheduled_date AS scheduled_date,
 			wo.status AS status,
-			GROUP_CONCAT(tm.member_name SEPARATOR ', ') AS team_members
+			GROUP_CONCAT(CONCAT_WS(', ', t.technician_name, t.driver_name, t.assistant_name) SEPARATOR ', ') AS team_members
 		FROM `tabInstallation Work Order` wo
 		LEFT JOIN `tabInstallation Work Order Team` t
 			ON t.parent = wo.name AND t.parenttype = 'Installation Work Order' AND t.parentfield = 'team'
-		LEFT JOIN `tabInstallation Team Member` tm ON tm.name = t.team_member
 		WHERE {where}
 		GROUP BY wo.name, wo.customer, wo.service_item_name, wo.service_area, wo.scheduled_date, wo.status
 		ORDER BY wo.scheduled_date DESC, wo.name DESC

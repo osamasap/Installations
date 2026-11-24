@@ -34,9 +34,13 @@ class InstallationExpenseRequest(Document):
         self.requester_role = member.role
         company = frappe.db.get_value("Employee", member.employee, "company") if member.employee else None
         if self.work_order:
+            from installations.installations.doctype.installation_work_order.installation_work_order import (
+                team_assignments,
+            )
+
             work = frappe.get_doc("Installation Work Order", self.work_order)
             work.check_permission("read")
-            if not any(row.team_member == self.team_member for row in work.team):
+            if not any(row.team_member == self.team_member for row in team_assignments(work)):
                 frappe.throw(_("The requester must be assigned to the selected work order."))
             company = work.installation_company or company
         self.company = company or frappe.db.get_single_value("Installation Settings","company") or frappe.db.get_single_value(

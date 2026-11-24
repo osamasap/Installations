@@ -196,7 +196,7 @@
    "idx": 20
   },
   {
-   "description": "The crew for this job. Add a row per person - at least one Technician is required; a Driver and one or more Assistants are optional.",
+   "description": "The crew for this job. Pick the Technician, the Driver and the Assistant in the three columns - any one of them is enough; the others are optional.",
    "fieldname": "team",
    "fieldtype": "Table",
    "label": "Team",

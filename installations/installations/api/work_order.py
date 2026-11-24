@@ -105,13 +105,14 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 
 def _team_summary(doc):
 	"""The crew of a Work Order as a short list of {member, role} dicts."""
-	team = []
-	for row in getattr(doc, "team", []) or []:
-		name = frappe.db.get_value(
-			"Installation Team Member", row.team_member, "member_name"
-		)
-		team.append({"member": name or row.team_member, "role": row.role})
-	return team
+	from installations.installations.doctype.installation_work_order.installation_work_order import (
+		team_assignments,
+	)
+
+	return [
+		{"member": row.member_name or row.team_member, "role": row.role}
+		for row in team_assignments(doc)
+	]
 
 
 @frappe.whitelist()
@@ -165,20 +166,26 @@ def get_work_orders_for_schedule(limit_page_length=50):
 		limit_page_length=cint(limit_page_length) or 50,
 	)
 	# Attach the crew (member name + role) so the list shows who is on it.
+	from installations.installations.doctype.installation_work_order.installation_work_order import (
+		team_assignments,
+	)
+
 	for order in orders:
+		rows = frappe.get_all(
+			"Installation Work Order Team",
+			filters={"parent": order.name, "parenttype": "Installation Work Order"},
+			fields=[
+				"technician",
+				"technician_name",
+				"driver",
+				"driver_name",
+				"assistant",
+				"assistant_name",
+			],
+			order_by="idx",
+		)
 		order["team"] = [
-			{
-				"member": frappe.db.get_value(
-					"Installation Team Member", row.team_member, "member_name"
-				)
-				or row.team_member,
-				"role": row.role,
-			}
-			for row in frappe.get_all(
-				"Installation Work Order Team",
-				filters={"parent": order.name, "parenttype": "Installation Work Order"},
-				fields=["team_member", "role"],
-				order_by="idx",
-			)
+			{"member": row.member_name, "role": row.role}
+			for row in team_assignments(frappe._dict(team=rows))
 		]
 	return orders

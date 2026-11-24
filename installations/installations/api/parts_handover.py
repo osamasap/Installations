@@ -52,8 +52,12 @@ def approve_parts(work_order):
         if last:
             return last
         frappe.throw(_("Add requested parts and save the work order first."))
+    from installations.installations.doctype.installation_work_order.installation_work_order import (
+        team_assignments,
+    )
+
     technicians={row.team_member:row.member_name or row.team_member
-                 for row in work.team if row.role=="Technician" and row.team_member}
+                 for row in team_assignments(work) if row.role=="Technician" and row.team_member}
     if not technicians:
         frappe.throw(_("Assign at least one technician before approving requested parts."))
     from installations.installations.api.warehouse import warehouses
@@ -107,8 +111,12 @@ def get_dispatches(work_order):
 def get_handover(work_order):
     work=frappe.get_doc("Installation Work Order",work_order)
     work.check_permission("read")
+    from installations.installations.doctype.installation_work_order.installation_work_order import (
+        team_assignments,
+    )
+
     members=set(team_members_for_user(frappe.session.user))
-    current={row.team_member for row in work.team if row.role=="Technician"}
+    current={row.team_member for row in team_assignments(work) if row.role=="Technician"}
     dispatches=get_dispatches(work.name)
     by_entry={}
     if dispatches:
@@ -133,7 +141,11 @@ def accept_delivery(work_order,stock_entry):
     work.check_permission("read")
     frappe.db.get_value("Stock Entry",stock_entry,"name",for_update=True)
     records=[row for row in get_dispatches(work.name) if row.name==stock_entry]
-    current={row.team_member for row in work.team if row.role=="Technician"}
+    from installations.installations.doctype.installation_work_order.installation_work_order import (
+        team_assignments,
+    )
+
+    current={row.team_member for row in team_assignments(work) if row.role=="Technician"}
     users=set(team_members_for_user(frappe.session.user))&current
     for row in records:
         users &= set(json.loads(row.technician_ids))
@@ -187,11 +199,11 @@ def get_my_warehouse():
         return {"deliveries":[],"orders":[]}
     orders=frappe.get_all("Installation Work Order Team",filters={
         "parenttype":"Installation Work Order","parentfield":"team",
-        "team_member":["in",list(members)],"role":"Technician",
-    },fields=["parent","team_member"])
+        "technician":["in",list(members)],
+    },fields=["parent","technician"])
     assigned=defaultdict(set)
     for row in orders:
-        assigned[row.parent].add(row.team_member)
+        assigned[row.parent].add(row.technician)
     deliveries=[]
     balances=[]
     from installations.installations.api.warehouse import stock_summary

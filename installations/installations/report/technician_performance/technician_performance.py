@@ -43,7 +43,8 @@ def execute(filters=None):
 			SUM(CASE WHEN wo.status IN ('Closed', 'Done - Pending Approval') THEN 1 ELSE 0 END) AS completed,
 			SUM(CASE WHEN wo.status IN ('Open', 'Assigned', 'In Progress') THEN 1 ELSE 0 END) AS still_open
 		FROM `tabInstallation Team Member` tm
-		LEFT JOIN `tabInstallation Work Order Team` t ON t.team_member = tm.name
+		LEFT JOIN `tabInstallation Work Order Team` t
+			ON (t.technician = tm.name OR t.driver = tm.name OR t.assistant = tm.name)
 		LEFT JOIN `tabInstallation Work Order` wo
 			ON wo.name = t.parent AND t.parenttype = 'Installation Work Order' AND t.parentfield = 'team'
 			{date_filter}

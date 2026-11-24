@@ -7,7 +7,11 @@ from frappe.utils import flt
 class InstallationFieldReceipt(Document):
     def validate(self):
         work = frappe.get_doc("Installation Work Order", self.work_order)
-        member = next((row for row in work.team if row.team_member == self.collector), None)
+        from installations.installations.doctype.installation_work_order.installation_work_order import (
+            team_assignments,
+        )
+
+        member = next((row for row in team_assignments(work) if row.team_member == self.collector), None)
         if not member or member.role not in ("Technician", "Driver"):
             frappe.throw(_("Choose a technician or driver assigned to this work order."))
         if work.status in ("Closed", "Cancelled"):

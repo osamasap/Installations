@@ -114,8 +114,12 @@ def collection_options(work):
         return {"collectors": [], "modes": [], "default_mode": None, "can_record": False}
     roles = set(frappe.get_roles())
     staff = bool(roles & {"Accounts User", "Accounts Manager", "System Manager", "Installation Manager"})
+    from installations.installations.doctype.installation_work_order.installation_work_order import (
+        team_assignments,
+    )
+
     collectors = []
-    for row in work.team:
+    for row in team_assignments(work):
         if row.role not in ("Technician", "Driver"):
             continue
         from installations.installations.api.schedule_access import get_member_login

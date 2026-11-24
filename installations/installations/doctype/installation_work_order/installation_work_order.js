@@ -54,7 +54,11 @@ frappe.ui.form.on("Installation Work Order", {
 		});
 
 		bind_location_link(frm);
-		bind_team_member_query(frm);
+		bind_team_queries(frm);
+		// A fresh Work Order starts with its one crew row ready to fill.
+		if (frm.is_new() && !(frm.doc.team || []).length) {
+			frm.add_child("team");
+		}
 		bind_materials_query(frm);
 		frm.set_df_property("team", "read_only", !supervisor);
 		frm.set_df_property("work_approved", "read_only", !supervisor);
@@ -84,31 +88,52 @@ frappe.ui.form.on("Installation Work Order", {
 			});
 		}
 	},
+	team_add(frm) {
+		const team_field = frm.fields_dict.team;
+		if (team_field && team_field.grid) team_field.grid.cannot_add_rows = true;
+	},
+	team_remove(frm) {
+		const team_field = frm.fields_dict.team;
+		if (team_field && team_field.grid) {
+			team_field.grid.cannot_add_rows = (frm.doc.team || []).length >= 1;
+		}
+	},
 });
 
-// Hide team members that are already on this Work Order's team from the
-// team_member picker, so the same person cannot be added twice. The
-// server-side validate() is the backstop (a typed-in value bypasses the
-// picker), so both layers together make the rule airtight.
-function bind_team_member_query(frm) {
+// The team is a single row with three columns: Technician, Driver and
+// Assistant. Each column's picker lists only members with that role, and
+// a person picked in one column is hidden from the other two, so the same
+// person cannot be added twice. Any one column is enough. The server-side
+// validate() is the backstop (a typed-in value bypasses the pickers), so
+// both layers together make the rule airtight.
+const TEAM_COLUMNS = [
+	["technician", "Technician"],
+	["driver", "Driver"],
+	["assistant", "Assistant"],
+];
+
+function bind_team_queries(frm) {
 	const team_field = frm.fields_dict.team;
 	if (!team_field || !team_field.grid) return;
-	frm.set_query("team_member", "team", function (doc, cdt, cdn) {
-		const chosen = (frm.doc.team || [])
-			.map((row) => row.team_member)
-			.filter(Boolean);
-		// Keep the row being edited able to keep its own member: exclude
-		// it from the hidden list so it still shows in its own dropdown.
-		let current = null;
-		if (cdn && locals[cdt] && locals[cdt][cdn]) {
-			current = locals[cdt][cdn].team_member;
-		}
-		const exclude = chosen.filter((m) => m !== current);
-		if (!exclude.length) return {};
-		return {
-			filters: [["Installation Team Member", "name", "not in", exclude]],
-		};
-	});
+	for (const [field, role] of TEAM_COLUMNS) {
+		frm.set_query(field, "team", function (doc, cdt, cdn) {
+			// Members picked in the other two columns of this row.
+			let exclude = [];
+			if (cdn && locals[cdt] && locals[cdt][cdn]) {
+				const row = locals[cdt][cdn];
+				exclude = TEAM_COLUMNS.filter(([f]) => f !== field)
+					.map(([f]) => row[f])
+					.filter(Boolean);
+			}
+			const filters = [["Installation Team Member", "role", "=", role]];
+			if (exclude.length) {
+				filters.push(["Installation Team Member", "name", "not in", exclude]);
+			}
+			return { filters };
+		});
+	}
+	// One crew row at most: hide the Add Row button once a row exists.
+	team_field.grid.cannot_add_rows = (frm.doc.team || []).length >= 1;
 }
 
 // The Used Materials picker must only list items that actually exist in

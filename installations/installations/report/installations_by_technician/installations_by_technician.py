@@ -14,7 +14,7 @@ def execute(filters=None):
 	"""
 	filters = frappe._dict(filters or {})
 
-	conditions = ["t.team_member = %(team_member)s"]
+	conditions = ["(t.technician = %(team_member)s OR t.driver = %(team_member)s OR t.assistant = %(team_member)s)"]
 	params = {"team_member": filters.get("team_member")}
 
 	if filters.get("from_date"):
@@ -64,7 +64,7 @@ def execute(filters=None):
 			wo.service_area AS service_area,
 			wo.scheduled_date AS scheduled_date,
 			wo.status AS status,
-			t.role AS role
+			CASE WHEN t.technician = %(team_member)s THEN 'Technician' WHEN t.driver = %(team_member)s THEN 'Driver' ELSE 'Assistant' END AS role
 		FROM `tabInstallation Work Order` wo
 		INNER JOIN `tabInstallation Work Order Team` t
 			ON t.parent = wo.name AND t.parenttype = 'Installation Work Order' AND t.parentfield = 'team'

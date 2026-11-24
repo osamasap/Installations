@@ -70,13 +70,14 @@ def _coordinates(doc):
 
 def _team_summary(doc):
 	"""The crew of a Work Order as a short list of {member, role} dicts."""
-	team = []
-	for row in getattr(doc, "team", []) or []:
-		name = frappe.db.get_value(
-			"Installation Team Member", row.team_member, "member_name"
-		)
-		team.append({"member": name or row.team_member, "role": row.role})
-	return team
+	from installations.installations.doctype.installation_work_order.installation_work_order import (
+		team_assignments,
+	)
+
+	return [
+		{"member": row.member_name or row.team_member, "role": row.role}
+		for row in team_assignments(doc)
+	]
 
 
 def _work_documented(doc):
