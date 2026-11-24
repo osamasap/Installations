@@ -6,71 +6,51 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "basic_info_section",
   "naming_series",
   "customer",
-  "column_break_1",
-  "customer_phone",
-  "customer_address_break",
-  "customer_address",
-  "service_row_break",
-  "installation_job_type",
-  "service_item",
-  "sales_order",
   "sales_invoice",
-  "column_break_2",
+  "service_item",
   "service_item_name",
+  "installation_job_type",
+  "sales_order",
+  "status",
   "service_area",
-  "schedule_row_break",
+  "team",
+  "location",
+  "location_link",
+  "customer_phone",
+  "customer_address",
   "scheduled_date",
   "scheduled_start_time",
   "scheduled_end_time",
-  "column_break_3",
-  "status",
-  "visit_summary",
-  "sales_items_section",
+  "notes",
+  "tab_what_to_do",
   "sales_items",
-  "bundle_section",
   "bundle_components",
-  "technician_work_section",
+  "additional_services",
+  "tab_technicians_work",
   "work_done",
   "materials_used",
   "photos",
   "technician_notes",
   "execution_date",
   "execution_quantities",
-  "location_section",
-  "location_link",
-  "location",
-  "supervisor_section",
-  "work_approved",
-  "team_section",
-  "team",
-  "additional_services_section",
-  "additional_services",
-  "parts_section",
+  "tab_spare_parts",
   "requested_parts",
   "parts_summary",
   "parts_source_warehouse",
   "parts_custody_warehouse",
   "used_parts",
-  "visit_settings",
+  "tab_close",
+  "work_approved",
+  "visit_summary",
   "installation_count_override",
   "collection_target_set",
   "collection_target",
-  "notes_section",
-  "notes",
-  "installation_accounting_section",
   "installation_company",
   "installation_cost_center"
  ],
  "fields": [
-  {
-   "fieldname": "basic_info_section",
-   "fieldtype": "Section Break",
-   "label": "Basic Information",
-   "idx": 1
-  },
   {
    "fieldname": "naming_series",
    "fieldtype": "Select",
@@ -78,7 +58,7 @@
    "no_copy": 1,
    "options": "WO-.YYYY.-",
    "reqd": 1,
-   "idx": 2
+   "idx": 1
   },
   {
    "fieldname": "customer",
@@ -88,57 +68,7 @@
    "label": "Customer",
    "options": "Customer",
    "reqd": 1,
-   "idx": 3
-  },
-  {
-   "fieldname": "column_break_1",
-   "fieldtype": "Column Break",
-   "idx": 4
-  },
-  {
-   "fieldname": "customer_phone",
-   "fieldtype": "Data",
-   "label": "Customer Phone",
-   "idx": 5
-  },
-  {
-   "fieldname": "customer_address_break",
-   "fieldtype": "Section Break",
-   "idx": 6
-  },
-  {
-   "fieldname": "customer_address",
-   "fieldtype": "Small Text",
-   "label": "Customer Address",
-   "max_height": "48px",
-   "idx": 7
-  },
-  {
-   "fieldname": "service_row_break",
-   "fieldtype": "Section Break",
-   "idx": 8
-  },
-  {
-   "fieldname": "installation_job_type",
-   "label": "Job Type",
-   "fieldtype": "Select",
-   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
-   "idx": 9
-  },
-  {
-   "fieldname": "service_item",
-   "fieldtype": "Link",
-   "label": "Service Item",
-   "options": "Item",
-   "idx": 10
-  },
-  {
-   "fieldname": "sales_order",
-   "fieldtype": "Link",
-   "label": "Sales Order",
-   "options": "Sales Order",
-   "read_only": 1,
-   "idx": 11
+   "idx": 2
   },
   {
    "fieldname": "sales_invoice",
@@ -146,12 +76,14 @@
    "in_list_view": 1,
    "label": "Sales Invoice",
    "options": "Sales Invoice",
-   "idx": 12
+   "idx": 3
   },
   {
-   "fieldname": "column_break_2",
-   "fieldtype": "Column Break",
-   "idx": 13
+   "fieldname": "service_item",
+   "fieldtype": "Link",
+   "label": "Service Item",
+   "options": "Item",
+   "idx": 4
   },
   {
    "description": "The service item's name, shown instead of its code.",
@@ -161,43 +93,22 @@
    "in_list_view": 1,
    "label": "Service Item Name",
    "read_only": 1,
-   "idx": 14
+   "idx": 5
   },
   {
-   "fieldname": "service_area",
+   "fieldname": "installation_job_type",
+   "label": "Job Type",
+   "fieldtype": "Select",
+   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
+   "idx": 6
+  },
+  {
+   "fieldname": "sales_order",
    "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Service Area",
-   "options": "Installation Service Area",
-   "idx": 15
-  },
-  {
-   "fieldname": "schedule_row_break",
-   "fieldtype": "Section Break",
-   "idx": 16
-  },
-  {
-   "fieldname": "scheduled_date",
-   "fieldtype": "Date",
-   "label": "Scheduled Date",
-   "idx": 17
-  },
-  {
-   "fieldname": "scheduled_start_time",
-   "label": "Scheduled Start Time",
-   "fieldtype": "Time",
-   "idx": 18
-  },
-  {
-   "fieldname": "scheduled_end_time",
-   "label": "Scheduled End Time",
-   "fieldtype": "Time",
-   "idx": 19
-  },
-  {
-   "fieldname": "column_break_3",
-   "fieldtype": "Column Break",
-   "idx": 20
+   "label": "Sales Order",
+   "options": "Sales Order",
+   "read_only": 1,
+   "idx": 7
   },
   {
    "default": "Open",
@@ -208,131 +119,15 @@
    "label": "Status",
    "options": "Open\nAssigned\nIn Progress\nDone - Pending Approval\nClosed\nCancelled",
    "reqd": 1,
-   "idx": 21
+   "idx": 8
   },
   {
-   "fieldname": "visit_summary",
-   "label": "Visit Summary",
-   "fieldtype": "HTML",
-   "idx": 22
-  },
-  {
-   "fieldname": "sales_items_section",
-   "fieldtype": "Section Break",
-   "label": "Sales Order Items",
-   "depends_on": "eval:doc.sales_order",
-   "collapsible": 1,
-   "idx": 23
-  },
-  {
-   "fieldname": "sales_items",
-   "fieldtype": "Table",
-   "label": "Sales Order Items",
-   "options": "Installation Sales Item",
-   "read_only": 1,
-   "idx": 24
-  },
-  {
-   "fieldname": "bundle_section",
-   "label": "Product Bundle Components",
-   "fieldtype": "Section Break",
-   "depends_on": "eval:doc.bundle_components && doc.bundle_components.length",
-   "collapsible": 1,
-   "idx": 25
-  },
-  {
-   "fieldname": "bundle_components",
-   "label": "Bundle Components",
-   "fieldtype": "Table",
-   "options": "Installation Bundle Component",
-   "read_only": 1,
-   "idx": 26
-  },
-  {
-   "fieldname": "technician_work_section",
-   "fieldtype": "Section Break",
-   "label": "Technician's Work",
-   "idx": 27
-  },
-  {
-   "fieldname": "work_done",
-   "fieldtype": "Text Editor",
-   "label": "Work Done",
-   "description": "Describe the work performed here. This description is REQUIRED - the Work Order cannot be marked Done - Pending Approval until it is filled in.",
-   "idx": 28
-  },
-  {
-   "description": "List materials and parts used, one per line",
-   "fieldname": "materials_used",
-   "fieldtype": "Text",
-   "label": "Materials Used",
-   "idx": 29
-  },
-  {
-   "fieldname": "photos",
-   "fieldtype": "Attach Image",
-   "label": "Photos",
-   "idx": 30
-  },
-  {
-   "fieldname": "technician_notes",
-   "fieldtype": "Text",
-   "label": "Technician Notes",
-   "description": "Optional extra notes (not a substitute for the Work Done description above).",
-   "idx": 31
-  },
-  {
-   "fieldname": "execution_date",
-   "label": "Execution Date",
-   "fieldtype": "Date",
-   "idx": 32
-  },
-  {
-   "fieldname": "execution_quantities",
-   "label": "Execution Quantities",
-   "fieldtype": "Table",
-   "options": "Installation Execution Quantity",
-   "idx": 33
-  },
-  {
-   "fieldname": "location_section",
-   "fieldtype": "Section Break",
-   "label": "Location",
-   "collapsible": 1,
-   "idx": 34
-  },
-  {
-   "description": "Paste a Google Maps link or lat,lng - the location is set on the map on save",
-   "fieldname": "location_link",
-   "fieldtype": "Data",
-   "label": "Location link",
-   "idx": 35
-  },
-  {
-   "fieldname": "location",
-   "fieldtype": "Geolocation",
-   "label": "Location",
-   "idx": 36
-  },
-  {
-   "fieldname": "supervisor_section",
-   "fieldtype": "Section Break",
-   "label": "Supervisor",
-   "idx": 37
-  },
-  {
-   "fieldname": "work_approved",
-   "fieldtype": "Check",
-   "label": "Work Approved",
-   "description": "Manager approval of the completed work. Required before billing and closing.",
-   "idx": 38
-  },
-  {
-   "fieldname": "team_section",
-   "fieldtype": "Section Break",
-   "label": "Team",
-   "collapsible": 1,
-   "idx": 39
+   "fieldname": "service_area",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Service Area",
+   "options": "Installation Service Area",
+   "idx": 9
   },
   {
    "description": "The crew for this job. Add a row per person - at least one Technician is required; a Driver and one or more Assistants are optional.",
@@ -340,39 +135,151 @@
    "fieldtype": "Table",
    "label": "Team",
    "options": "Installation Work Order Team",
-   "idx": 40
+   "idx": 10
   },
   {
-   "fieldname": "additional_services_section",
-   "label": "Additional Services",
-   "fieldtype": "Section Break",
-   "idx": 41
+   "fieldname": "location",
+   "fieldtype": "Geolocation",
+   "label": "Location",
+   "idx": 11
+  },
+  {
+   "description": "Paste a Google Maps link or lat,lng - the location is set on the map on save",
+   "fieldname": "location_link",
+   "fieldtype": "Data",
+   "label": "Location link",
+   "idx": 12
+  },
+  {
+   "fieldname": "customer_phone",
+   "fieldtype": "Data",
+   "label": "Customer Phone",
+   "idx": 13
+  },
+  {
+   "fieldname": "customer_address",
+   "fieldtype": "Small Text",
+   "label": "Customer Address",
+   "max_height": "48px",
+   "idx": 14
+  },
+  {
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "label": "Scheduled Date",
+   "idx": 15
+  },
+  {
+   "fieldname": "scheduled_start_time",
+   "label": "Scheduled Start Time",
+   "fieldtype": "Time",
+   "idx": 16
+  },
+  {
+   "fieldname": "scheduled_end_time",
+   "label": "Scheduled End Time",
+   "fieldtype": "Time",
+   "idx": 17
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text",
+   "label": "Notes",
+   "idx": 18
+  },
+  {
+   "fieldname": "tab_what_to_do",
+   "fieldtype": "Tab Break",
+   "label": "What to Do",
+   "idx": 19
+  },
+  {
+   "fieldname": "sales_items",
+   "fieldtype": "Table",
+   "label": "Sales Order Items",
+   "options": "Installation Sales Item",
+   "read_only": 1,
+   "idx": 20
+  },
+  {
+   "fieldname": "bundle_components",
+   "label": "Bundle Components",
+   "fieldtype": "Table",
+   "options": "Installation Bundle Component",
+   "read_only": 1,
+   "idx": 21
   },
   {
    "fieldname": "additional_services",
    "label": "Additional Services",
    "fieldtype": "Table",
    "options": "Installation Additional Service",
-   "idx": 42
+   "idx": 22
   },
   {
-   "fieldname": "parts_section",
-   "label": "Spare Parts Custody",
-   "fieldtype": "Section Break",
-   "idx": 43
+   "fieldname": "tab_technicians_work",
+   "fieldtype": "Tab Break",
+   "label": "Technician's Work",
+   "idx": 23
+  },
+  {
+   "fieldname": "work_done",
+   "fieldtype": "Text Editor",
+   "label": "Work Done",
+   "description": "Describe the work performed here. This description is REQUIRED - the Work Order cannot be marked Done - Pending Approval until it is filled in.",
+   "idx": 24
+  },
+  {
+   "description": "List materials and parts used, one per line",
+   "fieldname": "materials_used",
+   "fieldtype": "Text",
+   "label": "Materials Used",
+   "idx": 25
+  },
+  {
+   "fieldname": "photos",
+   "fieldtype": "Attach Image",
+   "label": "Photos",
+   "idx": 26
+  },
+  {
+   "fieldname": "technician_notes",
+   "fieldtype": "Text",
+   "label": "Technician Notes",
+   "description": "Optional extra notes (not a substitute for the Work Done description above).",
+   "idx": 27
+  },
+  {
+   "fieldname": "execution_date",
+   "label": "Execution Date",
+   "fieldtype": "Date",
+   "idx": 28
+  },
+  {
+   "fieldname": "execution_quantities",
+   "label": "Execution Quantities",
+   "fieldtype": "Table",
+   "options": "Installation Execution Quantity",
+   "idx": 29
+  },
+  {
+   "fieldname": "tab_spare_parts",
+   "fieldtype": "Tab Break",
+   "label": "Spare Parts",
+   "idx": 30
   },
   {
    "fieldname": "requested_parts",
    "label": "Request Spare Parts",
    "fieldtype": "Table",
    "options": "Installation Requested Part",
-   "idx": 44
+   "idx": 31
   },
   {
    "fieldname": "parts_summary",
    "label": "Spare Parts",
    "fieldtype": "HTML",
-   "idx": 45
+   "idx": 32
   },
   {
    "fieldname": "parts_source_warehouse",
@@ -380,7 +287,7 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 46
+   "idx": 33
   },
   {
    "fieldname": "parts_custody_warehouse",
@@ -388,34 +295,46 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 47
+   "idx": 34
   },
   {
    "fieldname": "used_parts",
    "label": "Parts Used During Work",
    "fieldtype": "Table",
    "options": "Installation Used Part",
-   "idx": 48
+   "idx": 35
   },
   {
-   "fieldname": "visit_settings",
-   "label": "Visit Settings",
-   "fieldtype": "Section Break",
-   "collapsible": 1,
-   "idx": 49
+   "fieldname": "tab_close",
+   "fieldtype": "Tab Break",
+   "label": "Close",
+   "idx": 36
+  },
+  {
+   "fieldname": "work_approved",
+   "fieldtype": "Check",
+   "label": "Work Approved",
+   "description": "Manager approval of the completed work. Required before billing and closing.",
+   "idx": 37
+  },
+  {
+   "fieldname": "visit_summary",
+   "label": "Visit Summary",
+   "fieldtype": "HTML",
+   "idx": 38
   },
   {
    "fieldname": "installation_count_override",
    "label": "Planned Installations Override",
    "fieldtype": "Int",
    "non_negative": 1,
-   "idx": 50
+   "idx": 39
   },
   {
    "fieldname": "collection_target_set",
    "label": "Set Collection Target Before Invoice",
    "fieldtype": "Check",
-   "idx": 51
+   "idx": 40
   },
   {
    "fieldname": "collection_target",
@@ -424,27 +343,7 @@
    "non_negative": 1,
    "depends_on": "eval:doc.collection_target_set",
    "mandatory_depends_on": "eval:doc.collection_target_set",
-   "idx": 52
-  },
-  {
-   "fieldname": "notes_section",
-   "fieldtype": "Section Break",
-   "label": "Notes",
-   "collapsible": 1,
-   "idx": 53
-  },
-  {
-   "fieldname": "notes",
-   "fieldtype": "Text",
-   "label": "Notes",
-   "idx": 54
-  },
-  {
-   "fieldname": "installation_accounting_section",
-   "label": "Installation Accounting",
-   "fieldtype": "Section Break",
-   "collapsible": 1,
-   "idx": 55
+   "idx": 41
   },
   {
    "fieldname": "installation_company",
@@ -452,7 +351,7 @@
    "fieldtype": "Link",
    "options": "Company",
    "read_only": 1,
-   "idx": 56
+   "idx": 42
   },
   {
    "fieldname": "installation_cost_center",
@@ -460,7 +359,7 @@
    "fieldtype": "Link",
    "options": "Cost Center",
    "read_only": 1,
-   "idx": 57
+   "idx": 43
   }
  ],
  "index_web_pages_for_search": 1,
