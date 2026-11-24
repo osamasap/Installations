@@ -1,0 +1,25 @@
+{
+ "doctype": "Page",
+ "name": "installation-reports",
+ "page_name": "installation-reports",
+ "title": "Installation Reports",
+ "module": "Installations",
+ "standard": "Yes",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Installation Manager"
+  },
+  {
+   "role": "Installation Technician"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Accounts Manager"
+  }
+ ]
+}

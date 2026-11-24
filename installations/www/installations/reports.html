@@ -10,13 +10,13 @@ article,.scroll{background:white;border:1px solid #cfe0e6;border-radius:8px;padd
 thead{background:#e7f3ef}section{margin-top:20px}small,p{color:#476274}.empty{padding:10px}
 </style></head><body><main>
 <h1>{{ _("Installation Reports") }}</h1>
-<nav><a href="#directory">{{ _("All Reports") }}</a><a href="#totals">{{ _("Completed Installations") }}</a><a href="#team">{{ _("Crew Compensation and Collections") }}</a><a href="#performance">{{ _("Performance Details") }}</a><a href="#stock">{{ _("Custody Movements") }}</a><a href="#expenses">{{ _("Installation Expenses") }}</a><a href="/installations/treasury">{{ _("Installation Treasury") }}</a><a href="/installations/calendar">{{ _("Calendar") }}</a></nav>
+<nav><a href="#directory">{{ _("All Reports") }}</a><a href="#totals">{{ _("Completed Installations") }}</a><a href="#team">{{ _("Crew Compensation and Collections") }}</a><a href="#performance">{{ _("Performance Details") }}</a><a href="#stock">{{ _("Custody Movements") }}</a><a href="#expenses">{{ _("Installation Expenses") }}</a><a href="/installations/treasury" target="_top">{{ _("Installation Treasury") }}</a><a href="/installations/calendar" target="_top">{{ _("Calendar") }}</a></nav>
 <section id="directory"><h2>{{ _("All Reports") }}</h2>
 {% for group in report_groups %}
 <h3>{{ _(group.title) }}</h3>
 <div class="report-cards">
 {% for report in group.reports %}
-<article><a href="{{ report.url }}">{{ _(report.name) }}</a><p>{{ _(report.description) }}</p></article>
+<article><a href="{{ report.url }}" target="_top">{{ _(report.name) }}</a><p>{{ _(report.description) }}</p></article>
 {% endfor %}
 </div>
 {% endfor %}
@@ -42,7 +42,7 @@ const roles={Technician:{{ _("Technician") | tojson }},Driver:{{ _("Driver") | t
 const movements={"Custody Issue":{{ _("Custody Issue") | tojson }},"Consumption":{{ _("Consumption on Work Order") | tojson }},"Custody Return":{{ _("Return to Warehouse") | tojson }}};
 const format=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:6});
 const money=new Intl.NumberFormat(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:2});
-const link=(value,path)=>{ if (!value) return ""; const a=document.createElement("a");a.href=path+encodeURIComponent(value);a.textContent=value;return a; };
+const link=(value,path)=>{ if (!value) return ""; const a=document.createElement("a");a.href=path+encodeURIComponent(value);a.target="_top";a.textContent=value;return a; };
 function table(host,rows,columns) {
   const el=document.getElementById(host);el.replaceChildren();
   if(!rows.length){const msg=document.createElement("div");msg.className="empty";msg.textContent={{ _("No Results") | tojson }};el.append(msg);return;}

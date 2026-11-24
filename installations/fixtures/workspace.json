@@ -404,12 +404,12 @@
     "icon": null,
     "kanban_board": null,
     "label": "Installation Reports",
-    "link_to": null,
+    "link_to": "installation-reports",
     "report_ref_doctype": null,
     "restrict_to_domain": null,
     "stats_filter": null,
-    "type": "URL",
-    "url": "/installations/reports"
+    "type": "Page",
+    "url": null
    }
   ],
   "standard": 0,
