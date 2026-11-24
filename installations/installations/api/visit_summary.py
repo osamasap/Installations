@@ -156,3 +156,96 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         "receipt_reference": reference,
     }).insert()
     return {"receipt": receipt.name, "summary": visit_summary(work)}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_received_amount(work_order, amount):
+    """Set the total received amount for a Work Order (while it is still open).
+
+    The Field Receipts stay the single source of truth for received money:
+    - Increasing the total creates a new Draft Field Receipt for the
+      difference, through the existing record_collection flow (so the
+      collection cap and the collector/mode rules still apply).
+    - Decreasing the total shrinks or cancels DRAFT Field Receipts that
+      have no settlement payment linked (newest first). Submitted or
+      settled receipts are never touched; if the reduction cannot be
+      absorbed by draft receipts, a clear error is raised.
+    The amount is editable only while the Work Order is not Closed or
+    Cancelled. The caller must already be allowed to record collection
+    (collection_options.can_record); for a decrease, a non-staff caller
+    may only touch receipts they collected themselves.
+    """
+    from installations.installations.api.schedule_access import get_member_login
+
+    work = frappe.get_doc("Installation Work Order", work_order)
+    work.check_permission("read")
+    if work.status in ("Closed", "Cancelled"):
+        frappe.throw(_("The work order is closed; the received amount cannot be changed."))
+    new_total = flt(amount)
+    if new_total < 0:
+        frappe.throw(_("Enter a non-negative received amount."))
+    summary = visit_summary(work)
+    current = flt(summary.get("amount_received"))
+    delta = flt(new_total - current, 2)
+    if not delta:
+        return {"summary": summary}
+    options = collection_options(work)
+    if delta > 0:
+        if not options.get("can_record"):
+            frappe.throw(_("You are not permitted to record collection for this work order."))
+        collectors = options.get("collectors") or []
+        if not collectors:
+            frappe.throw(_("Assign a technician or driver to this work order to record collection."))
+        modes = options.get("modes") or []
+        if not modes:
+            frappe.throw(_("Enable a payment method to record collection."))
+        collector = collectors[0]["value"]
+        mode = options.get("default_mode") or modes[0]
+        # record_collection enforces the cap (delta must not exceed the
+        # amount due) and creates a Draft Field Receipt for the difference.
+        record_collection(work_order, collector, delta, mode)
+    else:
+        remaining = -delta
+        receipts = frappe.get_all(
+            "Installation Field Receipt",
+            filters={"work_order": work.name, "docstatus": 0},
+            fields=["name", "amount", "payment_entry", "collector", "creation"],
+            order_by="creation desc",
+        )
+        eligible = [r for r in receipts if not r.payment_entry]
+        eligible_total = sum(flt(r.amount) for r in eligible)
+        min_total = flt(current - eligible_total, 2)
+        if new_total < min_total:
+            frappe.throw(
+                _("The received amount cannot be reduced below {0} because {1} is already in submitted or settled receipts. Cancel a submitted receipt to reduce it further.").format(
+                    frappe.utils.fmt_money(min_total, currency=summary.get("currency")),
+                    frappe.utils.fmt_money(flt(current - min_total), currency=summary.get("currency")),
+                )
+            )
+        # Plan the reduction first (newest draft receipts first), then
+        # verify the caller may touch each receipt before changing any.
+        roles = set(frappe.get_roles())
+        staff = bool(roles & {"Accounts User", "Accounts Manager", "System Manager", "Installation Manager"})
+        plan = []
+        left = remaining
+        for row in eligible:
+            if left <= 0:
+                break
+            amt = flt(row.amount)
+            if left >= amt:
+                plan.append((row, "delete", None))
+                left = flt(left - amt, 2)
+            else:
+                plan.append((row, "reduce", flt(amt - left, 2)))
+                left = 0
+        for row, _action, _new in plan:
+            if not staff and get_member_login(row.collector) != frappe.session.user:
+                frappe.throw(_("You can only change receipts you collected yourself."))
+        for row, action, new_amt in plan:
+            if action == "delete":
+                frappe.delete_doc("Installation Field Receipt", row.name, ignore_permissions=True)
+            else:
+                doc = frappe.get_doc("Installation Field Receipt", row.name)
+                doc.amount = new_amt
+                doc.save(ignore_permissions=True)
+    return {"summary": visit_summary(work)}

@@ -264,7 +264,18 @@ function ensure_top_banner(frm) {
 	return banner;
 }
 
+// Compact Work Done editor: the Text Editor is far too tall and dominates
+// the screen. Keep it a small writing area (~5 lines) instead of a huge one.
+function ensure_work_done_compact() {
+	if (document.getElementById("inst-work-done-compact")) return;
+	const style = document.createElement("style");
+	style.id = "inst-work-done-compact";
+	style.textContent = '[data-fieldname="work_done"] .ql-editor{min-height:120px !important;height:120px !important;}';
+	document.head.appendChild(style);
+}
+
 function render_visit_summary(frm) {
+	ensure_work_done_compact();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
 	const banner = ensure_top_banner(frm);
@@ -272,6 +283,7 @@ function render_visit_summary(frm) {
 	if (frm.is_new() || !frm.doc.customer) return;
 	const summary = frm.doc.__onload && frm.doc.__onload.visit_summary;
 	if (!summary) return;
+	const options = frm.doc.__onload.collection_options;
 	const safe = (value) => frappe.utils.escape_html(String(value));
 	const money = (amount) => amount == null ? __("Pending confirmation") :
 		format_currency(amount, summary.currency);
@@ -285,34 +297,54 @@ function render_visit_summary(frm) {
 		<div style="font-size:18px;font-weight:700;line-height:1.3;color:${color || "#1f272e"}">${value}</div>
 	</div>`;
 	const received = Number(summary.amount_received) || 0;
+	// The received amount is editable while the work order is still open
+	// (not Closed/Cancelled) and the user may record collection. Editing it
+	// sets the total through the Field Receipts (see set_received_amount),
+	// so the receipts stay the single source of truth for received money.
+	const received_editable = !["Closed", "Cancelled"].includes(frm.doc.status) && options?.can_record;
+	const received_value = received_editable
+		? `<input class="inst-received-input" type="number" inputmode="decimal" min="0" step="0.01" value="${received}" title="${safe(__("Edit the received amount while the work order is open"))}" style="width:100%;max-width:200px;font-size:18px;font-weight:700;line-height:1.3;color:${received > 0 ? "#18794e" : "#1f272e"};border:1px solid #d1d8dd;border-radius:6px;padding:4px 8px;background:#fff">`
+		: money(summary.amount_received);
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
+			${stat("Customer address", address ? `<div style="line-height:1.4;font-size:15px">${safe(address)}</div>` : "&ndash;")}
+			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
 			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}
-			${stat("Amount received", money(summary.amount_received), received > 0 ? "#18794e" : "#6c7680")}
-		</div>
-		<div class="inst-customer-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;padding:10px 12px;border:1px solid #e3eaf2;border-radius:8px;background:#f8fafc;color:#2490ef;font-weight:700;font-size:13px">
-			<span class="inst-customer-chevron" style="font-size:14px;line-height:1">▸</span>
-			<span>${safe(__("Customer Details"))}</span>
-			<span style="color:#6c7680;font-weight:400;font-size:12px">${safe(__("Phone and address"))}</span>
-		</div>
-		<div class="inst-customer-body" style="display:none;margin-top:14px">
-			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
-				${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
-				${stat("Customer address", address ? `<div style="line-height:1.4;font-size:15px">${safe(address)}</div>` : "&ndash;")}
-			</div>
+			${stat("Amount received", received_value, received > 0 ? "#18794e" : "#6c7680")}
 		</div>
 	</div>`);
 	banner.append(card);
-	card.find(".inst-customer-toggle").on("click", () => {
-		const body = card.find(".inst-customer-body");
-		const chevron = card.find(".inst-customer-chevron");
-		const open = body.is(":visible");
-		body.toggle(!open);
-		chevron.text(open ? "▸" : "▾");
-	});
-	const options = frm.doc.__onload.collection_options;
+	if (received_editable) {
+		card.find(".inst-received-input").on("change", async function () {
+			const input = $(this);
+			const raw = parseFloat(input.val());
+			if (isNaN(raw) || raw < 0) {
+				frappe.msgprint(__("Enter a non-negative received amount."));
+				input.val(received);
+				return;
+			}
+			const next = Math.round(raw * 100) / 100;
+			if (next === received) return;
+			input.prop("disabled", true);
+			try {
+				const response = await frappe.call({
+					method: "installations.installations.api.visit_summary.set_received_amount",
+					args: { work_order: frm.doc.name, amount: next },
+				});
+				frm.doc.__onload.visit_summary = response.message.summary;
+				render_visit_summary(frm);
+				frappe.show_alert({ message: __("Received amount updated"), indicator: "green" });
+			} catch (e) {
+				// The server error is already shown by frappe.call; re-render
+				// to restore the previous value in the input.
+				render_visit_summary(frm);
+			} finally {
+				input.prop("disabled", false);
+			}
+		});
+	}
 	if (frm.doc.status === "Cancelled" || !options?.can_record) return;
 	const ready = options.collectors.length > 0 && options.modes.length > 0;
 	const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
