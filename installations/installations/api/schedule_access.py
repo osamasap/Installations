@@ -142,18 +142,3 @@ def order_query(user=None):
 def order_permission(doc, user=None, permission_type=None, **kwargs):
     allowed = get_allowed_work_order_names(user)
     return allowed is None or doc.name in allowed
-
-
-def report_query(user=None):
-    allowed = get_allowed_work_order_names(user)
-    if allowed is None:
-        return ""
-    if not allowed:
-        return "1 = 0"
-    names = ", ".join(frappe.db.escape(name) for name in allowed)
-    return "`tabInstallation Report`.`work_order` in (" + names + ")"
-
-
-def report_permission(doc, user=None, permission_type=None, **kwargs):
-    allowed = get_allowed_work_order_names(user)
-    return allowed is None or doc.work_order in allowed

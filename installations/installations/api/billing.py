@@ -9,8 +9,8 @@ def make_invoice(source_name):
     frappe.has_permission("Sales Invoice", "create", throw=True)
     if work.status == "Cancelled":
         frappe.throw(_("A cancelled work order cannot be billed."))
-    if not frappe.db.exists("Installation Report", {"work_order": work.name, "status": "Approved"}):
-        frappe.throw(_("Approve an installation report before billing."))
+    if not work.get("work_approved"):
+        frappe.throw(_("Approve the work before billing."))
     existing = frappe.get_list("Sales Invoice", filters={
         "custom_installation_work_order": work.name, "docstatus": 0,
     }, pluck="name", limit_page_length=1)
@@ -78,8 +78,8 @@ def validate_invoice(doc, method=None):
     work = frappe.get_doc("Installation Work Order", name)
     if work.customer != doc.customer or work.status == "Cancelled":
         frappe.throw(_("Invoice customer must match an active installation work order."))
-    if not frappe.db.exists("Installation Report", {"work_order": name, "status": "Approved"}):
-        frappe.throw(_("Approve an installation report before billing."))
+    if not work.get("work_approved"):
+        frappe.throw(_("Approve the work before billing."))
     if work.installation_job_type in ("External Installation", "External Maintenance"):
         if frappe.db.get_value("Sales Invoice", {
             "custom_installation_work_order": name,

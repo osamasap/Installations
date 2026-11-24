@@ -335,10 +335,8 @@ override_doctype_dashboards = {
 permission_query_conditions = {
     "Installation Expense Request": "installations.installations.api.expense_requests.query_permissions",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
-    "Installation Report": "installations.installations.api.schedule_access.report_query",
 }
 has_permission = {
     "Installation Expense Request": "installations.installations.api.expense_requests.document_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
-    "Installation Report": "installations.installations.api.schedule_access.report_permission",
 }

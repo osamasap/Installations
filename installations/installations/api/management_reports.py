@@ -16,21 +16,20 @@ def require_manager():
 
 def performance(from_date=None, to_date=None, member=None, role=None, closed_only=False):
     wo = frappe.qb.DocType("Installation Work Order")
-    report = frappe.qb.DocType("Installation Report")
     qty = frappe.qb.DocType("Installation Execution Quantity")
     tm = frappe.qb.DocType("Installation Team Member")
     query = (
-        frappe.qb.from_(report).join(wo).on(wo.name == report.work_order)
-        .join(qty).on((qty.parent == report.name) & (qty.parenttype == "Installation Report"))
+        frappe.qb.from_(wo)
+        .join(qty).on((qty.parent == wo.name) & (qty.parenttype == "Installation Work Order"))
         .join(tm).on(tm.name == qty.team_member)
-        .select(wo.name.as_("work_order"), wo.customer, wo.status, report.name.as_("report"),
-            report.execution_date, qty.team_member, tm.member_name, qty.role, qty.qty,
+        .select(wo.name.as_("work_order"), wo.customer, wo.status, wo.name.as_("report"),
+            wo.execution_date, qty.team_member, tm.member_name, qty.role, qty.qty,
             qty.commission_rate.as_("unit_rate"))
-        .where((report.status == "Approved") & (wo.status != "Cancelled"))
-        .orderby(report.execution_date, report.name)
+        .where((wo.work_approved == 1) & (wo.status != "Cancelled"))
+        .orderby(wo.execution_date, wo.name)
     )
     for _, op, date in date_conditions("execution_date", from_date, to_date):
-        query = query.where(report.execution_date >= date if op == ">=" else report.execution_date <= date)
+        query = query.where(wo.execution_date >= date if op == ">=" else wo.execution_date <= date)
     if member:
         query = query.where(qty.team_member == member)
     if role:

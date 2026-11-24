@@ -4,6 +4,7 @@
 frappe.ui.form.on("Installation Work Order", {
 	refresh(frm) {
 		configure_installation_job_type(frm);
+		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
 
 		// Status action buttons FIRST: they must appear even if a summary
 		// panel below fails to render, so they are added before any
@@ -17,6 +18,19 @@ frappe.ui.form.on("Installation Work Order", {
 		if (!frm.is_new() && frm.doc.status === "In Progress") {
 			frm.add_custom_button(__("Finish Work"), () => {
 				frm.set_value("status", "Done - Pending Approval");
+				frm.save();
+			});
+		}
+		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor && !frm.doc.work_approved) {
+			frm.add_custom_button(__("Approve Work"), () => {
+				frm.set_value("work_approved", 1);
+				frm.save();
+			});
+		}
+		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor) {
+			frm.add_custom_button(__("Return Work"), () => {
+				frm.set_value("work_approved", 0);
+				frm.set_value("status", "In Progress");
 				frm.save();
 			});
 		}
@@ -41,8 +55,8 @@ frappe.ui.form.on("Installation Work Order", {
 
 		bind_location_link(frm);
 		bind_team_member_query(frm);
-		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
 		frm.set_df_property("team", "read_only", !supervisor);
+		frm.set_df_property("work_approved", "read_only", !supervisor);
 		try {
 			render_visit_summary(frm);
 		} catch (e) {

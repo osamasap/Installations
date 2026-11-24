@@ -92,8 +92,8 @@
     <a class="btn btn-nav hidden" id="d_navigate" target="_blank" rel="noopener">{{ _("Navigate (Google Maps)") }}</a>
     <a class="btn btn-ghost" id="d_desk" target="_blank" rel="noopener">{{ _("Open in Desk") }}</a>
 
-    <div class="section-title">{{ _("Installation Report") }}</div>
-    <div id="d_report_status" class="hint"></div>
+    <div class="section-title">{{ _("Work Done") }}</div>
+    <div id="d_work_status" class="hint"></div>
     <label class="field" for="f_work_done">{{ _("Work done") }}</label>
     <textarea id="f_work_done" placeholder="What was installed / done?"></textarea>
     <label class="field" for="f_materials">{{ _("Materials used") }}</label>
@@ -103,11 +103,11 @@
     <label class="field" for="f_photo">{{ _("Photo") }}</label>
     <input type="file" id="f_photo" accept="image/*" />
     <div id="photo_holder"></div>
-    <p class="hint">{{ _("The photo uploads when you save the report.") }}</p>
-    <button class="btn btn-primary" id="save_btn" type="button">{{ _("Save Report") }}</button>
+    <p class="hint">{{ _("The photo uploads when you save the work.") }}</p>
+    <button class="btn btn-primary" id="save_btn" type="button">{{ _("Save Work") }}</button>
 
     <div class="section-title">{{ _("Finish the job") }}</div>
-    <p class="hint">{{ _("Closing marks the work order as \"Done - Pending Approval\". Your manager reviews the report and closes it.") }}</p>
+    <p class="hint">{{ _("Closing marks the work order as \"Done - Pending Approval\". Your manager reviews the work and closes it.") }}</p>
     <button class="btn btn-close" id="close_btn" type="button">{{ _("Close Work Order") }}</button>
     <button class="btn" id="expense_btn" type="button">{{ _("Request Expense") }}</button>
     <div id="msg"></div>
@@ -121,9 +121,6 @@ const localizedLabels = {
 "Done - Pending Approval": {{ _("Done - Pending Approval") | tojson }},
 "Closed": {{ _("Closed") | tojson }},
 "Cancelled": {{ _("Cancelled") | tojson }},
-"Draft": {{ _("Draft") | tojson }},
-"Submitted": {{ _("Submitted") | tojson }},
-"Approved": {{ _("Approved") | tojson }},
 "Technician": {{ _("Technician") | tojson }},
 "Driver": {{ _("Driver") | tojson }},
 "Assistant": {{ _("Assistant") | tojson }},
@@ -149,7 +146,7 @@ var errorEl = document.getElementById("error");
 var emptyEl = document.getElementById("empty");
 var msgEl = document.getElementById("msg");
 var current = null;      // work order detail dict
-var currentReport = null;
+var currentWork = null;
 
 function escapeHtml(s) {
   return String(s == null ? "" : s)
@@ -207,8 +204,8 @@ function renderList(orders) {
         (o.service_area ? " &middot; " + escapeHtml(o.service_area) : "") +
       '</div>' +
       (o.team && o.team.length ? '<div class="wo-team">' + o.team.map(function (t) { return escapeHtml(t.member) + " (" + escapeHtml(localLabel(t.role)) + ")"; }).join(", ") + '</div>' : "") +
-      '<div class="report-flag' + (o.report_status ? "" : " none") + '">' +
-        (o.report_status ? {{ _("Report: ") | tojson }} + escapeHtml(localLabel(o.report_status)) : {{ _("No report yet") | tojson }}) +
+      '<div class="report-flag' + (o.work_documented ? "" : " none") + '">' +
+        (o.work_documented ? {{ _("Work documented") | tojson }} : {{ _("No work description yet") | tojson }}) +
       '</div>' +
       (nav ? '<a class="nav-link" href="' + nav + '" target="_blank" rel="noopener">{{ _("Navigate") }} &rarr;</a>' : "");
     btn.addEventListener("click", function (ev) {
@@ -314,7 +311,7 @@ function renderPartsHandover(d) {
 
 function renderDetail(d) {
   current = d;
-  currentReport = d.report || null;
+  currentWork = d.work || null;
   document.getElementById("d_name").textContent = d.name;
   document.getElementById("d_status").innerHTML = '<span class="' + pillClass(d.status) + '">' + escapeHtml(localLabel(d.status)) + '</span>';
   var team = (d.team || []).map(function (t) { return escapeHtml(t.member) + " (" + escapeHtml(localLabel(t.role)) + ")"; }).join(", ");
@@ -345,24 +342,24 @@ function renderDetail(d) {
   else { navEl.classList.add("hidden"); }
   document.getElementById("d_desk").href = "/app/installation-work-order/" + encodeURIComponent(d.name);
 
-  document.getElementById("d_report_status").textContent = currentReport
-    ? ({{ _("Existing report ") | tojson }} + currentReport.name + {{ _(" — status: ") | tojson }} + localLabel(currentReport.status))
-    : {{ _("No report yet — saving creates one.") | tojson }};
+  document.getElementById("d_work_status").textContent = d.work_documented
+    ? {{ _("Work documented — you can close the work order.") | tojson }}
+    : {{ _("No work description yet — write it below. It is required before closing.") | tojson }};
   // work_done is a Text Editor field: strip any stored HTML so the
   // technician edits plain text.
-  var wd = currentReport ? (currentReport.work_done || "") : "";
+  var wd = currentWork ? (currentWork.work_done || "") : "";
   if (wd.indexOf("<") !== -1) { var tmp = document.createElement("div"); tmp.innerHTML = wd; wd = tmp.textContent || ""; }
   document.getElementById("f_work_done").value = wd;
-  document.getElementById("f_materials").value = currentReport ? (currentReport.materials_used || "") : "";
-  document.getElementById("f_notes").value = currentReport ? (currentReport.technician_notes || "") : "";
+  document.getElementById("f_materials").value = currentWork ? (currentWork.materials_used || "") : "";
+  document.getElementById("f_notes").value = currentWork ? (currentWork.technician_notes || "") : "";
   document.getElementById("f_photo").value = "";
   var holder = document.getElementById("photo_holder");
   holder.innerHTML = "";
-  if (currentReport && currentReport.photos) {
+  if (currentWork && currentWork.photos) {
     var img = document.createElement("img");
     img.className = "photo-preview";
-    img.src = currentReport.photos;
-    img.alt = {{ _("Report photo") | tojson }};
+    img.src = currentWork.photos;
+    img.alt = {{ _("Work photo") | tojson }};
     holder.appendChild(img);
   }
   var done = (d.status === "Done - Pending Approval" || d.status === "Closed" || d.status === "Cancelled");
@@ -381,12 +378,12 @@ function openDetail(name) {
     .catch(function (err) { errorEl.textContent = err.message; });
 }
 
-function uploadPhoto(reportName) {
+function uploadPhoto(workOrderName) {
   var input = document.getElementById("f_photo");
   if (!input.files || !input.files[0]) return Promise.resolve(null);
   var form = new FormData();
-  form.append("doctype", "Installation Report");
-  form.append("docname", reportName);
+  form.append("doctype", "Installation Work Order");
+  form.append("docname", workOrderName);
   form.append("fieldname", "photos");
   form.append("is_private", "0");
   form.append("file", input.files[0]);
@@ -401,21 +398,20 @@ function saveReport() {
   var btn = document.getElementById("save_btn");
   btn.disabled = true;
   showMsg({{ _("Saving…") | tojson }}, true);
-  apiPost("save_report", {
+  apiPost("save_work", {
     work_order: current.name,
-    report_name: currentReport ? currentReport.name : null,
     work_done: document.getElementById("f_work_done").value,
     materials_used: document.getElementById("f_materials").value,
     technician_notes: document.getElementById("f_notes").value,
   }).then(function (saved) {
-    return uploadPhoto(saved.name).then(function (fileUrl) {
-      // Make sure the photo is stored on the report even if the
+    return uploadPhoto(current.name).then(function (fileUrl) {
+      // Make sure the photo is stored on the work order even if the
       // upload endpoint did not set the field itself.
-      if (fileUrl) return apiPost("save_report", { work_order: current.name, report_name: saved.name, photos: fileUrl }).then(function () { return saved; });
+      if (fileUrl) return apiPost("save_work", { work_order: current.name, photos: fileUrl }).then(function () { return saved; });
       return saved;
     });
   }).then(function (saved) {
-    showMsg({{ _("Report saved (") | tojson }} + saved.name + ").", true);
+    showMsg({{ _("Work saved.") | tojson }}, true);
     return apiGet("get_work_order_detail?work_order=" + encodeURIComponent(current.name));
   }).then(renderDetail)
   .catch(function (err) { showMsg(err.message, false); })

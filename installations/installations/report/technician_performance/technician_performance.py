@@ -60,12 +60,11 @@ def execute(filters=None):
 		SELECT member.name AS member_id, member.member_name, qty.role,
 		       SUM(qty.qty) AS devices, SUM(qty.qty * qty.commission_rate) AS commission
 		FROM `tabInstallation Execution Quantity` qty
-		JOIN `tabInstallation Report` report ON report.name = qty.parent
-		JOIN `tabInstallation Work Order` wo ON wo.name = report.work_order
+		JOIN `tabInstallation Work Order` wo ON wo.name = qty.parent
 		JOIN `tabInstallation Team Member` member ON member.name = qty.team_member
-		WHERE qty.parenttype = 'Installation Report' AND report.status = 'Approved'
+		WHERE qty.parenttype = 'Installation Work Order' AND wo.work_approved = 1
 		    AND wo.status != 'Cancelled'
-		    AND report.execution_date BETWEEN %(start)s AND %(end)s
+		    AND wo.execution_date BETWEEN %(start)s AND %(end)s
 		GROUP BY member.name, member.member_name, qty.role
 		""",
 		{"start": filters.get("from_date") or "1900-01-01", "end": filters.get("to_date") or "9999-12-31"},

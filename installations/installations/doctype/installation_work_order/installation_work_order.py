@@ -34,6 +34,7 @@ class InstallationWorkOrder(Document):
 		self.validate_team_edit_permission()
 		self.set_team_member_names()
 		self.validate_team()
+		self.validate_work_approval()
 		self.apply_location_link()
 		if self.status in ("Closed", "Cancelled") and self.has_value_changed("status"):
 			from installations.installations.api.custody import validate_closure
@@ -46,21 +47,16 @@ class InstallationWorkOrder(Document):
 				if any(row.name not in complete for row in self.used_parts):
 					frappe.throw(_("Post the recorded used parts before closing."))
 			if self.status == "Closed" and self.installation_job_type:
-				if not frappe.db.exists("Installation Report", {"work_order": self.name, "status": "Approved"}):
-					frappe.throw(_("Approve the installation report before closing."))
+				if not self.get("work_approved"):
+					frappe.throw(_("Approve the work before closing."))
 		if self.status == "Done - Pending Approval" and self.has_value_changed("status"):
-			# The technician must describe the work done (on an
-			# Installation Report) before marking the order done.
+			# The technician must describe the work done (in the Work Done
+			# field on this Work Order) before marking the order done.
 			from frappe.utils import strip_html
 
-			reports = frappe.get_all(
-				"Installation Report",
-				filters={"work_order": self.name},
-				pluck="work_done",
-			)
-			if not any((strip_html(r or "") or "").strip() for r in reports):
+			if not (strip_html(self.get("work_done") or "") or "").strip():
 				frappe.throw(
-					_("Describe the work done on the Installation Report before marking this work order Done - Pending Approval.")
+					_("Describe the work done in the Work Done field before marking this work order Done - Pending Approval.")
 				)
 
 	def onload(self):
@@ -163,6 +159,26 @@ class InstallationWorkOrder(Document):
 				_("Assign a Technician to the team before moving the work order forward."),
 				title=_("Technician required"),
 			)
+
+	def validate_work_approval(self):
+		"""Only a supervisor may approve the work, and only once the
+		work is described. The approval gates billing and closing."""
+		from installations.installations.api.schedule_access import _is_manager
+
+		previous = self.get_doc_before_save()
+		prev_approved = bool(previous.get("work_approved")) if previous else False
+		if bool(self.get("work_approved")) == prev_approved:
+			return
+		if not _is_manager(frappe.session.user):
+			frappe.throw(
+				_("Only installation supervisors can approve the work."),
+				frappe.PermissionError,
+			)
+		if self.get("work_approved"):
+			from frappe.utils import strip_html
+
+			if not (strip_html(self.get("work_done") or "") or "").strip():
+				frappe.throw(_("Describe the work done before approving the work."))
 
 	def apply_location_link(self):
 		"""Save a pasted Google Maps link / coordinates into the Location field.

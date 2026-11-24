@@ -9,15 +9,17 @@ Scoping reuses ``get_allowed_work_order_names`` from schedule_access.py —
 the same helper the schedule page uses — so the two pages never disagree
 about who may see what.
 
-The page also lets the crew member write the Installation Report for a
-Work Order and close the Work Order (status "Done - Pending Approval" —
-the technician's close; a manager later approves / closes it). Every
-write endpoint checks the caller is on the Work Order's team or is a
-manager, on top of the normal DocType permissions.
+The page also lets the crew member write the work done on the Work Order
+itself (work description, materials, notes, photo) and close the Work
+Order (status "Done - Pending Approval" — the technician's close; a
+manager later approves / closes it). Every write endpoint checks the
+caller is on the Work Order's team or is a manager, on top of the normal
+DocType permissions.
 """
 
 import frappe
 from frappe import _
+from frappe.utils import strip_html
 
 from installations.installations.api.geocoding import parse_geolocation_value
 from installations.installations.api.schedule_access import (
@@ -77,18 +79,9 @@ def _team_summary(doc):
 	return team
 
 
-def _latest_report(work_order):
-	"""The newest Installation Report for a Work Order, or None."""
-	names = frappe.get_all(
-		"Installation Report",
-		filters={"work_order": work_order},
-		pluck="name",
-		order_by="creation desc",
-		limit_page_length=1,
-	)
-	if not names:
-		return None
-	return frappe.get_doc("Installation Report", names[0])
+def _work_documented(doc):
+	"""True when the Work Order has a work description written on it."""
+	return bool((strip_html(doc.get("work_done") or "") or "").strip())
 
 
 def _order_dict(doc):
@@ -98,7 +91,6 @@ def _order_dict(doc):
 	page shows the service item by its stored name only.
 	"""
 	lat, lng = _coordinates(doc)
-	report = _latest_report(doc.name)
 	return {
 		"name": doc.name,
 		"customer": doc.customer,
@@ -110,7 +102,7 @@ def _order_dict(doc):
 		"customer_address": doc.customer_address,
 		"notes": doc.notes,
 		"team": _team_summary(doc),
-		"report_status": report.status if report else None,
+		"work_documented": _work_documented(doc),
 		"lat": lat,
 		"lng": lng,
 	}
@@ -157,7 +149,7 @@ def get_my_work_orders(from_date=None, to_date=None):
 
 @frappe.whitelist()
 def get_work_order_detail(work_order):
-	"""Full detail of one Work Order plus its latest Installation Report.
+	"""Full detail of one Work Order, including the work done on it.
 
 	Only for a Work Order the caller may see (team member or manager).
 	"""
@@ -171,62 +163,44 @@ def get_work_order_detail(work_order):
 
 	data["parts_handover"] = get_handover(doc.name)
 	data["collection_options"] = collection_options(doc)
-	report = _latest_report(work_order)
-	if report:
-		data["report"] = {
-			"name": report.name,
-			"status": report.status,
-			"work_done": report.work_done,
-			"materials_used": report.materials_used,
-			"photos": report.photos,
-			"technician_notes": report.technician_notes,
-		}
-	else:
-		data["report"] = None
+	data["work"] = {
+		"work_done": doc.get("work_done"),
+		"materials_used": doc.get("materials_used"),
+		"photos": doc.get("photos"),
+		"technician_notes": doc.get("technician_notes"),
+		"execution_date": str(doc.get("execution_date")) if doc.get("execution_date") else None,
+	}
 	return data
 
 
 @frappe.whitelist()
-def save_report(
+def save_work(
 	work_order,
-	report_name=None,
 	work_done=None,
 	materials_used=None,
 	photos=None,
 	technician_notes=None,
+	execution_date=None,
 ):
-	"""Create or update the Installation Report for a Work Order.
+	"""Save the work done on a Work Order (the technician's write-up).
 
-	With ``report_name`` the existing report is updated (it must belong
-	to this Work Order); without it a new Draft report is created.
-	Only a team member of the Work Order or a manager may do this.
-	Returns the report name and status.
+	Writes the fields onto the Work Order itself. Only a team member
+	of the Work Order or a manager may do this.
+	Returns the work order name.
 	"""
 	_require_access(work_order)
-
-	if report_name:
-		report = frappe.get_doc("Installation Report", report_name)
-		if report.work_order != work_order:
-			frappe.throw(
-				_("This report does not belong to the given work order."),
-				frappe.PermissionError,
-			)
-	else:
-		report = frappe.new_doc("Installation Report")
-		report.work_order = work_order
-		report.status = "Draft"
-
+	doc = frappe.get_doc("Installation Work Order", work_order)
 	for field, value in (
 		("work_done", work_done),
 		("materials_used", materials_used),
 		("photos", photos),
 		("technician_notes", technician_notes),
+		("execution_date", execution_date),
 	):
 		if value is not None:
-			report.set(field, value)
-
-	report.save(ignore_permissions=False)
-	return {"name": report.name, "status": report.status}
+			doc.set(field, value)
+	doc.save(ignore_permissions=False)
+	return {"name": doc.name}
 
 
 @frappe.whitelist()
