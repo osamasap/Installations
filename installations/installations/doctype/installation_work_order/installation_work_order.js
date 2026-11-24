@@ -4,57 +4,70 @@
 frappe.ui.form.on("Installation Work Order", {
 	refresh(frm) {
 		configure_installation_job_type(frm);
-                frm.add_custom_button(__("Workflow Guide"), () => {
-                        window.open("/installations/workflow", "_blank", "noopener");
-                });
+
+		// Status action buttons FIRST: they must appear even if a summary
+		// panel below fails to render, so they are added before any
+		// rendering that could throw.
+		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
+			frm.add_custom_button(__("Start Work"), () => {
+				frm.set_value("status", "In Progress");
+				frm.save();
+			});
+		}
+		if (!frm.is_new() && frm.doc.status === "In Progress") {
+			frm.add_custom_button(__("Finish Work"), () => {
+				frm.set_value("status", "Done - Pending Approval");
+				frm.save();
+			});
+		}
+		if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
+			frm.add_custom_button(__("Create Invoice Draft"), () => {
+				frappe.model.open_mapped_doc({
+					method: "installations.installations.api.billing.make_invoice",
+					source_name: frm.doc.name,
+				});
+			});
+		}
+		if (!frm.is_new() && frappe.model.can_create("Installation Expense Request")) {
+			frm.add_custom_button(__("Request Expense"), () => {
+				frappe.new_doc("Installation Expense Request", {
+					work_order: frm.doc.name,
+				});
+			});
+		}
+		frm.add_custom_button(__("Workflow Guide"), () => {
+			window.open("/installations/workflow", "_blank", "noopener");
+		});
+
 		bind_location_link(frm);
 		bind_team_member_query(frm);
-                const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
-                frm.set_df_property("team", "read_only", !supervisor);
-                render_visit_summary(frm);
-                render_parts_summary(frm);
-                if (!frm.is_new()) {
-                        const name = frm.doc.name;
-                        frappe.call({
-                                method: "installations.installations.api.visit_summary.get_visit_panel",
-                                args: { work_order: name },
-                        }).then(({ message }) => {
-                                if (frm.doc.name !== name || !message) return;
-                                frm.doc.__onload = {
-                                        ...frm.doc.__onload,
-                                        visit_summary: message.summary,
-                                        collection_options: message.collection_options,
-                                };
-                                render_visit_summary(frm);
-                        });
-                }
-                if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
-                        frm.add_custom_button(__("Create Invoice Draft"), () => {
-                                frappe.model.open_mapped_doc({
-                                        method: "installations.installations.api.billing.make_invoice",
-                                        source_name: frm.doc.name,
-                                });
-                        });
-                }
-                if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
-                        frm.add_custom_button(__("Start Work"), () => {
-                                frm.set_value("status", "In Progress");
-                                frm.save();
-                        });
-                }
-                if (!frm.is_new() && frm.doc.status === "In Progress") {
-                        frm.add_custom_button(__("Finish Work"), () => {
-                                frm.set_value("status", "Done - Pending Approval");
-                                frm.save();
-                        });
-                }
-                if (!frm.is_new() && frappe.model.can_create("Installation Expense Request")) {
-                        frm.add_custom_button(__("Request Expense"), () => {
-                                frappe.new_doc("Installation Expense Request", {
-                                        work_order: frm.doc.name,
-                                });
-                        });
-                }
+		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
+		frm.set_df_property("team", "read_only", !supervisor);
+		try {
+			render_visit_summary(frm);
+		} catch (e) {
+			console.error("Installation Work Order: visit summary failed", e);
+		}
+		try {
+			render_parts_summary(frm);
+		} catch (e) {
+			console.error("Installation Work Order: parts summary failed", e);
+		}
+		if (!frm.is_new()) {
+			const name = frm.doc.name;
+			frappe.call({
+				method: "installations.installations.api.visit_summary.get_visit_panel",
+				args: { work_order: name },
+			}).then(({ message }) => {
+				if (frm.doc.name !== name || !message) return;
+				frm.doc.__onload = {
+					...frm.doc.__onload,
+					visit_summary: message.summary,
+					collection_options: message.collection_options,
+				};
+				render_visit_summary(frm);
+			});
+		}
 	},
 });
 

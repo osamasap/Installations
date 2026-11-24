@@ -583,3 +583,6 @@ Post the customer payment to the installation cash custody account for the recei
 Only Accounts can prepare and post treasury deposits for this company.,الحسابات فقط تقدر تجهّز وترحّل توريدات الشركة دي.,
 There are no posted receipts to deposit for this collector.,لا توجد إيصالات مرحّلة جاهزة للتوريد لهذا المحصّل.,
 The deposit must transfer the receipt total from installation custody to the main treasury.,قيد التوريد لازم يحوّل إجمالي الإيصالات من عهدة التركيبات إلى الخزينة الرئيسية.,
+Start Work,ابدأ الشغل,
+Finish Work,خلّص الشغل,
+Request Expense,اطلب مصروف,
