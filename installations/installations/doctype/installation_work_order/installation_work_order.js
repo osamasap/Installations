@@ -36,6 +36,25 @@ frappe.ui.form.on("Installation Work Order", {
                                 });
                         });
                 }
+                if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
+                        frm.add_custom_button(__("Start Work"), () => {
+                                frm.set_value("status", "In Progress");
+                                frm.save();
+                        });
+                }
+                if (!frm.is_new() && frm.doc.status === "In Progress") {
+                        frm.add_custom_button(__("Finish Work"), () => {
+                                frm.set_value("status", "Done - Pending Approval");
+                                frm.save();
+                        });
+                }
+                if (!frm.is_new() && frappe.model.can_create("Installation Expense Request")) {
+                        frm.add_custom_button(__("Request Expense"), () => {
+                                frappe.new_doc("Installation Expense Request", {
+                                        work_order: frm.doc.name,
+                                });
+                        });
+                }
 	},
 });
 

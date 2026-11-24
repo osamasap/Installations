@@ -46,6 +46,24 @@ def create_work_order(doc, method=None):
     }).insert(ignore_permissions=True)
 
 
+def cancel_work_orders(doc, method=None):
+    """Sales Order on_cancel: cancel its Work Order(s) — but only while
+    they are still Open or Assigned. A Work Order already In Progress,
+    Done - Pending Approval or Closed keeps running (its work and
+    custody must be resolved on its own); external/manual Work Orders
+    are never touched (they have no Sales Order).
+    """
+    names = frappe.get_all(
+        "Installation Work Order",
+        filters={"sales_order": doc.name, "status": ["in", ["Open", "Assigned"]]},
+        pluck="name",
+    )
+    for name in names:
+        wo = frappe.get_doc("Installation Work Order", name)
+        wo.status = "Cancelled"
+        wo.save(ignore_permissions=True)
+
+
 def sales_items(order):
     return [
         {

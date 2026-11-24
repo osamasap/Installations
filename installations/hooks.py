@@ -196,7 +196,8 @@ doc_events = {
         "before_cancel": "installations.installations.api.custody.validate_movement",
     },
 	"Sales Order": {
-		"on_submit": "installations.installations.api.sales_order.create_work_order"
+		"on_submit": "installations.installations.api.sales_order.create_work_order",
+		"on_cancel": "installations.installations.api.sales_order.cancel_work_orders"
 	}
 }
 

@@ -109,6 +109,7 @@
     <div class="section-title">{{ _("Finish the job") }}</div>
     <p class="hint">{{ _("Closing marks the work order as \"Done - Pending Approval\". Your manager reviews the report and closes it.") }}</p>
     <button class="btn btn-close" id="close_btn" type="button">{{ _("Close Work Order") }}</button>
+    <button class="btn" id="expense_btn" type="button">{{ _("Request Expense") }}</button>
     <div id="msg"></div>
   </div>
 </div>
@@ -442,6 +443,9 @@ document.getElementById("back_btn").addEventListener("click", function () {
 });
 document.getElementById("save_btn").addEventListener("click", saveReport);
 document.getElementById("close_btn").addEventListener("click", closeOrder);
+document.getElementById("expense_btn").addEventListener("click", function () {
+  window.open("/app/installation-expense-request/new-installation-expense-request?work_order=" + encodeURIComponent(current.name), "_blank");
+});
 
 loadList();
 var linkedOrder = new URLSearchParams(location.search).get("work_order");

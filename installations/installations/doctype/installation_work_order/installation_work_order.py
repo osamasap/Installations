@@ -48,6 +48,20 @@ class InstallationWorkOrder(Document):
 			if self.status == "Closed" and self.installation_job_type:
 				if not frappe.db.exists("Installation Report", {"work_order": self.name, "status": "Approved"}):
 					frappe.throw(_("Approve the installation report before closing."))
+		if self.status == "Done - Pending Approval" and self.has_value_changed("status"):
+			# The technician must describe the work done (on an
+			# Installation Report) before marking the order done.
+			from frappe.utils import strip_html
+
+			reports = frappe.get_all(
+				"Installation Report",
+				filters={"work_order": self.name},
+				pluck="work_done",
+			)
+			if not any((strip_html(r or "") or "").strip() for r in reports):
+				frappe.throw(
+					_("Describe the work done on the Installation Report before marking this work order Done - Pending Approval.")
+				)
 
 	def onload(self):
 		from installations.installations.api.visit_summary import collection_options, visit_summary
@@ -75,7 +89,7 @@ class InstallationWorkOrder(Document):
 	def set_service_item_name(self):
 		# Show the service item by its name, not its code. fetch_from covers
 		# the form; this guarantees the stored value on every save (including
-		# Work Orders created by the Sales Invoice trigger).
+		# Work Orders created by the Sales Order trigger or manually).
 		if self.get("service_item"):
 			name = frappe.db.get_value("Item", self.service_item, "item_name")
 			if name:
@@ -108,7 +122,7 @@ class InstallationWorkOrder(Document):
 		"""The crew must include at least one Technician.
 
 		A Driver is optional, and one or more Assistants are optional.
-		An order fresh from a Sales Invoice has no crew yet (status Open),
+		An order fresh from a Sales Order has no crew yet (status Open),
 		so an empty team is allowed while the order is still Open. But
 		once a crew is assigned, at least one row must be a Technician,
 		and an order cannot move forward (Assigned / In Progress / ...)
@@ -144,7 +158,7 @@ class InstallationWorkOrder(Document):
 				_("The team must include at least one Technician."),
 				title=_("Technician required"),
 			)
-		if not team and self.get("status") not in (None, "Open"):
+		if not team and self.get("status") not in (None, "Open", "Cancelled"):
 			frappe.throw(
 				_("Assign a Technician to the team before moving the work order forward."),
 				title=_("Technician required"),
