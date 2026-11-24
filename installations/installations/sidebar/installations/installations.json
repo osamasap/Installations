@@ -1,5 +1,5 @@
 {
- "creation": "2026-11-21 02:26:08.789558",
+ "creation": "2026-11-24 22:58:24.569078",
  "docstatus": 0,
  "doctype": "Sidebar",
  "idx": 0,
@@ -89,11 +89,11 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Installation Reports",
-   "link_type": "URL",
+   "link_to": "installation-reports",
+   "link_type": "Page",
    "open_in_new_tab": 0,
    "show_arrow": 0,
-   "type": "Link",
-   "url": "/installations/reports"
+   "type": "Link"
   },
   {
    "added": 0,
@@ -201,7 +201,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-24 18:32:22.614345",
+ "modified": "2026-11-24 23:09:33.351728",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installations",
