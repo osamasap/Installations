@@ -14,8 +14,11 @@
  "filters": [
   {
    "fieldname": "work_order",
-   "fieldtype": "Data",
-   "label": "Work Order"
+   "fieldtype": "Link",
+   "label": "Work Order",
+   "options": "Installation Work Order",
+   "mandatory": 0,
+   "wildcard_filter": 0
   }
  ]
 }

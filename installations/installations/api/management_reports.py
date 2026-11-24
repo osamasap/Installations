@@ -14,6 +14,17 @@ def require_manager():
         frappe.throw(frappe._("Only installation managers can view these reports."), frappe.PermissionError)
 
 
+def require_treasury():
+    """Treasury reports: installation managers or Accounts roles."""
+    from installations.installations.api.expense_requests import finance
+
+    if not (_is_manager(frappe.session.user) or finance()):
+        frappe.throw(
+            frappe._("Only installation managers or Accounts can view treasury reports."),
+            frappe.PermissionError,
+        )
+
+
 def performance(from_date=None, to_date=None, member=None, role=None, closed_only=False):
     wo = frappe.qb.DocType("Installation Work Order")
     qty = frappe.qb.DocType("Installation Execution Quantity")

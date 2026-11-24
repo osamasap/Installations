@@ -5,12 +5,19 @@
 a{color:#126b5d}article{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px;margin:12px 0}h2{font-size:1.18rem;margin:0}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}dl div{background:#edf6f4;padding:7px;border-radius:6px}dt{color:#496375;font-size:.9rem}dd{margin:0;font-size:1.14rem;font-weight:650}
 button{font:inherit;padding:7px 12px;margin:0 0 8px;border:1px solid #126b5d;border-radius:7px;background:#126b5d;color:white}button:disabled{opacity:.65}details{margin:5px 0}
+section{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px;margin:12px 0}section ul{margin:8px 0 0;padding-inline-start:20px}section li{margin:8px 0}section li a{font-weight:650}section li span{color:#496375}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px}td,th{text-align:start;padding:6px 8px;border-bottom:1px solid #dbe6ed}
 @media(max-width:600px){main{padding:12px}}
 </style></head><body><main>
 <h1>{{ _("Installation Treasury") }}</h1>
 <a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a>
 <p>{{ _("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.") }}</p>
+<section id="treasury-reports"><h2>{{ _("Treasury Reports") }}</h2><ul>
+<li><a href="/app/query-report/Collector%20Outstanding" target="_top">{{ _("Collector Outstanding") }}</a> <span>— {{ _("Cash each collector still holds: collected, settled and outstanding.") }}</span></li>
+<li><a href="/app/query-report/Account%20Settlement" target="_top">{{ _("Account Settlement") }}</a> <span>— {{ _("Per collector: collected, settled into custody, deposited to main cash, outstanding and not yet deposited.") }}</span></li>
+<li><a href="/app/query-report/Treasury%20Movement" target="_top">{{ _("Treasury Movement") }}</a> <span>— {{ _("Chronological cash movements in the custody and main cash accounts, with running balance.") }}</span></li>
+<li><a href="/app/query-report/Revenues%20and%20Expenses" target="_top">{{ _("Revenues and Expenses") }}</a> <span>— {{ _("Collections vs expenses per work order and collector.") }}</span></li>
+</ul></section>
 <p id="message" role="status"></p><div id="content"></div></main>
 <script>
 const csrf={{ csrf_token | tojson }};
