@@ -24,31 +24,6 @@ class InstallationFieldReceipt(Document):
                 frappe.throw(_("Cannot change the amount or collector of a receipt on a closed or cancelled installation work order."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Enter a positive collected amount."))
-        # Cap the collection at the amount due (when a due amount is
-        # known). Editing a draft adds its old amount back, since the
-        # due already nets out the drafts on file.
-        from installations.installations.api.visit_summary import visit_summary
-
-        summary = visit_summary(work)
-        due = summary.get("amount_to_collect")
-        if due is not None:
-            old = 0
-            if not self.is_new():
-                old_row = frappe.db.get_value(
-                    "Installation Field Receipt",
-                    self.name,
-                    ["amount", "docstatus"],
-                    as_dict=True,
-                )
-                if old_row and old_row.docstatus == 0:
-                    old = flt(old_row.amount)
-            limit = flt(due) + old
-            if flt(self.amount) > limit:
-                frappe.throw(
-                    _("Collected amount cannot exceed the amount due ({0}).").format(
-                        frappe.utils.fmt_money(limit, currency=summary.get("currency"))
-                    )
-                )
         if not {"Accounts User", "Accounts Manager", "System Manager", "Installation Manager"}.intersection(frappe.get_roles()):
             from installations.installations.api.schedule_access import get_member_login
 

@@ -150,18 +150,6 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         frappe.throw(_("Choose an enabled mode of payment."))
     if flt(amount) <= 0:
         frappe.throw(_("Enter a positive collected amount."))
-    # Cap the collection at the amount due (when a due amount is known
-    # from invoices, a collection target or the Sales Order). When no
-    # basis exists (e.g. an external job with no invoice yet) there is
-    # no cap — the Field Receipt validate() is the backstop.
-    summary = visit_summary(work)
-    due = summary.get("amount_to_collect")
-    if due is not None and flt(amount) > flt(due):
-        frappe.throw(
-            _("Collected amount cannot exceed the amount due ({0}).").format(
-                frappe.utils.fmt_money(flt(due), currency=summary.get("currency"))
-            )
-        )
     receipt = frappe.get_doc({
         "doctype": "Installation Field Receipt", "work_order": work.name,
         "collector": collector, "amount": amount, "mode_of_payment": mode_of_payment,
