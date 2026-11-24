@@ -1,7 +1,7 @@
 app_name = "installations"
 app_title = "Installations"
 app_publisher = "osamasap"
-app_description = "Minimal installation work orders, appointments and reports for air conditioner installation."
+app_description = "Minimal installation work orders and reports for air conditioner installation."
 app_email = "osamasap@users.noreply.github.com"
 app_license = "mit"
 
@@ -159,13 +159,60 @@ app_license = "mit"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+    "Material Request": {
+        "before_submit": "installations.installations.api.parts_handover.validate_managed_request",
+    },
+    "Journal Entry": {
+        "before_submit": [
+            "installations.installations.api.expense_requests.validate_disbursement",
+            "installations.installations.api.installation_treasury.validate_deposit",
+        ],
+        "on_submit": [
+            "installations.installations.api.expense_requests.sync_disbursement",
+            "installations.installations.api.installation_treasury.sync_deposit",
+        ],
+        "on_cancel": [
+            "installations.installations.api.expense_requests.sync_disbursement",
+            "installations.installations.api.installation_treasury.sync_deposit",
+        ],
+    },
+    "Timesheet": {
+        "before_submit": "installations.installations.api.job_costing.validate_timesheet",
+    },
+    "Sales Invoice": {
+        "before_validate": "installations.installations.api.job_costing.set_service_center",
+        "before_submit": "installations.installations.api.billing.validate_invoice",
+    },
+    "Stock Entry": {
+        "before_validate": [
+            "installations.installations.api.warehouse.attach_request",
+            "installations.installations.api.job_costing.set_consumption_center",
+        ],
+        "before_submit": [
+            "installations.installations.api.parts_handover.validate_dispatch",
+            "installations.installations.api.custody.validate_movement",
+        ],
+        "before_cancel": "installations.installations.api.custody.validate_movement",
+    },
+	"Sales Order": {
+		"on_submit": "installations.installations.api.sales_order.create_work_order"
+	}
+}
+
+# Fixtures
+# ---------
+# Exported with `bench --site <site> export-fixtures` so the Installations
+# workspace ships with the app.
+fixtures = [
+	{"dt": "Workspace", "filters": [["name", "=", "Installations"]]},
+	{"dt": "Number Card", "filters": [["module", "=", "Installations"]]},
+	{"dt": "Dashboard Chart", "filters": [["module", "=", "Installations"]]},
+	{"dt": "Dashboard", "filters": [["name", "=", "Installations"]]},
+	{"dt": "Dock", "filters": [["name", "=", "installations"]]},
+	{"dt": "Sidebar", "filters": [["name", "=", "Installations"]]},
+	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
+]
 
 # Scheduled Tasks
 # ---------------
@@ -211,9 +258,12 @@ app_license = "mit"
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-# override_doctype_dashboards = {
-# 	"Task": "installations.task.get_dashboard_data"
-# }
+# Show the Installation Work Orders created from a Sales Invoice on the
+# invoice's Connections (dashboard). One invoice can create several Work
+# Orders (one per service item); all of them appear there.
+override_doctype_dashboards = {
+	"Sales Invoice": "installations.installations.api.dashboard.get_sales_invoice_dashboard_data"
+}
 
 # exempt linked doctypes from being automatically cancelled
 #
@@ -279,3 +329,15 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+
+permission_query_conditions = {
+    "Installation Expense Request": "installations.installations.api.expense_requests.query_permissions",
+    "Installation Work Order": "installations.installations.api.schedule_access.order_query",
+    "Installation Report": "installations.installations.api.schedule_access.report_query",
+}
+has_permission = {
+    "Installation Expense Request": "installations.installations.api.expense_requests.document_permission",
+    "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
+    "Installation Report": "installations.installations.api.schedule_access.report_permission",
+}

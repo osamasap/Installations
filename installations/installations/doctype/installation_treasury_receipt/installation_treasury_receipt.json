@@ -1,0 +1,22 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Treasury Receipt",
+ "module": "Installations",
+ "istable": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "receipt",
+   "label": "Installation Field Receipt",
+   "fieldtype": "Link",
+   "options": "Installation Field Receipt",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  }
+ ],
+ "field_order": [
+  "receipt"
+ ],
+ "permissions": []
+}

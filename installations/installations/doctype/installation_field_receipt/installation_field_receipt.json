@@ -1,0 +1,138 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Field Receipt",
+ "module": "Installations",
+ "autoname": "naming_series:",
+ "is_submittable": 1,
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "label": "Series",
+   "fieldtype": "Select",
+   "options": "IFR-.YYYY.-",
+   "reqd": 1
+  },
+  {
+   "fieldname": "work_order",
+   "label": "Installation Work Order",
+   "fieldtype": "Link",
+   "options": "Installation Work Order",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "collector",
+   "label": "Collector",
+   "fieldtype": "Link",
+   "options": "Installation Team Member",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "receipt_date",
+   "label": "Receipt Date",
+   "fieldtype": "Date",
+   "default": "Today",
+   "reqd": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "label": "Mode of Payment",
+   "fieldtype": "Link",
+   "options": "Mode of Payment",
+   "reqd": 1
+  },
+  {
+   "fieldname": "receipt_reference",
+   "label": "Receipt Reference",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "payment_entry",
+   "label": "Settlement Payment Entry",
+   "fieldtype": "Link",
+   "options": "Payment Entry",
+   "unique": 1
+  },
+  {
+   "fieldname": "custody_cash_account",
+   "label": "Installation Cash Custody Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "treasury_entry",
+   "label": "Main Treasury Deposit Entry",
+   "fieldtype": "Link",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "field_order": [
+  "naming_series",
+  "work_order",
+  "collector",
+  "receipt_date",
+  "amount",
+  "mode_of_payment",
+  "receipt_reference",
+  "payment_entry",
+  "custody_cash_account",
+  "treasury_entry"
+ ],
+ "permissions": [
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "System Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Installation Manager",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "print": 1
+  },
+  {
+   "role": "Installation Technician",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "print": 1,
+   "if_owner": 1
+  }
+ ]
+}

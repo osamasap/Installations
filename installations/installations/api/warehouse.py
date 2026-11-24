@@ -1,0 +1,144 @@
+import frappe
+from frappe import _
+from frappe.utils import flt, today
+
+from installations.installations.api.custody import get_balance
+
+
+def work_for(source_name, target):
+    work = frappe.get_doc("Installation Work Order", source_name)
+    work.check_permission("read")
+    frappe.has_permission(target, "create", throw=True)
+    if work.status in ("Closed", "Cancelled"):
+        frappe.throw(_("Open the work order before making stock movements."))
+    return work
+
+
+def warehouses(work):
+    source, custody = work.parts_source_warehouse, work.parts_custody_warehouse
+    if not source or not custody or source == custody:
+        frappe.throw(_("Set the source and custody warehouses in Installation Settings before requesting parts."))
+    company = frappe.db.get_value("Warehouse", source, "company")
+    if not company or company != frappe.db.get_value("Warehouse", custody, "company"):
+        frappe.throw(_("Both warehouses must belong to the same company."))
+    return source, custody, company
+
+
+@frappe.whitelist()
+def make_request(source_name):
+    work = work_for(source_name, "Material Request")
+    source, custody, company = warehouses(work)
+    return frappe.get_doc({
+        "doctype": "Material Request", "material_request_type": "Material Transfer",
+        "company": company, "custom_installation_work_order": work.name,
+        "set_from_warehouse": source, "set_warehouse": custody,
+        "transaction_date": today(), "schedule_date": work.scheduled_date or today(),
+    })
+
+
+def posted_rows(work_order):
+    entry = frappe.qb.DocType("Stock Entry")
+    item = frappe.qb.DocType("Stock Entry Detail")
+    return set(frappe.qb.from_(entry).join(item).on(item.parent == entry.name)
+        .select(item.custom_installation_usage_row)
+        .where((entry.docstatus == 1) & (entry.custom_installation_work_order == work_order)
+               & item.custom_installation_usage_row.isnotnull()).run(pluck=True))
+
+
+def stock_draft(work, purpose, movement, company, source, target=None):
+    return frappe.get_doc({
+        "doctype": "Stock Entry", "stock_entry_type": purpose, "purpose": purpose,
+        "company": company, "from_warehouse": source, "to_warehouse": target,
+        "custom_installation_work_order": work.name, "custom_installation_movement": movement,
+    })
+
+
+def append_stock_item(doc, item_code, qty, usage=None):
+    uom = frappe.db.get_value("Item", item_code, "stock_uom")
+    doc.append("items", {
+        "item_code": item_code, "qty": qty, "transfer_qty": qty,
+        "uom": uom, "stock_uom": uom, "conversion_factor": 1,
+        "s_warehouse": doc.from_warehouse, "t_warehouse": doc.to_warehouse,
+        "custom_installation_usage_row": usage,
+    })
+
+
+@frappe.whitelist()
+def make_consumption(source_name):
+    work = work_for(source_name, "Stock Entry")
+    _source, custody, company = warehouses(work)
+    complete = posted_rows(work.name)
+    pending = [row for row in work.used_parts if row.name not in complete]
+    if not pending:
+        if not work.used_parts:
+            frappe.throw(_("Add the parts actually used to Parts Used During Work and save before preparing consumption."))
+        frappe.throw(_("There are no new used parts to post."))
+    balance = get_balance(work.name)
+    doc = stock_draft(work, "Material Issue", "Consumption", company, custody)
+    for row in pending:
+        key = (row.item_code, custody)
+        balance[key] -= flt(row.qty)
+        if flt(row.qty) <= 0 or flt(balance[key], 6) < 0:
+            frappe.throw(_("Check the used quantity and available custody for {0}.").format(row.item_code))
+        append_stock_item(doc, row.item_code, row.qty, row.name)
+    return doc
+
+
+@frappe.whitelist()
+def make_return(source_name):
+    work = work_for(source_name, "Stock Entry")
+    source, custody, company = warehouses(work)
+    complete = posted_rows(work.name)
+    if any(row.name not in complete for row in work.used_parts):
+        frappe.throw(_("Post the recorded used parts before returning the remainder."))
+    doc = stock_draft(work, "Material Transfer", "Custody Return", company, custody, source)
+    for (item, warehouse), qty in get_balance(work.name).items():
+        if warehouse == custody and flt(qty, 6) > 0:
+            append_stock_item(doc, item, qty)
+    if not doc.items:
+        frappe.throw(_("No remaining parts to return from the selected custody warehouse."))
+    return doc
+
+
+def attach_request(doc, method=None):
+    requests = {row.material_request for row in doc.items if row.get("material_request")}
+    orders = {frappe.db.get_value("Material Request", name, "custom_installation_work_order")
+              for name in requests}
+    orders.discard(None)
+    if not orders:
+        return
+    if len(orders) != 1 or (doc.get("custom_installation_work_order") and doc.custom_installation_work_order not in orders):
+        frappe.throw(_("Create a separate custody transfer for each installation work order."))
+    doc.custom_installation_work_order = orders.pop()
+    doc.custom_installation_movement = "Custody Issue"
+
+
+@frappe.whitelist()
+def stock_summary(work_order):
+    work = frappe.get_doc("Installation Work Order", work_order)
+    work.check_permission("read")
+    entry = frappe.qb.DocType("Stock Entry")
+    item = frappe.qb.DocType("Stock Entry Detail")
+    rows = frappe.qb.from_(entry).join(item).on(item.parent == entry.name).select(
+        entry.custom_installation_movement, item.item_code, item.item_name,
+        item.stock_uom, item.transfer_qty).where(
+        (entry.docstatus == 1) & (entry.custom_installation_work_order == work.name)
+    ).run()
+    totals = {}
+    keys = {"Custody Issue": "issued", "Consumption": "used", "Custody Return": "returned"}
+    for movement, code, name, uom, qty in rows:
+        if movement not in keys:
+            continue
+        row = totals.setdefault(code, {"code": code, "name": name, "uom": uom,
+            "issued": 0, "used": 0, "returned": 0, "pending": 0})
+        row[keys[movement]] += flt(qty)
+    complete = posted_rows(work.name)
+    for item in work.used_parts:
+        row = totals.setdefault(item.item_code, {"code": item.item_code, "name": item.item_code,
+            "uom": "", "issued": 0, "used": 0, "returned": 0, "pending": 0})
+        if item.name not in complete:
+            row["pending"] += flt(item.qty)
+    for row in totals.values():
+        row["remaining"] = flt(row["issued"] - row["used"] - row["returned"], 6)
+        row["expected_return"] = max(flt(row["remaining"] - row["pending"], 6), 0)
+    return list(totals.values())

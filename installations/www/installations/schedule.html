@@ -1,0 +1,178 @@
+<!doctype html><html lang="{{ ui_language }}" dir="{{ ui_direction }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ _("Installation Schedule") }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:1300px;margin:auto;padding:18px}h1{margin:0}
+nav,.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}button,select{font:inherit;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144}button[aria-selected=true],button[aria-pressed=true]{background:#126b5d;color:#fff}
+a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:840px;margin-bottom:15px}.calendar button{min-height:49px;padding:3px}.calendar small{display:block}.list{display:grid;gap:6px}
+.card{background:#fff;border:1px solid #cadbe0;padding:9px 13px;border-radius:8px;overflow-wrap:anywhere}.card a{font-weight:700}.card small{display:block;color:#486475}
+iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;background:white}.timeline{display:grid;gap:10px}.lane{border-inline-start:4px solid #468d89;padding-inline-start:9px}
+.grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
+.grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
+.track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
+.empty{padding:10px;color:#486475}@media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}.controls{gap:5px}}
+</style></head><body><main>
+<h1>{{ _("Installation Schedule") }}</h1>
+<nav aria-label="{{ _('Schedule views') | e }}">
+<button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
+</nav>
+<div id="views">
+<div id="map-view" hidden><iframe title="{{ _('Schedule Map') | e }}"></iframe></div>
+<section id="schedule-view" hidden>
+<div class="controls">
+<button type="button" id="prev">{{ _("Previous Month") }}</button><button type="button" id="today">{{ _("Today") }}</button><button type="button" id="next">{{ _("Next Month") }}</button>
+<strong id="month"></strong>
+<label id="timeline-day" hidden>{{ _("Date") }} <input type="date" id="timeline-date"></label>
+<label>{{ _("Search") }} <input id="search" type="search"></label>
+<label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="active">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label>
+</div>
+<p id="load-status" role="status"></p><div id="content"></div>
+</section>
+</div></main>
+<script>
+const language=document.documentElement.lang;
+const labels={
+  noDate:{{ _("No appointments available this month") | tojson }},
+  noDay:{{ _("No appointments scheduled for this day") | tojson }},
+  loading:{{ _("Loading appointments") | tojson }},
+  error:{{ _("Could not load appointments") | tojson }},
+  noTime:{{ _("Time not set") | tojson }},
+  unassigned:{{ _("Unassigned") | tojson }},
+  Open:{{ _("Open") | tojson }}, Assigned:{{ _("Assigned") | tojson }},
+  "In Progress":{{ _("In Progress") | tojson }},
+  "Done - Pending Approval":{{ _("Done - Pending Approval") | tojson }},
+  Closed:{{ _("Closed") | tojson }}
+};
+const selectors=Array.from(document.querySelectorAll("[data-view]"));
+const query=new URLSearchParams(location.search);
+const now=new Date(); let month=new Date(now.getFullYear(),now.getMonth(),1), day=now, view, records=[], pending=0;
+const format=new Intl.DateTimeFormat(language,{year:"numeric",month:"long"});
+const dayFormat=new Intl.DateTimeFormat(language,{weekday:"short",day:"numeric",month:"short"});
+const weekday=new Intl.DateTimeFormat(language,{weekday:"short"});
+const content=document.getElementById("content"), status=document.getElementById("status");
+const search=document.getElementById("search"), timelineDate=document.getElementById("timeline-date");
+const columns=[{{ _("Date") | tojson }},{{ _("Work Order") | tojson }},{{ _("Customer") | tojson }},
+  {{ _("Scheduled Start Time") | tojson }},{{ _("Status") | tojson }},{{ _("Team") | tojson }}];
+
+function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+function element(tag,text,cls){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;}
+function card(order){
+  const box=element("div",null,"card"), link=element("a",order.customer||order.name);
+  link.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.name);
+  const time=[order.scheduled_start_time,order.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime;
+  box.append(link,element("small",[order.name,time,labels[order.status]||order.status].join(" · ")));
+  if(order.team.length)box.append(element("small",order.team.map(p=>p.name).filter(Boolean).join(", ")));
+  return box;
+}
+function visible(){
+  const term=search.value.trim().toLocaleLowerCase(language);
+  return records.filter(o=>(!status.value||(status.value==="active"?o.status!=="Closed":o.status===status.value)) &&
+    (!term||[o.name,o.customer,...o.team.map(member=>member.name)].some(v=>(v||"").toLocaleLowerCase(language).includes(term))));
+}
+function drawGrid(data){
+  const panel=element("div",null,"grid-table"), table=element("table");
+  const header=table.createTHead().insertRow(), body=table.createTBody();
+  for(const title of columns){const cell=element("th",title);cell.scope="col";header.append(cell);}
+  for(const item of data){
+    const row=body.insertRow();
+    const link=element("a",item.name);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(item.name);
+    const values=[dayFormat.format(new Date(item.scheduled_date+"T12:00")),link,item.customer,
+      [item.scheduled_start_time,item.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime,
+      labels[item.status]||item.status,item.team.map(p=>p.name).filter(Boolean).join(", ")];
+    for(const value of values){const cell=row.insertCell();if(value instanceof Node)cell.append(value);else cell.textContent=value||"";}
+  }
+  panel.append(table);content.append(panel);
+}
+function timeMinutes(value){const [h,m]=value.split(":").map(Number);return 60*h+m;}
+function addDuration(item,order){
+  if(!order.scheduled_start_time||!order.scheduled_end_time)return;
+  const start=timeMinutes(order.scheduled_start_time), end=timeMinutes(order.scheduled_end_time);
+  if(end<=start)return;
+  const track=element("div",null,"track"),bar=element("span");
+  track.setAttribute("aria-hidden","true");
+  bar.style.insetInlineStart=start/14.4+"%";bar.style.width=(end-start)/14.4+"%";
+  track.append(bar);item.append(track);
+}
+function draw(){
+  content.replaceChildren();
+  let data=visible();
+  if(view==="map")return;
+  if(view==="calendar"){
+    const grid=element("div",null,"calendar");
+    for(let i=0;i<7;i++)grid.append(element("span",weekday.format(new Date(2026,0,3+i))));
+    for(let i=0;i<(month.getDay()+1)%7;i++)grid.append(element("span"));
+    for(let i=1;i<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();i++){
+      const when=new Date(month.getFullYear(),month.getMonth(),i), key=iso(when);
+      const button=element("button",i);button.type="button";button.setAttribute("aria-pressed",String(iso(day)===key));
+      const count=data.filter(o=>o.scheduled_date===key).length;
+      if(count)button.append(element("small",new Intl.NumberFormat(language).format(count)));
+      button.onclick=()=>{day=when;draw();content.querySelector('[aria-pressed=true]')?.focus();};grid.append(button);
+    }
+    content.append(grid,element("h2",dayFormat.format(day)));
+    const list=element("div",null,"list"), selected=data.filter(o=>o.scheduled_date===iso(day));
+    selected.forEach(o=>list.append(card(o)));if(!selected.length)list.append(element("p",labels.noDay,"empty"));
+    content.append(list);return;
+  }
+  if(view==="timeline"){
+    timelineDate.value=iso(day);
+    data=data.filter(order=>order.scheduled_date===iso(day));
+  }
+  if(!data.length){content.append(element("p",view==="timeline"?labels.noDay:labels.noDate,"empty"));return;}
+  if(view==="list"){drawGrid(data);return;}
+  const grouped=new Map();
+  for(const order of data){
+    const members=order.team.length?order.team:[{id:"",name:labels.unassigned}];
+    for(const member of members){
+      if(!grouped.has(member.id))grouped.set(member.id,{name:member.name||member.id,orders:[]});
+      grouped.get(member.id).orders.push(order);
+    }
+  }
+  const lanes=element("div",null,"timeline");
+  for(const {name,orders} of grouped.values()){
+    const lane=element("section",null,"lane");
+    lane.append(element("h2",name));
+    const list=element("div",null,"list");
+    for(const order of orders){
+      const item=card(order);
+      if(view==="timeline")addDuration(item,order);
+      list.append(item);
+    }
+    lane.append(list);lanes.append(lane);
+  }
+  content.append(lanes);
+}
+async function load() {
+  const marker=++pending, note=document.getElementById("load-status");
+  document.getElementById("month").textContent=format.format(month);
+  note.textContent=labels.loading; records=[]; content.replaceChildren();
+  const params=new URLSearchParams({from_date:iso(month),to_date:iso(new Date(month.getFullYear(),month.getMonth()+1,0))});
+  try{
+    const response=await fetch("/api/method/installations.installations.api.schedule_access.calendar_events?"+params,{headers:{Accept:"application/json"}});
+    if(!response.ok)throw new Error();const json=await response.json();if(marker!==pending)return;
+    records=json.message||[]; note.textContent=""; draw();
+  }catch{if(marker===pending)note.textContent=labels.error;}
+}
+function show(selected) {
+  view=selected;query.set("view",view);history.replaceState(null,"",location.pathname+"?"+query);
+  for(const button of selectors)button.setAttribute("aria-selected",String(button.dataset.view===view));
+  document.getElementById("map-view").hidden=view!=="map";
+  document.getElementById("schedule-view").hidden=view==="map";
+  document.getElementById("timeline-day").hidden=view!=="timeline";
+  if(view==="map"){
+    pending++;const frame=document.querySelector("#map-view iframe");if(!frame.hasAttribute("src"))frame.src="/installations/schedule-map";
+  }else load();
+}
+for(const button of selectors)button.onclick=()=>show(button.dataset.view);
+status.onchange=draw;
+search.oninput=draw;
+timelineDate.onchange=()=>{
+  if(!timelineDate.value)return;
+  day=new Date(timelineDate.value+"T12:00");
+  if(day.getMonth()!==month.getMonth()||day.getFullYear()!==month.getFullYear()){
+    month=new Date(day.getFullYear(),day.getMonth(),1);load();
+  }else draw();
+};
+document.getElementById("prev").onclick=()=>{month.setMonth(month.getMonth()-1);day=new Date(month);load();};
+document.getElementById("next").onclick=()=>{month.setMonth(month.getMonth()+1);day=new Date(month);load();};
+document.getElementById("today").onclick=()=>{month=new Date(now.getFullYear(),now.getMonth(),1);day=now;load();};
+const initial=query.get("view");show(selectors.some(button=>button.dataset.view===initial)?initial:"map");
+</script></body></html>

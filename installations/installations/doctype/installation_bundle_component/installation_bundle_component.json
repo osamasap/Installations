@@ -1,0 +1,56 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Bundle Component",
+ "module": "Installations",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "bundle_item",
+   "label": "Bundle",
+   "fieldtype": "Link",
+   "options": "Item",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "item_code",
+   "label": "Component",
+   "fieldtype": "Link",
+   "options": "Item",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "qty",
+   "label": "Quantity",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "uom",
+   "label": "Stock UOM",
+   "fieldtype": "Link",
+   "options": "UOM",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_order_item",
+   "label": "Sales Order Line",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ],
+ "field_order": [
+  "bundle_item",
+  "item_code",
+  "qty",
+  "uom",
+  "sales_order_item"
+ ],
+ "permissions": []
+}

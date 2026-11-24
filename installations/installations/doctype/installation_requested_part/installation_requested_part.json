@@ -1,0 +1,43 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Requested Part",
+ "module": "Installations",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Part",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "qty",
+   "label": "Requested Quantity in Stock UOM",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "non_negative": 1
+  },
+  {
+   "fieldname": "material_request",
+   "label": "Posted Material Request",
+   "fieldtype": "Link",
+   "options": "Material Request",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 3
+  }
+ ],
+ "permissions": [],
+ "field_order": [
+  "item_code",
+  "qty",
+  "material_request"
+ ]
+}

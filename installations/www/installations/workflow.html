@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="{{ ui_language }}" dir="{{ ui_direction }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ _("Installation and External Maintenance Workflow") }}</title>
+<style>
+:root{color-scheme:light;--ink:#15283a;--muted:#486074;--line:#cddbe3;--accent:#11685d;--surface:#f3f8f8;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.75 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:24px clamp(16px,4vw,44px) 56px}
+header{background:#143347;color:white;padding:clamp(20px,4vw,38px);border-radius:16px}
+header p{max-width:68ch;margin-bottom:0}h1{margin:0;font-size:clamp(25px,4vw,39px);line-height:1.35}
+a{color:var(--accent);text-underline-offset:4px}nav{display:flex;gap:12px 20px;flex-wrap:wrap;margin:20px 0}
+section{margin-top:32px}h2{margin-bottom:10px}h3{margin:0 0 6px;font-size:18px}
+p{margin:0 0 10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.card,figure{background:white;border:1px solid var(--line);border-radius:12px;padding:16px;margin:0}
+.flow{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;padding:0;list-style:none;margin:9px 0}
+.flow li{background:#e4f2ee;padding:8px 12px;border-radius:7px;flex:1 1 130px;text-align:center}
+.flow li:not(:last-child){border-inline-end:3px solid #56a798}
+figcaption{font-weight:700}.scroll{overflow:auto;border:1px solid var(--line);border-radius:10px;background:white}
+table{border-collapse:collapse;width:100%;min-width:610px;text-align:start}
+th,td{padding:8px 12px;border-block-end:1px solid var(--line);text-align:start;vertical-align:top}
+thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;font-weight:750}
+.muted{color:var(--muted)}.bar{height:12px;border-radius:6px;background:#15967d;margin:.15rem 0 .65rem;width:var(--width)}
+@media print{body{background:white}nav{display:none}figure,.scroll,.card{break-inside:avoid}header{background:white;color:var(--ink);padding:0}}
+</style>
+</head>
+<body><main>
+<header><h1>{{ _("Installation and External Maintenance Workflow") }}</h1>
+<p>{{ _("Operating guide from Sales Order or customer request through field work, stock custody and collection. Includes verification results from the FSM trial site.") }}</p></header>
+<nav aria-label="{{ _('Guide sections') | e }}">
+<a href="#map">{{ _("Workflows") }}</a><a href="#documents">{{ _("Documents and responsibilities") }}</a><a href="#performance">{{ _("Performance and compensation") }}</a><a href="#verification">{{ _("Test results") }}</a>
+<a href="/app/installation-work-order">{{ _("Work Orders") }}</a><a href="/installations/my-work-orders">{{ _("Crew workspace") }}</a></nav>
+<section id="map"><h2>{{ _("Workflows") }}</h2>
+<div class="grid">
+<figure><figcaption>{{ _("Installation included in the sale") }}</figcaption><ol class="flow"><li>{{ _("Submit the Sales Order") }}</li><li>{{ _("One linked Work Order") }}</li><li>{{ _("Sales items and bundle components without prices") }}</li></ol></figure>
+<figure><figcaption>{{ _("External installation or maintenance") }}</figcaption><ol class="flow"><li>{{ _("Select the customer and service item") }}</li><li>{{ _("External Work Order") }}</li><li>{{ _("Record additional services and agreed prices") }}</li></ol></figure>
+</div>
+<figure style="margin-top:12px"><figcaption>{{ _("Field work and stock settlement") }}</figcaption>
+<ol class="flow"><li>{{ _("Schedule and assign the crew") }}</li><li>{{ _("Request parts and transfer to custody") }}</li><li>{{ _("Visit and record parts used") }}</li><li>{{ _("Submit consumption") }}</li><li>{{ _("Return remaining parts") }}</li><li>{{ _("Approve the report and close the work order") }}</li></ol></figure>
+<figure style="margin-top:12px"><figcaption>{{ _("Billing and collection") }}</figcaption>
+<ol class="flow"><li>{{ _("Review billable amounts") }}</li><li>{{ _("Create or link a Sales Invoice") }}</li><li>{{ _("Record a field receipt") }}</li><li>{{ _("Reconcile and allocate the payment") }}</li></ol></figure>
+</section>
+<section id="documents"><h2>{{ _("Documents and responsibilities") }}</h2>
+<div class="scroll"><table><thead><tr><th>{{ _("Responsible team") }}</th><th>{{ _("Document") }}</th><th>{{ _("Action and result") }}</th></tr></thead><tbody>
+<tr><td>{{ _("Sales") }}</td><td>{{ _("Submitted Sales Order") }}</td><td>{{ _("A configured installation item or bundle creates one Work Order. Sales lines retain their sequence, item, quantity, unit and warehouse. Bundle components are listed separately. Included installation remains part of the sale price.") }}</td></tr>
+<tr><td>{{ _("Customer Service") }}</td><td>{{ _("External Work Order") }}</td><td>{{ _("Select the customer, job type and service item. If there is a quotation, record the customer approval and reference. External Work Orders are currently created manually.") }}</td></tr>
+<tr><td>{{ _("Installation Supervisor") }}</td><td>{{ _("Crew assignment") }}</td><td>{{ _("Enter the site, date and technician. Add a driver or assistant as needed. The visit summary shows the customer, phone, address, installations and collection amounts.") }}</td></tr>
+<tr><td>{{ _("Supervisor and Warehouse") }}</td><td>{{ _("Material Request and Stock Transfer") }}</td><td>{{ _("Select the source and custody warehouses. Submit the linked transfer after handing over the parts to record the quantities on the Work Order.") }}</td></tr>
+<tr><td>{{ _("Technician and Supervisor") }}</td><td>{{ _("Execution Report and Additional Services") }}</td><td>{{ _("Record actual quantities, roles, work notes and photos when needed. Additional services use selling prices with a manual override and line total. Record customer approval in the row details before billing.") }}</td></tr>
+<tr><td>{{ _("Technician and Warehouse") }}</td><td>{{ _("Consumption and Custody Return") }}</td><td>{{ _("Record used parts, including parts used for additional work. The system calculates the expected return. The warehouse submits consumption and the return of unused parts. Consumption posts the cost under perpetual inventory. Returns restore warehouse stock.") }}</td></tr>
+<tr><td>{{ _("Accounts") }}</td><td>{{ _("Sales Invoice when billable") }}</td><td>{{ _("Use the existing invoice for included installation that has already been billed. Start a draft from the Work Order for remaining sales lines, external work and approved extras. Charge for parts as agreed, and check the stock movement to avoid issuing the same part twice.") }}</td></tr>
+<tr><td>{{ _("Technician or Driver") }}</td><td>{{ _("Field Collection Receipt") }}</td><td>{{ _("Select an assigned collector. Cash is the default. Enter the amount at the top of the Work Order. It appears as received and stays pending settlement until Accounts confirms it.") }}</td></tr>
+<tr><td>{{ _("Cashier and Accounts") }}</td><td>{{ _("Payment Entry and receipt settlement") }}</td><td>{{ _("Match the amount, customer and payment method, then link the submitted Payment Entry. Allocate it to the invoice or record an advance if the invoice has not been issued.") }}</td></tr>
+<tr><td>{{ _("Supervisor and Accounts") }}</td><td>{{ _("Closure and financial review") }}</td><td>{{ _("Close the work order after approving the execution report and settling stock custody. Accounts separately reviews billing, collection and the customer balance.") }}</td></tr>
+</tbody></table></div></section>
+<section id="performance"><h2>{{ _("Performance and compensation") }}</h2>
+<div class="grid">
+<div class="card"><h3>{{ _("Source of performance figures") }}</h3><p>{{ _("The approved execution report identifies each crew member and their work. Technicians get credit for installations, drivers for deliveries, and assistants for devices they helped install. The report can be filtered by date.") }}</p><p>{{ _("Technician compensation is approved device quantity multiplied by the unit rate entered by the supervisor. Payroll settlement is handled separately.") }}</p><a href="/app/query-report/Technician%20Performance">{{ _("Open the Performance Report") }}</a></div>
+<figure><figcaption>{{ _("Chart verification by role") }}</figcaption><p class="muted">{{ _("Temporary test data used to validate aggregation.") }}</p>
+<div>{{ _("Technician · 2 devices") }}</div><div class="bar" style="--width:50%" aria-hidden="true"></div>
+<div>{{ _("Driver · 3 devices") }}</div><div class="bar" style="--width:75%" aria-hidden="true"></div>
+<div>{{ _("Assistant · 4 devices") }}</div><div class="bar" style="--width:100%" aria-hidden="true"></div>
+<p>{{ _("Test technician compensation: 2 × 50 = 100.") }}</p></figure>
+</div></section>
+<section id="verification"><h2>{{ _("Trial site verification") }}</h2>
+<p>{{ _("Tests used the FSM database and were rolled back afterward.") }}</p>
+<div class="scroll"><table><thead><tr><th>{{ _("Workflow") }}</th><th>{{ _("Verification criteria") }}</th><th>{{ _("Result") }}</th></tr></thead><tbody>
+<tr><td>{{ _("Sales Order and bundle") }}</td><td>{{ _("Submitted a Sales Order in ERPNext, confirmed one Work Order and checked the copied sales lines, bundle components, customer and installation count.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Assignment and closure") }}</td><td>{{ _("Assigned a technician, driver and assistant, approved the execution report and closed the order after meeting the conditions.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Spare Parts Custody") }}</td><td>{{ _("Requested and transferred three parts, posted consumption of two with its ledger entry, and returned one. The final custody balance was zero.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Additional service pricing") }}</td><td>{{ _("Loaded a selling price, overrode the rate to 150 for two units and verified a total of 300 in the invoice draft.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Billing") }}</td><td>{{ _("Created a sales-linked draft and submitted an external-service invoice. Verified that the mapped draft did not update stock a second time.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Driver collection") }}</td><td>{{ _("Recorded a field receipt, linked the invoice Payment Entry, settled the receipt and verified Cash as the default.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Advance payment") }}</td><td>{{ _("Collected 100 in cash, settled the receipt against the Sales Order before invoicing and allocated the payment when submitting the invoice. The balance fell by 100 once.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+<tr><td>{{ _("Performance and compensation") }}</td><td>{{ _("Aggregated approved quantities across all three roles and verified technician compensation.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:16px">{{ _("Correction made during testing") }}</h3><p>{{ _("An earlier script added priced bundle components when saving a Work Order invoice. Its scope was corrected for linked invoices without stock updates. After retesting, the submitted invoice total matched the Sales Order.") }}</p><h3 style="margin-top:16px">{{ _("Verification limits") }}</h3>
+<p>{{ _("These results are from backend ERPNext tests. Responsive layouts and the full workflow in a mobile browser have not been visually verified.") }}</p>
+</section>
+</main></body></html>

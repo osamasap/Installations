@@ -1,0 +1,151 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Expense Request",
+ "module": "Installations",
+ "autoname": "naming_series:",
+ "engine": "InnoDB",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "label": "Series",
+   "fieldtype": "Select",
+   "options": "IER-.YYYY.-",
+   "reqd": 1
+  },
+  {
+   "fieldname": "request_date",
+   "label": "Request Date",
+   "fieldtype": "Date",
+   "default": "Today",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "team_member",
+   "label": "Team Member",
+   "fieldtype": "Link",
+   "options": "Installation Team Member",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "requester_role",
+   "label": "Crew Role",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "work_order",
+   "label": "Installation Work Order",
+   "fieldtype": "Link",
+   "options": "Installation Work Order"
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "category",
+   "label": "Expense Category",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "in_list_view": 1,
+   "options": "\nFuel\nVehicle Maintenance\nVehicle Spare Parts\nExternal Transport\nHandling\nOther"
+  },
+  {
+   "fieldname": "amount",
+   "label": "Requested Amount",
+   "fieldtype": "Currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "details",
+   "label": "Expense Details",
+   "fieldtype": "Small Text",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Pending Approval\nApproved\nRejected\nPaid",
+   "default": "Pending Approval",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "review_notes",
+   "label": "Review Notes",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_by",
+   "label": "Reviewed By",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "label": "Disbursement Journal Entry",
+   "fieldtype": "Link",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "unique": 1
+  }
+ ],
+ "field_order": [
+  "naming_series",
+  "request_date",
+  "team_member",
+  "requester_role",
+  "work_order",
+  "company",
+  "category",
+  "amount",
+  "details",
+  "status",
+  "review_notes",
+  "reviewed_by",
+  "journal_entry"
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Installation Manager",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Installation Technician",
+   "read": 1,
+   "create": 1,
+   "write": 1,
+   "if_owner": 1
+  }
+ ]
+}

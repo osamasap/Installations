@@ -1,0 +1,89 @@
+<!doctype html><html lang="{{ ui_language }}" dir="{{ ui_direction }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ _("Installation Treasury") }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:18px}h1{margin:0 0 8px}
+a{color:#126b5d}article{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px;margin:12px 0}h2{font-size:1.18rem;margin:0}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}dl div{background:#edf6f4;padding:7px;border-radius:6px}dt{color:#496375;font-size:.9rem}dd{margin:0;font-size:1.14rem;font-weight:650}
+button{font:inherit;padding:7px 12px;margin:0 0 8px;border:1px solid #126b5d;border-radius:7px;background:#126b5d;color:white}button:disabled{opacity:.65}details{margin:5px 0}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px}td,th{text-align:start;padding:6px 8px;border-bottom:1px solid #dbe6ed}
+@media(max-width:600px){main{padding:12px}}
+</style></head><body><main>
+<h1>{{ _("Installation Treasury") }}</h1>
+<a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a>
+<p>{{ _("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.") }}</p>
+<p id="message" role="status"></p><div id="content"></div></main>
+<script>
+const csrf={{ csrf_token | tojson }};
+const api="/api/method/installations.installations.api.installation_treasury.";
+const labels={
+  in_hand:{{ _("Cash Recorded With Collector") | tojson }}, pending:{{ _("Cash Awaiting Posting") | tojson }}, due:{{ _("Cash Due to Main Treasury") | tojson }},
+  deposited:{{ _("Deposited to Main Treasury") | tojson }}, previous:{{ _("Previous Settlements") | tojson }},
+  loaded:{{ _("No cash collections available.") | tojson }}, error:{{ _("Could not load treasury balances.") | tojson }},
+  loading:{{ _("Loading treasury balances") | tojson }}, prepare:{{ _("Prepare Treasury Deposit") | tojson }},
+  failed:{{ _("Could not prepare the treasury deposit. Check the cash account settings.") | tojson }},
+  details:{{ _("Cash Receipt Details") | tojson }},
+  statuses:{Unposted:{{ _("Cash Awaiting Posting") | tojson }}, Due:{{ _("Cash Due to Main Treasury") | tojson }},
+    Deposited:{{ _("Deposited to Main Treasury") | tojson }},"Previous Settlement":{{ _("Previous Settlements") | tojson }}},
+  headers:[{{ _("Installation Field Receipt") | tojson }},{{ _("Receipt Date") | tojson }},{{ _("Work Order") | tojson }},
+           {{ _("Amount") | tojson }},{{ _("Status") | tojson }}]
+};
+const money=new Intl.NumberFormat(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:2});
+const content=document.getElementById("content"),message=document.getElementById("message");
+function el(tag,text){const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;}
+function orderLink(name){const link=el("a",name);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(name);return link;}
+function receiptLink(name){const link=el("a",name);link.href="/app/installation-field-receipt/"+encodeURIComponent(name);link.target="_top";return link;}
+function details(group){
+  const pane=el("details");pane.append(el("summary",labels.details));
+  const wrapper=el("div");wrapper.className="scroll";
+  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const label of labels.headers){const th=el("th",label);th.scope="col";head.append(th);}
+  for(const receipt of group.receipts){
+    const tr=body.insertRow();
+    for(const value of [receiptLink(receipt.name),receipt.date,orderLink(receipt.work_order),money.format(receipt.amount),labels.statuses[receipt.state]]){
+      const td=tr.insertCell();if(value instanceof Node)td.append(value);else td.textContent=value||"";
+    }
+  }
+  wrapper.append(table);pane.append(wrapper);return pane;
+}
+function render(data){
+  content.replaceChildren();
+  for(const group of data.collectors){
+    const card=el("article");card.append(el("h2",group.name));
+    if(group.company)card.append(el("small",group.company));
+    const summary=el("dl");
+    for(const key of ["in_hand","pending","due","deposited","previous"]){
+      if(key==="previous"&&!group.previous)continue;
+      const tile=el("div");tile.append(el("dt",labels[key]),el("dd",money.format(key==="in_hand"?group.pending+group.due:group[key])));summary.append(tile);
+    }
+    card.append(summary);
+    if(data.can_prepare){
+      for(const [custody,total] of Object.entries(group.batches)){
+        const button=el("button",labels.prepare+" · "+money.format(total));button.type="button";
+        button.onclick=()=>prepare(group,custody,button);card.append(button);
+      }
+    }
+    card.append(details(group));content.append(card);
+  }
+}
+async function prepare(group,custody,button){
+  button.disabled=true;
+  try{
+    const response=await fetch(api+"prepare_deposit",{method:"POST",
+      headers:{Accept:"application/json","Content-Type":"application/json","X-Frappe-CSRF-Token":csrf},
+      body:JSON.stringify({collector:group.collector,company:group.company,custody})});
+    if(!response.ok)throw new Error();
+    const data=await response.json();
+    if(!data.message)throw new Error();
+    window.top.location.href="/app/journal-entry/"+encodeURIComponent(data.message);
+  }catch{message.textContent=labels.failed;button.disabled=false;}
+}
+(async function load(){
+  message.textContent=labels.loading;
+  try{
+    const response=await fetch(api+"get_treasury",{headers:{Accept:"application/json"}});
+    if(!response.ok)throw new Error();
+    const data=(await response.json()).message;render(data);
+    message.textContent=data.collectors.length?"":labels.loaded;
+  }catch{message.textContent=labels.error;}
+})();
+</script></body></html>

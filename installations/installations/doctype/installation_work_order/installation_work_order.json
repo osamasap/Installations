@@ -1,0 +1,403 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-11-20 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "visit_summary",
+  "naming_series",
+  "additional_services_section",
+  "additional_services",
+  "parts_section",
+  "requested_parts",
+  "parts_summary",
+  "parts_source_warehouse",
+  "parts_custody_warehouse",
+  "used_parts",
+  "customer_section",
+  "customer",
+  "column_break_1",
+  "customer_phone",
+  "customer_address_break",
+  "customer_address",
+  "service_section",
+  "installation_job_type",
+  "service_item",
+  "sales_order",
+  "sales_invoice",
+  "column_break_2",
+  "service_item_name",
+  "service_area",
+  "schedule_section",
+  "scheduled_date",
+  "scheduled_start_time",
+  "scheduled_end_time",
+  "column_break_3",
+  "status",
+  "team_section",
+  "team",
+  "notes_section",
+  "notes",
+  "sales_items_section",
+  "sales_items",
+  "bundle_section",
+  "bundle_components",
+  "visit_settings",
+  "installation_count_override",
+  "collection_target_set",
+  "collection_target",
+  "location_section",
+  "location_link",
+  "location",
+  "installation_accounting_section",
+  "installation_company",
+  "installation_cost_center"
+ ],
+ "fields": [
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "WO-.YYYY.-",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Customer",
+   "options": "Customer",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Sales Invoice",
+   "options": "Sales Invoice"
+  },
+  {
+   "fieldname": "service_item",
+   "fieldtype": "Link",
+   "label": "Service Item",
+   "options": "Item"
+  },
+  {
+   "description": "The service item's name, shown instead of its code.",
+   "fetch_from": "service_item.item_name",
+   "fieldname": "service_item_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Service Item Name",
+   "read_only": 1
+  },
+  {
+   "default": "Open",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Open\nAssigned\nIn Progress\nDone - Pending Approval\nClosed\nCancelled",
+   "reqd": 1
+  },
+  {
+   "fieldname": "service_area",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Service Area",
+   "options": "Installation Service Area"
+  },
+  {
+   "description": "The crew for this job. Add a row per person - at least one Technician is required; a Driver and one or more Assistants are optional.",
+   "fieldname": "team",
+   "fieldtype": "Table",
+   "label": "Team",
+   "options": "Installation Work Order Team"
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Geolocation",
+   "label": "Location"
+  },
+  {
+   "description": "Paste a Google Maps link or lat,lng - the location is set on the map on save",
+   "fieldname": "location_link",
+   "fieldtype": "Data",
+   "label": "Location link"
+  },
+  {
+   "fieldname": "customer_phone",
+   "fieldtype": "Data",
+   "label": "Customer Phone"
+  },
+  {
+   "fieldname": "customer_address",
+   "fieldtype": "Small Text",
+   "label": "Customer Address",
+   "max_height": "48px"
+  },
+  {
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "label": "Scheduled Date"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "customer_section",
+   "fieldtype": "Section Break",
+   "label": "Customer",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer_address_break",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "service_section",
+   "fieldtype": "Section Break",
+   "label": "Service",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "schedule_section",
+   "fieldtype": "Section Break",
+   "label": "Schedule"
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "location_section",
+   "fieldtype": "Section Break",
+   "label": "Location",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "team_section",
+   "fieldtype": "Section Break",
+   "label": "Team",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "sales_order",
+   "fieldtype": "Link",
+   "label": "Sales Order",
+   "options": "Sales Order",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bundle_section",
+   "label": "Product Bundle Components",
+   "fieldtype": "Section Break",
+   "depends_on": "eval:doc.bundle_components && doc.bundle_components.length",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "bundle_components",
+   "label": "Bundle Components",
+   "fieldtype": "Table",
+   "options": "Installation Bundle Component",
+   "read_only": 1
+  },
+  {
+   "fieldname": "installation_job_type",
+   "label": "Job Type",
+   "fieldtype": "Select",
+   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance"
+  },
+  {
+   "fieldname": "additional_services_section",
+   "label": "Additional Services",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "additional_services",
+   "label": "Additional Services",
+   "fieldtype": "Table",
+   "options": "Installation Additional Service"
+  },
+  {
+   "fieldname": "sales_items_section",
+   "fieldtype": "Section Break",
+   "label": "Sales Order Items",
+   "depends_on": "eval:doc.sales_order",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "sales_items",
+   "fieldtype": "Table",
+   "label": "Sales Order Items",
+   "options": "Installation Sales Item",
+   "read_only": 1
+  },
+  {
+   "fieldname": "visit_summary",
+   "label": "Visit Summary",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "installation_count_override",
+   "label": "Planned Installations Override",
+   "fieldtype": "Int",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "collection_target_set",
+   "label": "Set Collection Target Before Invoice",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "collection_target",
+   "label": "Collection Target Before Invoice",
+   "fieldtype": "Currency",
+   "non_negative": 1,
+   "depends_on": "eval:doc.collection_target_set",
+   "mandatory_depends_on": "eval:doc.collection_target_set"
+  },
+  {
+   "fieldname": "visit_settings",
+   "label": "Visit Settings",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "parts_section",
+   "label": "Spare Parts Custody",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "parts_summary",
+   "label": "Spare Parts",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "parts_source_warehouse",
+   "label": "Source and Return Warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "parts_custody_warehouse",
+   "label": "Team Custody Warehouse",
+   "fieldtype": "Link",
+   "options": "Warehouse",
+   "read_only": 1
+  },
+  {
+   "fieldname": "used_parts",
+   "label": "Parts Used During Work",
+   "fieldtype": "Table",
+   "options": "Installation Used Part"
+  },
+  {
+   "fieldname": "scheduled_start_time",
+   "label": "Scheduled Start Time",
+   "fieldtype": "Time"
+  },
+  {
+   "fieldname": "scheduled_end_time",
+   "label": "Scheduled End Time",
+   "fieldtype": "Time"
+  },
+  {
+   "fieldname": "installation_company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1
+  },
+  {
+   "fieldname": "installation_cost_center",
+   "label": "Installation Cost Center",
+   "fieldtype": "Link",
+   "options": "Cost Center",
+   "read_only": 1
+  },
+  {
+   "fieldname": "installation_accounting_section",
+   "label": "Installation Accounting",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "requested_parts",
+   "label": "Request Spare Parts",
+   "fieldtype": "Table",
+   "options": "Installation Requested Part"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-11-20 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Installations",
+ "name": "Installation Work Order",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1,
+   "role": "Installation Manager"
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1,
+   "role": "Installation Technician"
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

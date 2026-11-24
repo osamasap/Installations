@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="{{ ui_language }}" dir="{{ ui_direction }}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{ _("My Work Orders") }}</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f2937; background: #f9fafb; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 16px 12px 48px; }
+  h1 { font-size: 22px; margin: 4px 0 4px; }
+  .sub { font-size: 13px; color: #6b7280; margin: 0 0 16px; }
+  .sub a { color: #7e22ce; }
+  #count { font-size: 13px; color: #6b7280; margin: 0 0 10px; }
+  #error { color: #b91c1c; font-size: 14px; margin: 12px 0; }
+  #empty { font-size: 15px; color: #6b7280; padding: 24px 8px; text-align: center; }
+
+  /* List cards: whole card is one big tap target. */
+  .card { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; cursor: pointer; font: inherit; color: inherit; }
+  .card:active { background: #f3e8ff; }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .wo-name { font-weight: 700; font-size: 16px; }
+  .wo-customer { font-size: 15px; margin-top: 4px; }
+  .wo-service { font-size: 15px; margin-top: 2px; color: #374151; }
+  .wo-meta { font-size: 13px; color: #6b7280; margin-top: 6px; line-height: 1.5; }
+  .wo-team { font-size: 13px; color: #6b7280; margin-top: 2px; }
+  .pill { display: inline-block; flex-shrink: 0; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+  .pill-Open { background: #dbeafe; color: #1e40af; }
+  .pill-Assigned { background: #f3e8ff; color: #7e22ce; }
+  .pill-In-Progress { background: #fef3c7; color: #92400e; }
+  .pill-Done-Pending-Approval { background: #ccfbf1; color: #0f766e; }
+  .pill-Closed { background: #e5e7eb; color: #374151; }
+  .pill-Cancelled { background: #fee2e2; color: #991b1b; }
+  .report-flag { display: inline-block; font-size: 12px; color: #0f766e; margin-top: 6px; }
+  .report-flag.none { color: #9ca3af; }
+  .nav-link { display: inline-block; margin-top: 8px; font-size: 15px; font-weight: 600; color: #7e22ce; text-decoration: none; padding: 6px 0; }
+
+  /* Detail view */
+  .back-btn { display: inline-block; background: none; border: none; color: #7e22ce; font-size: 16px; font-weight: 600; padding: 10px 0; cursor: pointer; }
+  .detail h2 { font-size: 20px; margin: 0 0 4px; }
+  .detail .info { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px 16px; margin: 12px 0; font-size: 15px; line-height: 1.6; }
+  .detail .info .label { color: #6b7280; font-size: 13px; }
+  .detail .info a { color: #7e22ce; }
+  .btn { display: block; width: 100%; min-height: 52px; border: none; border-radius: 12px; font-size: 17px; font-weight: 700; cursor: pointer; margin: 10px 0; padding: 12px 16px; }
+  .btn-primary { background: #7e22ce; color: #fff; }
+  .btn-primary:disabled { background: #c4b5fd; }
+  .btn-close { background: #0f766e; color: #fff; }
+  .btn-close:disabled { background: #99f6e4; color: #134e4a; }
+  .btn-nav { background: #fff; color: #7e22ce; border: 2px solid #7e22ce; text-decoration: none; text-align: center; line-height: 28px; }
+  .btn-ghost { background: none; color: #6b7280; min-height: 44px; font-size: 15px; }
+  .section-title { font-size: 17px; font-weight: 700; margin: 20px 0 8px; }
+  label.field { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 4px; }
+  textarea, input[type="text"] { width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
+  textarea { min-height: 96px; resize: vertical; }
+  input[type="file"] { font-size: 15px; margin: 4px 0; }
+  .photo-preview { max-width: 100%; border-radius: 10px; margin-top: 8px; }
+  .hint { font-size: 13px; color: #6b7280; margin: 4px 0 0; }
+  #msg { font-size: 15px; margin: 12px 0; min-height: 20px; }
+  #msg.ok { color: #0f766e; }
+  #msg.err { color: #b91c1c; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:0 0 .8rem">
+    <label>{{ _("From Date") }}<input id="orders_from" type="date"></label>
+    <label>{{ _("To Date") }}<input id="orders_to" type="date"></label>
+    <button id="orders_filter" type="button">{{ _("Apply") }}</button>
+    <a href="/installations/calendar">{{ _("Work Order Calendar") }}</a>
+    <a href="/installations/warehouse">{{ _("Installation Warehouse") }}</a>
+    <a href="/installations/treasury">{{ _("Installation Treasury") }}</a>
+    <a href="/app/installation-expense-request">{{ _("Installation Expense Requests") }}</a>
+  </div>
+  <p><a href="/installations/workflow">{{ _("Installation Workflow Guide") }}</a></p>
+  <div id="list_view">
+    <h1>{{ _("My Work Orders") }}</h1>
+    <p class="sub">Your assigned installation jobs, soonest first. &middot; <a href="/installations/schedule">{{ _("Schedule map") }}</a></p>
+    <div id="count"></div>
+    <div id="order_list"></div>
+    <div id="empty" class="hidden">{{ _("No work orders assigned to you yet.") }}</div>
+    <div id="error"></div>
+  </div>
+
+  <div id="detail_view" class="detail hidden">
+    <button class="back-btn" id="back_btn" type="button">&larr; {{ _("My Work Orders") }}</button>
+    <h2 id="d_name"></h2>
+    <div id="d_status"></div>
+    <div class="info" id="d_info"></div>
+    <div id="d_collection"></div>
+    <div id="d_parts_handover"></div>
+    <a class="btn btn-nav hidden" id="d_navigate" target="_blank" rel="noopener">{{ _("Navigate (Google Maps)") }}</a>
+    <a class="btn btn-ghost" id="d_desk" target="_blank" rel="noopener">{{ _("Open in Desk") }}</a>
+
+    <div class="section-title">{{ _("Installation Report") }}</div>
+    <div id="d_report_status" class="hint"></div>
+    <label class="field" for="f_work_done">{{ _("Work done") }}</label>
+    <textarea id="f_work_done" placeholder="What was installed / done?"></textarea>
+    <label class="field" for="f_materials">{{ _("Materials used") }}</label>
+    <textarea id="f_materials" placeholder="e.g. 1.5 m copper pipes"></textarea>
+    <label class="field" for="f_notes">{{ _("Technician notes") }}</label>
+    <textarea id="f_notes" placeholder="Anything the manager should know"></textarea>
+    <label class="field" for="f_photo">{{ _("Photo") }}</label>
+    <input type="file" id="f_photo" accept="image/*" />
+    <div id="photo_holder"></div>
+    <p class="hint">{{ _("The photo uploads when you save the report.") }}</p>
+    <button class="btn btn-primary" id="save_btn" type="button">{{ _("Save Report") }}</button>
+
+    <div class="section-title">{{ _("Finish the job") }}</div>
+    <p class="hint">{{ _("Closing marks the work order as \"Done - Pending Approval\". Your manager reviews the report and closes it.") }}</p>
+    <button class="btn btn-close" id="close_btn" type="button">{{ _("Close Work Order") }}</button>
+    <div id="msg"></div>
+  </div>
+</div>
+<script>
+const localizedLabels = {
+"Open": {{ _("Open") | tojson }},
+"Assigned": {{ _("Assigned") | tojson }},
+"In Progress": {{ _("In Progress") | tojson }},
+"Done - Pending Approval": {{ _("Done - Pending Approval") | tojson }},
+"Closed": {{ _("Closed") | tojson }},
+"Cancelled": {{ _("Cancelled") | tojson }},
+"Draft": {{ _("Draft") | tojson }},
+"Submitted": {{ _("Submitted") | tojson }},
+"Approved": {{ _("Approved") | tojson }},
+"Technician": {{ _("Technician") | tojson }},
+"Driver": {{ _("Driver") | tojson }},
+"Assistant": {{ _("Assistant") | tojson }},
+"Cash": {{ _("Cash") | tojson }},
+"Cheque": {{ _("Cheque") | tojson }},
+"Credit Card": {{ _("Credit Card") | tojson }},
+"Wire Transfer": {{ _("Wire Transfer") | tojson }},
+"Bank Draft": {{ _("Bank Draft") | tojson }},
+"Submitted invoices": {{ _("Submitted invoices") | tojson }},
+"Collection target": {{ _("Collection target") | tojson }},
+"Sales order estimate": {{ _("Sales order estimate") | tojson }}
+};
+function localLabel(key) { return localizedLabels[key] || key || ""; }
+
+var CSRF_TOKEN = "{{ csrf_token }}";
+var API = "/api/method/installations.installations.api.my_work_orders.";
+
+var listView = document.getElementById("list_view");
+var detailView = document.getElementById("detail_view");
+var listEl = document.getElementById("order_list");
+var countEl = document.getElementById("count");
+var errorEl = document.getElementById("error");
+var emptyEl = document.getElementById("empty");
+var msgEl = document.getElementById("msg");
+var current = null;      // work order detail dict
+var currentReport = null;
+
+function escapeHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function pillClass(status) {
+  return "pill pill-" + String(status || "").replace(/[^A-Za-z]/g, "-");
+}
+
+function navUrl(o) {
+  if (o.lat == null || o.lng == null) return null;
+  return "https://www.google.com/maps/dir/?api=1&destination=" + o.lat + "," + o.lng;
+}
+
+function apiGet(method) {
+  return fetch(API + method, { headers: { Accept: "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN }, credentials: "include" })
+    .then(function (resp) { return resp.json().then(function (json) {
+      if (!resp.ok) throw new Error((json && json.exc_type ? json.exc_type + ": " : "") + (json.message || ({{ _("Request failed (") | tojson }} + resp.status + ")")));
+      return json.message;
+    }); });
+}
+
+function apiPost(method, data) {
+  return fetch(method.includes(".") ? "/api/method/" + method : API + method, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN }, credentials: "include", body: JSON.stringify(data) })
+    .then(function (resp) { return resp.json().then(function (json) {
+      if (!resp.ok) throw new Error((json && json.exc_type ? json.exc_type + ": " : "") + (json.message || ({{ _("Request failed (") | tojson }} + resp.status + ")")));
+      return json.message;
+    }); });
+}
+
+function showMsg(text, ok) {
+  msgEl.textContent = text || "";
+  msgEl.className = ok ? "ok" : "err";
+}
+
+function renderList(orders) {
+  listEl.innerHTML = "";
+  errorEl.textContent = "";
+  countEl.textContent = orders.length + {{ _(" work order(s)") | tojson }};
+  emptyEl.classList.toggle("hidden", orders.length !== 0);
+  orders.forEach(function (o) {
+    var nav = navUrl(o);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "card";
+    btn.innerHTML =
+      '<div class="card-top"><span class="wo-name">' + escapeHtml(o.name) + '</span>' +
+      '<span class="' + pillClass(o.status) + '">' + escapeHtml(localLabel(o.status)) + '</span></div>' +
+      '<div class="wo-customer">' + escapeHtml(o.customer || "") + '</div>' +
+      (o.service_item_name ? '<div class="wo-service">' + escapeHtml(o.service_item_name) + '</div>' : "") +
+      '<div class="wo-meta">' +
+        (o.scheduled_date ? escapeHtml(o.scheduled_date) : {{ _("No date") | tojson }}) +
+        (o.service_area ? " &middot; " + escapeHtml(o.service_area) : "") +
+      '</div>' +
+      (o.team && o.team.length ? '<div class="wo-team">' + o.team.map(function (t) { return escapeHtml(t.member) + " (" + escapeHtml(localLabel(t.role)) + ")"; }).join(", ") + '</div>' : "") +
+      '<div class="report-flag' + (o.report_status ? "" : " none") + '">' +
+        (o.report_status ? {{ _("Report: ") | tojson }} + escapeHtml(localLabel(o.report_status)) : {{ _("No report yet") | tojson }}) +
+      '</div>' +
+      (nav ? '<a class="nav-link" href="' + nav + '" target="_blank" rel="noopener">{{ _("Navigate") }} &rarr;</a>' : "");
+    btn.addEventListener("click", function (ev) {
+      if (ev.target.closest("a")) return; // let the Navigate link work
+      openDetail(o.name);
+    });
+    listEl.appendChild(btn);
+  });
+}
+
+document.getElementById("orders_filter").addEventListener("click", loadList);
+
+function loadList() {
+  errorEl.textContent = "";
+  var filters = new URLSearchParams();
+  if (document.getElementById("orders_from").value) filters.set("from_date", document.getElementById("orders_from").value);
+  if (document.getElementById("orders_to").value) filters.set("to_date", document.getElementById("orders_to").value);
+  apiGet("get_my_work_orders?" + filters.toString()).then(renderList).catch(function (err) {
+    errorEl.textContent = err.message;
+  });
+}
+
+function renderCollection(d) {
+  var host = document.getElementById("d_collection");
+  host.replaceChildren();
+  var opts = d.collection_options;
+  if (d.status === "Cancelled" || !opts || !opts.can_record) return;
+  var ready = opts.collectors.length > 0 && opts.modes.length > 0;
+  var f = document.createElement("form");
+  f.style.cssText = "display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin:.6rem 0";
+  f.innerHTML = '<label>{{ _("Received from customer") }}<input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required aria-label={{ _("Received from customer") | tojson }}></label>' +
+    '<label>{{ _("Payment method") }}<select name="mode_of_payment" required></select></label>' +
+    '<label>{{ _("Collector") }}<select name="collector" required></select></label>' +
+    '<button type="submit">{{ _("Record receipt") }}</button><span role="status"></span>';
+  if (!opts.default_mode) f.elements.mode_of_payment.add(new Option({{ _("Choose payment method") | tojson }}, ""));
+  opts.modes.forEach(function (mode) { f.elements.mode_of_payment.add(new Option(localLabel(mode), mode)); });
+  if (opts.default_mode) f.elements.mode_of_payment.value = opts.default_mode;
+  if (opts.collectors.length !== 1) f.elements.collector.add(new Option({{ _("Choose collector") | tojson }}, ""));
+  opts.collectors.forEach(function (row) { f.elements.collector.add(new Option(row.label, row.value)); });
+  f.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var button = f.querySelector("button");
+    button.disabled = true;
+    try {
+      var values = Object.fromEntries(new FormData(f));
+      values.work_order = d.name;
+      var result = await apiPost("installations.installations.api.visit_summary.record_collection", values);
+      if (current && current.name === d.name) {
+        Object.assign(d, result.summary);
+        renderDetail(d);
+        host.querySelector("[role=status]").textContent = {{ _("Receipt recorded") | tojson }};
+      }
+    } catch (error) {
+      f.querySelector("[role=status]").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  f.querySelector("button").disabled = !ready;
+  if (!ready) f.querySelector("[role=status]").textContent = opts.modes.length
+    ? {{ _("Assign a technician or driver to record collection.") | tojson }}
+    : {{ _("Enable a payment method to record collection.") | tojson }};
+  host.append(f);
+}
+
+function renderPartsHandover(d) {
+  const panel=document.getElementById("d_parts_handover");
+  panel.replaceChildren();
+  if (!d.parts_handover?.dispatches?.length) return;
+  const heading=document.createElement("h3");
+  heading.textContent={{ _("Spare Parts Handover") | tojson }}; panel.append(heading);
+  for(const delivery of d.parts_handover.dispatches){
+    const section=document.createElement("section"); section.className="card";
+    const label=document.createElement("strong"); label.textContent=delivery.name;
+    section.append(label);
+    const list=document.createElement("ul");
+    for(const item of delivery.parts){
+      const line=document.createElement("li");
+      line.textContent=[item.item_name||item.item_code,item.transfer_qty,item.stock_uom].filter(Boolean).join(" · ");
+      list.append(line);
+    }
+    section.append(list);
+    const message=document.createElement("div"); message.setAttribute("role","status");
+    message.textContent=delivery.received_by ? ({{ _("Received by {0}") | tojson }}).replace("{0}",delivery.received_by)
+      : {{ _("Awaiting Technician Receipt") | tojson }};
+    section.append(message);
+    if(delivery.can_accept){
+      const button=document.createElement("button"); button.type="button";
+      button.textContent={{ _("Confirm Spare Parts Receipt") | tojson }};
+      button.onclick=async ()=>{
+        button.disabled=true;
+        try{
+          await apiPost("installations.installations.api.parts_handover.accept_delivery",
+            {work_order:d.name,stock_entry:delivery.name});
+          if(current?.name===d.name)openDetail(d.name);
+        }catch(error){message.textContent=error.message;button.disabled=false;}
+      };
+      section.append(button);
+    }
+    panel.append(section);
+  }
+}
+
+function renderDetail(d) {
+  current = d;
+  currentReport = d.report || null;
+  document.getElementById("d_name").textContent = d.name;
+  document.getElementById("d_status").innerHTML = '<span class="' + pillClass(d.status) + '">' + escapeHtml(localLabel(d.status)) + '</span>';
+  var team = (d.team || []).map(function (t) { return escapeHtml(t.member) + " (" + escapeHtml(localLabel(t.role)) + ")"; }).join(", ");
+  var money = function (amount) {
+    if (amount == null) return {{ _("Pending confirmation") | tojson }};
+    return new Intl.NumberFormat(document.documentElement.lang, {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(amount)
+      + (d.currency ? " " + d.currency : "");
+  };
+  var address = new DOMParser().parseFromString((d.customer_address || "").replace(/<br\s*\/?\s*>/gi, ", "), "text/html").body.textContent.trim();
+  document.getElementById("d_info").innerHTML =
+    '<div><span class="label">{{ _("Customer") }}</span><br>' + escapeHtml(d.customer_name || d.customer || "") + '</div>' +
+    (d.customer_phone ? '<div><span class="label">{{ _("Phone") }}</span><br><a href="tel:' + escapeHtml(d.customer_phone) + '">' + escapeHtml(d.customer_phone) + '</a></div>' : "") +
+    (address ? '<div><span class="label">{{ _("Address") }}</span><br>' + '<div style="line-height:1.35;max-height:2.7em;overflow:auto" tabindex="0">' + escapeHtml(address) + '</div></div>' : "") +
+    '<div><span class="label">{{ _("Planned installations") }}</span><br><strong>' + escapeHtml(String(d.installation_count || 0)) + '</strong></div>' +
+    '<div><span class="label">{{ _("Amount to collect") }}</span><br><strong>' + escapeHtml(money(d.amount_to_collect)) + '</strong>' +
+      (d.collection_basis ? '<br><small>' + escapeHtml(localLabel(d.collection_basis)) + '</small>' : '') + '</div>' +
+    '<div><span class="label">{{ _("Amount received") }}</span><br><strong>' + escapeHtml(money(d.amount_received)) + '</strong></div>' +
+    (d.service_item_name ? '<div><span class="label">{{ _("Service") }}</span><br>' + escapeHtml(d.service_item_name) + '</div>' : "") +
+    '<div><span class="label">{{ _("Scheduled") }}</span><br>' + escapeHtml(d.scheduled_date || {{ _("No date") | tojson }}) + '</div>' +
+    (d.service_area ? '<div><span class="label">{{ _("Service area") }}</span><br>' + escapeHtml(d.service_area) + '</div>' : "") +
+    (team ? '<div><span class="label">{{ _("Team") }}</span><br>' + team + '</div>' : "") +
+    (d.notes ? '<div><span class="label">{{ _("Notes") }}</span><br>' + escapeHtml(d.notes) + '</div>' : "");
+  renderCollection(d);
+  renderPartsHandover(d);
+  var nav = navUrl(d);
+  var navEl = document.getElementById("d_navigate");
+  if (nav) { navEl.href = nav; navEl.classList.remove("hidden"); }
+  else { navEl.classList.add("hidden"); }
+  document.getElementById("d_desk").href = "/app/installation-work-order/" + encodeURIComponent(d.name);
+
+  document.getElementById("d_report_status").textContent = currentReport
+    ? ({{ _("Existing report ") | tojson }} + currentReport.name + {{ _(" — status: ") | tojson }} + localLabel(currentReport.status))
+    : {{ _("No report yet — saving creates one.") | tojson }};
+  // work_done is a Text Editor field: strip any stored HTML so the
+  // technician edits plain text.
+  var wd = currentReport ? (currentReport.work_done || "") : "";
+  if (wd.indexOf("<") !== -1) { var tmp = document.createElement("div"); tmp.innerHTML = wd; wd = tmp.textContent || ""; }
+  document.getElementById("f_work_done").value = wd;
+  document.getElementById("f_materials").value = currentReport ? (currentReport.materials_used || "") : "";
+  document.getElementById("f_notes").value = currentReport ? (currentReport.technician_notes || "") : "";
+  document.getElementById("f_photo").value = "";
+  var holder = document.getElementById("photo_holder");
+  holder.innerHTML = "";
+  if (currentReport && currentReport.photos) {
+    var img = document.createElement("img");
+    img.className = "photo-preview";
+    img.src = currentReport.photos;
+    img.alt = {{ _("Report photo") | tojson }};
+    holder.appendChild(img);
+  }
+  var done = (d.status === "Done - Pending Approval" || d.status === "Closed" || d.status === "Cancelled");
+  document.getElementById("close_btn").disabled = done;
+  document.getElementById("close_btn").textContent = done ? ({{ _("Work order is ") | tojson }} + d.status) : {{ _("Close Work Order") | tojson }};
+  showMsg("");
+  listView.classList.add("hidden");
+  detailView.classList.remove("hidden");
+  window.scrollTo(0, 0);
+}
+
+function openDetail(name) {
+  showMsg("");
+  apiGet("get_work_order_detail?work_order=" + encodeURIComponent(name))
+    .then(renderDetail)
+    .catch(function (err) { errorEl.textContent = err.message; });
+}
+
+function uploadPhoto(reportName) {
+  var input = document.getElementById("f_photo");
+  if (!input.files || !input.files[0]) return Promise.resolve(null);
+  var form = new FormData();
+  form.append("doctype", "Installation Report");
+  form.append("docname", reportName);
+  form.append("fieldname", "photos");
+  form.append("is_private", "0");
+  form.append("file", input.files[0]);
+  return fetch("/api/method/upload_file", { method: "POST", headers: { "X-Frappe-CSRF-Token": CSRF_TOKEN }, credentials: "include", body: form })
+    .then(function (resp) { return resp.json().then(function (json) {
+      if (!resp.ok) throw new Error(json.message || ({{ _("Photo upload failed (") | tojson }} + resp.status + ")"));
+      return json.message && json.message.file_url;
+    }); });
+}
+
+function saveReport() {
+  var btn = document.getElementById("save_btn");
+  btn.disabled = true;
+  showMsg({{ _("Saving…") | tojson }}, true);
+  apiPost("save_report", {
+    work_order: current.name,
+    report_name: currentReport ? currentReport.name : null,
+    work_done: document.getElementById("f_work_done").value,
+    materials_used: document.getElementById("f_materials").value,
+    technician_notes: document.getElementById("f_notes").value,
+  }).then(function (saved) {
+    return uploadPhoto(saved.name).then(function (fileUrl) {
+      // Make sure the photo is stored on the report even if the
+      // upload endpoint did not set the field itself.
+      if (fileUrl) return apiPost("save_report", { work_order: current.name, report_name: saved.name, photos: fileUrl }).then(function () { return saved; });
+      return saved;
+    });
+  }).then(function (saved) {
+    showMsg({{ _("Report saved (") | tojson }} + saved.name + ").", true);
+    return apiGet("get_work_order_detail?work_order=" + encodeURIComponent(current.name));
+  }).then(renderDetail)
+  .catch(function (err) { showMsg(err.message, false); })
+  .finally(function () { btn.disabled = false; });
+}
+
+function closeOrder() {
+  if (!confirm({{ _("Close ") | tojson }} + current.name + {{ _(" as Done - Pending Approval?") | tojson }})) return;
+  var btn = document.getElementById("close_btn");
+  btn.disabled = true;
+  showMsg({{ _("Closing…") | tojson }}, true);
+  apiPost("close_work_order", { work_order: current.name })
+    .then(function (res) {
+      showMsg({{ _("Work order is now ") | tojson }} + localLabel(res.status) + ".", true);
+      return apiGet("get_work_order_detail?work_order=" + encodeURIComponent(current.name));
+    })
+    .then(renderDetail)
+    .catch(function (err) { showMsg(err.message, false); btn.disabled = false; });
+}
+
+document.getElementById("back_btn").addEventListener("click", function () {
+  detailView.classList.add("hidden");
+  listView.classList.remove("hidden");
+  loadList();
+});
+document.getElementById("save_btn").addEventListener("click", saveReport);
+document.getElementById("close_btn").addEventListener("click", closeOrder);
+
+loadList();
+var linkedOrder = new URLSearchParams(location.search).get("work_order");
+if (linkedOrder) openDetail(linkedOrder);
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="{{ ui_language }}" dir="{{ ui_direction }}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{ _("Detailed Map") }}</title>
+<link rel="stylesheet" href="/assets/installations/css/leaflet.css" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f2937; }
+  #app { display: flex; height: 100vh; }
+  #panel { width: 340px; min-width: 280px; border-right: 1px solid #e5e7eb; padding: 16px; overflow-y: auto; background: #fff; }
+  #panel h1 { font-size: 18px; margin: 0 0 12px; }
+  .filters { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
+  .filters label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .filters input[type="date"] { flex: 1; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+  #count { font-size: 12px; color: #6b7280; margin: 10px 0 6px; }
+  #order_list { list-style: none; margin: 0; padding: 0; }
+  #order_list li { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; margin-bottom: 8px; cursor: pointer; }
+  #order_list li:hover { border-color: #9333ea; }
+  #order_list li.selected { border-color: #9333ea; box-shadow: 0 0 0 2px rgba(147, 51, 234, .25); }
+  #order_list .wo-name { font-weight: 600; font-size: 13px; }
+  #order_list .wo-meta { font-size: 12px; color: #6b7280; margin-top: 2px; }
+  #order_list .wo-status { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #f3e8ff; color: #7e22ce; margin-top: 4px; }
+  #map { flex: 1; }
+  .wo-pin { background: #9333ea; border: 2px solid #fff; border-radius: 50%; width: 16px; height: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .wo-pin.selected { width: 28px; height: 28px; margin-left: -6px; margin-top: -6px; animation: wo-pin-pulse 1.2s ease-out infinite; }
+  @keyframes wo-pin-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(147, 51, 234, .5); }
+    100% { box-shadow: 0 0 0 14px rgba(147, 51, 234, 0); }
+  }
+  .wo-popup { font-size: 13px; }
+  .wo-popup .wo-name { font-weight: 700; }
+  .wo-popup a { color: #7e22ce; }
+  #error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>{{ _("Detailed Map") }}</h1>
+    <div class="filters">
+      <label>From <input type="date" id="from_date" /></label>
+      <label>To <input type="date" id="to_date" /></label>
+      <label><input type="checkbox" id="include_open" checked /> Open Work Orders</label>
+      <label><input type="checkbox" id="include_completed" /> Completed Work Orders</label>
+    </div>
+    <div id="count"></div>
+    <ul id="order_list"></ul>
+    <div id="error"></div>
+  </aside>
+  <div id="map"></div>
+</div>
+<script src="/assets/installations/js/leaflet.js"></script>
+<script>
+const localizedLabels = {
+"Open": {{ _("Open") | tojson }},
+"Assigned": {{ _("Assigned") | tojson }},
+"In Progress": {{ _("In Progress") | tojson }},
+"Done - Pending Approval": {{ _("Done - Pending Approval") | tojson }},
+"Closed": {{ _("Closed") | tojson }},
+"Cancelled": {{ _("Cancelled") | tojson }},
+"Draft": {{ _("Draft") | tojson }},
+"Submitted": {{ _("Submitted") | tojson }},
+"Approved": {{ _("Approved") | tojson }},
+"Technician": {{ _("Technician") | tojson }},
+"Driver": {{ _("Driver") | tojson }},
+"Assistant": {{ _("Assistant") | tojson }},
+"Cash": {{ _("Cash") | tojson }},
+"Cheque": {{ _("Cheque") | tojson }},
+"Credit Card": {{ _("Credit Card") | tojson }},
+"Wire Transfer": {{ _("Wire Transfer") | tojson }},
+"Bank Draft": {{ _("Bank Draft") | tojson }},
+"Submitted invoices": {{ _("Submitted invoices") | tojson }},
+"Collection target": {{ _("Collection target") | tojson }},
+"Sales order estimate": {{ _("Sales order estimate") | tojson }}
+};
+function localLabel(key) { return localizedLabels[key] || key || ""; }
+
+  var CSRF_TOKEN = "{{ csrf_token }}";
+
+  function localISODate(d) {
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  var today = localISODate(new Date());
+  var fromEl = document.getElementById("from_date");
+  var toEl = document.getElementById("to_date");
+  var openEl = document.getElementById("include_open");
+  var completedEl = document.getElementById("include_completed");
+  var listEl = document.getElementById("order_list");
+  var countEl = document.getElementById("count");
+  var errorEl = document.getElementById("error");
+
+  fromEl.value = today;
+  toEl.value = today;
+
+  var map = L.map("map").setView([26.8206, 30.8025], 6);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+
+  var markers = {}; // work order name -> marker
+  var markerLayer = L.layerGroup().addTo(map);
+  var selectedName = null;
+
+  function popupHtml(o) {
+    var nav = "https://www.google.com/maps/dir/?api=1&destination=" + o.lat + "," + o.lng;
+    return (
+      '<div class="wo-popup">' +
+      '<div class="wo-name">' + escapeHtml(o.name) + "</div>" +
+      "<div>" + escapeHtml(o.customer || "") + "</div>" +
+      (o.service_item_name ? "<div>" + escapeHtml(o.service_item_name) + "</div>" : "") +
+      "<div>" + escapeHtml(localLabel(o.status)) + (o.scheduled_date ? " &middot; " + escapeHtml(o.scheduled_date) : "") + "</div>" +
+      (o.service_area ? "<div>" + escapeHtml(o.service_area) + "</div>" : "") +
+      '<div><a href="' + nav + '" target="_blank" rel="noopener">{{ _("Navigate") }}</a></div>' +
+      "</div>"
+    );
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function selectOrder(name) {
+    selectedName = name;
+    var marker = markers[name];
+    Object.keys(markers).forEach(function (n) {
+      var el = markers[n].getElement();
+      if (el) el.classList.toggle("selected", n === name);
+    });
+    listEl.querySelectorAll("li").forEach(function (li) {
+      li.classList.toggle("selected", li.dataset.name === name);
+    });
+    if (marker) {
+      map.flyTo(marker.getLatLng(), 14, { duration: 0.8 });
+      marker.openPopup();
+    }
+  }
+
+  function fitToMarkers(orders) {
+    // Zoom the map so it covers every visible work order location.
+    // No markers -> keep the default Egypt view. A single marker would
+    // otherwise zoom to maxZoom, so the zoom is capped at 13.
+    if (!orders || orders.length === 0) return;
+    var bounds = L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; }));
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 });
+  }
+
+  function render(orders) {
+    markerLayer.clearLayers();
+    markers = {};
+    listEl.innerHTML = "";
+    countEl.textContent = orders.length + {{ _(" work order(s)") | tojson }};
+    orders.forEach(function (o) {
+      var icon = L.divIcon({ className: "", html: '<div class="wo-pin"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+      var marker = L.marker([o.lat, o.lng], { icon: icon }).bindPopup(popupHtml(o));
+      marker.on("click", function () { selectOrder(o.name); });
+      marker.addTo(markerLayer);
+      markers[o.name] = marker;
+
+      var li = document.createElement("li");
+      li.dataset.name = o.name;
+      li.innerHTML =
+        '<div class="wo-name">' + escapeHtml(o.name) + "</div>" +
+        '<div class="wo-meta">' + escapeHtml(o.customer || "") +
+        (o.scheduled_date ? " &middot; " + escapeHtml(o.scheduled_date) : "") + "</div>" +
+        (o.service_item_name ? '<div class="wo-meta">' + escapeHtml(o.service_item_name) + "</div>" : "") +
+        (o.service_area ? '<div class="wo-meta">' + escapeHtml(o.service_area) + "</div>" : "") +
+        '<span class="wo-status">' + escapeHtml(localLabel(o.status)) + "</span>";
+      li.addEventListener("click", function () { selectOrder(o.name); });
+      listEl.appendChild(li);
+    });
+    fitToMarkers(orders);
+  }
+
+  function fetchOrders() {
+    errorEl.textContent = "";
+    var params = new URLSearchParams({
+      from_date: fromEl.value || "",
+      to_date: toEl.value || "",
+      include_open: openEl.checked ? "1" : "0",
+      include_completed: completedEl.checked ? "1" : "0",
+    });
+    var url = "/api/method/installations.installations.api.work_order.get_work_orders_for_map?" + params.toString();
+    fetch(url, { headers: { Accept: "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN }, credentials: "include" })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error({{ _("Failed to load work orders (") | tojson }} + resp.status + ")");
+        return resp.json();
+      })
+      .then(function (json) { render(json.message || []); })
+      .catch(function (err) { errorEl.textContent = err.message; });
+  }
+
+  [fromEl, toEl, openEl, completedEl].forEach(function (el) {
+    el.addEventListener("change", fetchOrders);
+  });
+
+  fetchOrders();
+</script>
+</body>
+</html>

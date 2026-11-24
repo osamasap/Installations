@@ -1,0 +1,64 @@
+<!doctype html><html lang="{{ ui_language }}" dir="{{ ui_direction }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ _("Installation Calendar") }}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:#f5f8f9;color:#173043}main{max-width:1240px;margin:auto;padding:22px}
+h1{margin:.2em 0}.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:15px 0}a{color:#11685d}
+button,select{font:inherit;padding:5px 10px;border:1px solid #adc3cc;background:white;border-radius:6px;color:inherit}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day{min-height:6rem;background:white;border:1px solid #d4e1e5;border-radius:6px;padding:5px}
+.day strong{display:block;font-size:.9rem}.day.today{border:2px solid #087a68}.header{text-align:center}.event{display:block;background:#e5f2f0;border-inline-start:3px solid #238b7b;margin:4px 0;padding:4px;text-decoration:none;overflow-wrap:anywhere}
+.event[data-status="Closed"]{background:#e8f0fa;border-color:#3d6c9e}.event small{display:block}.wide{overflow:auto}
+@media(max-width:680px){.wide .grid{min-width:620px}.header{text-align:start}main{padding:12px}}
+</style></head><body><main>
+<a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a> · <a href="/installations/schedule">{{ _("Schedule Map") }}</a>
+<h1>{{ _("Installation Calendar") }}</h1>
+<div class="controls"><button id="prev">{{ _("Previous Month") }}</button><button id="today">{{ _("Today") }}</button><button id="next">{{ _("Next Month") }}</button><strong id="title"></strong>
+<label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="open">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label></div>
+<p id="message" role="status"></p><div class="wide"><div id="calendar" class="grid"></div></div></main>
+<script>
+const now = new Date();
+let month = new Date(now.getFullYear(), now.getMonth(), 1), data = [], request = 0;
+const statusNames = {"Open":{{ _("Open") | tojson }},"Assigned":{{ _("Assigned") | tojson }},"In Progress":{{ _("In Progress") | tojson }},"Done - Pending Approval":{{ _("Pending Approval") | tojson }},"Closed":{{ _("Closed") | tojson }}};
+function iso(date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+}
+function draw() {
+  const grid = document.getElementById("calendar"); grid.replaceChildren();
+  const first = new Date(month), offset = (first.getDay()+1)%7;
+  const number = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  const choice = document.getElementById("status").value;
+  for (const title of [{{ _("Saturday") | tojson }},{{ _("Sunday") | tojson }},{{ _("Monday") | tojson }},{{ _("Tuesday") | tojson }},{{ _("Wednesday") | tojson }},{{ _("Thursday") | tojson }},{{ _("Friday") | tojson }}]) {
+    const label = document.createElement("strong"); label.className="header"; label.textContent=title; grid.append(label);
+  }
+  for (let i=0;i<offset;i++) grid.append(document.createElement("div"));
+  for (let i=1;i<=number;i++) {
+    const day=document.createElement("div"); day.className="day";
+    const key=iso(new Date(month.getFullYear(),month.getMonth(),i));
+    if (key===iso(now)) day.classList.add("today");
+    const heading=document.createElement("strong"); heading.textContent=i; day.append(heading);
+    for (const order of data.filter(row=>row.scheduled_date===key && (!choice || (choice==="open" ? row.status!=="Closed" : row.status===choice)))) {
+      const event=document.createElement("a"); event.className="event"; event.dataset.status=order.status;
+      event.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.name);
+      event.textContent=order.customer || order.name;
+      const label=document.createElement("small"); label.textContent=(statusNames[order.status] || order.status)+" · "+order.name;
+      event.append(label); day.append(event);
+    }
+    grid.append(day);
+  }
+}
+async function load() {
+  const id=++request;
+  document.getElementById("title").textContent=new Intl.DateTimeFormat(document.documentElement.lang,{year:"numeric",month:"long"}).format(month);
+  const note=document.getElementById("message"); note.textContent={{ _("Loading appointments") | tojson }}; data=[]; draw();
+  const params=new URLSearchParams({from_date:iso(month),to_date:iso(new Date(month.getFullYear(),month.getMonth()+1,0))});
+  try {
+    const response=await fetch("/api/method/installations.installations.api.schedule_access.calendar_events?"+params,{headers:{Accept:"application/json"}});
+    if(!response.ok) throw new Error();
+    const result=await response.json(); if(id!==request) return;
+    data=result.message||[]; note.textContent=data.length ? "" : {{ _("No appointments available this month") | tojson }}; draw();
+  } catch { if(id===request) note.textContent={{ _("Could not load appointments") | tojson }}; }
+}
+document.getElementById("prev").onclick=()=>{month.setMonth(month.getMonth()-1);load();};
+document.getElementById("next").onclick=()=>{month.setMonth(month.getMonth()+1);load();};
+document.getElementById("today").onclick=()=>{month=new Date(now.getFullYear(),now.getMonth(),1);load();};
+document.getElementById("status").onchange=draw;
+load();
+</script></body></html>

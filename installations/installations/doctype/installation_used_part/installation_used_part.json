@@ -1,0 +1,38 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Used Part",
+ "module": "Installations",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Part",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "qty",
+   "label": "Used Quantity in Stock UOM",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "non_negative": 1
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Small Text",
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "item_code",
+  "qty",
+  "notes"
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "doctype": "Report",
+ "name": "Installation Job Profitability",
+ "report_name": "Installation Job Profitability",
+ "module": "Installations",
+ "ref_doctype": "Sales Invoice",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "roles": [
+  {
+   "role": "System Manager"
+  }
+ ],
+ "filters": [
+  {
+   "fieldname": "work_order",
+   "fieldtype": "Data",
+   "label": "Work Order"
+  }
+ ]
+}

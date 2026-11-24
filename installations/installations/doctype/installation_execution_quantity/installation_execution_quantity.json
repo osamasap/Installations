@@ -1,0 +1,46 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Execution Quantity",
+ "module": "Installations",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "team_member",
+   "label": "Team Member",
+   "fieldtype": "Link",
+   "options": "Installation Team Member",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "role",
+   "label": "Role",
+   "fieldtype": "Select",
+   "options": "\nTechnician\nDriver\nAssistant",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "qty",
+   "label": "Devices",
+   "fieldtype": "Int",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "commission_rate",
+   "label": "Compensation per Device",
+   "fieldtype": "Currency",
+   "in_list_view": 1
+  }
+ ],
+ "field_order": [
+  "team_member",
+  "role",
+  "qty",
+  "commission_rate"
+ ],
+ "permissions": []
+}

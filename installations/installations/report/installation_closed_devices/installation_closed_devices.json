@@ -1,0 +1,17 @@
+{
+ "doctype": "Report",
+ "name": "Installation Closed Devices",
+ "report_name": "Installation Closed Devices",
+ "ref_doctype": "Installation Work Order",
+ "module": "Installations",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "roles": [
+  {
+   "role": "Installation Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+[
+ {
+  "app": "installations",
+  "docstatus": 0,
+  "doctype": "Dock",
+  "items": [
+   {
+    "added": 0,
+    "hidden": 0,
+    "icon": "tool",
+    "link_to": "Installations",
+    "link_type": "Sidebar",
+    "title": "Installations",
+    "url": null
+   }
+  ],
+  "modified": "2026-11-21 00:02:38.250585",
+  "mount_on": "erpnext",
+  "name": "installations",
+  "standard": 1,
+  "user": ""
+ }
+]

@@ -1,0 +1,86 @@
+{
+ "doctype": "DocType",
+ "name": "Installation Additional Service",
+ "module": "Installations",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "service_item",
+   "label": "Service",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "qty",
+   "label": "Quantity",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "customer_approved",
+   "label": "Customer Approved",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "approval_reference",
+   "label": "Approval Reference",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "unit_rate",
+   "label": "Service Unit Price",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "line_amount",
+   "label": "Service Total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "manual_price",
+   "label": "Manual Price",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "hidden": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "field_order": [
+  "service_item",
+  "qty",
+  "unit_rate",
+  "line_amount",
+  "manual_price",
+  "currency",
+  "notes",
+  "customer_approved",
+  "approval_reference"
+ ],
+ "permissions": []
+}

@@ -1,0 +1,422 @@
+// Installation Work Order form: paste a Google Maps link (or lat,lng) into
+// "Location link" and press Enter - the pin is placed on the map.
+
+frappe.ui.form.on("Installation Work Order", {
+	refresh(frm) {
+		configure_installation_job_type(frm);
+                frm.add_custom_button(__("Workflow Guide"), () => {
+                        window.open("/installations/workflow", "_blank", "noopener");
+                });
+		bind_location_link(frm);
+		bind_team_member_query(frm);
+                const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
+                frm.set_df_property("team", "read_only", !supervisor);
+                render_visit_summary(frm);
+                render_parts_summary(frm);
+                if (!frm.is_new()) {
+                        const name = frm.doc.name;
+                        frappe.call({
+                                method: "installations.installations.api.visit_summary.get_visit_panel",
+                                args: { work_order: name },
+                        }).then(({ message }) => {
+                                if (frm.doc.name !== name || !message) return;
+                                frm.doc.__onload = {
+                                        ...frm.doc.__onload,
+                                        visit_summary: message.summary,
+                                        collection_options: message.collection_options,
+                                };
+                                render_visit_summary(frm);
+                        });
+                }
+                if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
+                        frm.add_custom_button(__("Create Invoice Draft"), () => {
+                                frappe.model.open_mapped_doc({
+                                        method: "installations.installations.api.billing.make_invoice",
+                                        source_name: frm.doc.name,
+                                });
+                        });
+                }
+	},
+});
+
+// Hide team members that are already on this Work Order's team from the
+// team_member picker, so the same person cannot be added twice. The
+// server-side validate() is the backstop (a typed-in value bypasses the
+// picker), so both layers together make the rule airtight.
+function bind_team_member_query(frm) {
+	const team_field = frm.fields_dict.team;
+	if (!team_field || !team_field.grid) return;
+	frm.set_query("team_member", "team", function (doc, cdt, cdn) {
+		const chosen = (frm.doc.team || [])
+			.map((row) => row.team_member)
+			.filter(Boolean);
+		// Keep the row being edited able to keep its own member: exclude
+		// it from the hidden list so it still shows in its own dropdown.
+		let current = null;
+		if (cdn && locals[cdt] && locals[cdt][cdn]) {
+			current = locals[cdt][cdn].team_member;
+		}
+		const exclude = chosen.filter((m) => m !== current);
+		if (!exclude.length) return {};
+		return {
+			filters: [["Installation Team Member", "name", "not in", exclude]],
+		};
+	});
+}
+
+function parse_location_link_js(value) {
+	if (!value || typeof value !== "string") return null;
+	const text = value.trim();
+	if (!text) return null;
+
+	const valid = (lat, lng) => {
+		lat = parseFloat(lat);
+		lng = parseFloat(lng);
+		if (isNaN(lat) || isNaN(lng)) return null;
+		if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+		return { lat, lng };
+	};
+
+	// Plain "lat, lng"
+	let m = text.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+	if (m) {
+		const c = valid(m[1], m[2]);
+		if (c) return c;
+	}
+
+	// Google Maps "@lat,lng" (e.g. /place/.../@30.0444,31.2357,17z)
+	m = text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+	if (m) {
+		const c = valid(m[1], m[2]);
+		if (c) return c;
+	}
+
+	// Google Maps data param "!3dLAT!4dLNG"
+	m = text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+	if (m) {
+		const c = valid(m[1], m[2]);
+		if (c) return c;
+	}
+
+	// Google Maps search URL: /maps/search/<lat>,<lng> (also /maps/search/<lat>,+<lng>)
+	m = text.match(/\/search\/(-?\d+(?:\.\d+)?),\+?(-?\d+(?:\.\d+)?)/);
+	if (m) {
+		const c = valid(m[1], m[2]);
+		if (c) return c;
+	}
+
+	// Query parameters: q / query / destination / center / ll
+	try {
+		const url = new URL(text);
+		for (const key of ["q", "query", "destination", "center", "ll"]) {
+			const raw = url.searchParams.get(key);
+			if (raw) {
+				const mm = raw
+					.trim()
+					.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+				if (mm) {
+					const c = valid(mm[1], mm[2]);
+					if (c) return c;
+				}
+			}
+		}
+	} catch (e) {
+		// not a URL - nothing more to try
+	}
+
+	return null;
+}
+
+function location_geojson_js(lat, lng) {
+	return JSON.stringify({
+		type: "FeatureCollection",
+		features: [
+			{
+				type: "Feature",
+				properties: {},
+				geometry: { type: "Point", coordinates: [lng, lat] },
+			},
+		],
+	});
+}
+
+function set_location_from_coords(frm, lat, lng) {
+	frm.set_value("location", location_geojson_js(lat, lng));
+	// Move the map to the new location once the control redraws.
+	setTimeout(() => {
+		const ctrl = frm.fields_dict.location;
+		if (ctrl && ctrl.map) ctrl.map.setView([lat, lng], 15);
+	}, 400);
+}
+
+function apply_location_link(frm, raw_value) {
+	const value = (raw_value || "").trim();
+	if (!value) return;
+	if (frm.__inst_last_applied_link === value) return;
+
+	// Fast path: the value itself holds coordinates.
+	const coords = parse_location_link_js(value);
+	if (coords) {
+		frm.__inst_last_applied_link = value;
+		set_location_from_coords(frm, coords.lat, coords.lng);
+		return;
+	}
+
+	// Short links (maps.app.goo.gl) need the server to follow the redirect.
+	if (/^https?:\/\//i.test(value)) {
+		frappe.call({
+			method: "installations.installations.api.geocoding.resolve_location_link",
+			args: { value },
+			callback(r) {
+				if (r.message && r.message.lat != null) {
+					frm.__inst_last_applied_link = value;
+					set_location_from_coords(frm, r.message.lat, r.message.lng);
+				} else {
+					frappe.msgprint(
+						__("Could not understand the pasted location link. It will be tried again on save.")
+					);
+				}
+			},
+		});
+	} else {
+		frappe.msgprint(
+			__("Could not understand the pasted location link. It will be tried again on save.")
+		);
+	}
+}
+
+function bind_location_link(frm) {
+	const field = frm.fields_dict.location_link;
+	if (!field || !field.$input || field.__inst_location_link_bound) return;
+	field.__inst_location_link_bound = true;
+	field.$input.on("keydown", (e) => {
+		if (e.which === 13) {
+			e.preventDefault();
+			apply_location_link(frm, field.$input.val());
+		}
+	});
+	field.$input.on("change", () => apply_location_link(frm, field.$input.val()));
+}
+
+
+function render_visit_summary(frm) {
+        const field = frm.fields_dict.visit_summary;
+        if (!field) return;
+        field.$wrapper.empty();
+        if (frm.is_new() || !frm.doc.customer) return;
+        const summary = frm.doc.__onload && frm.doc.__onload.visit_summary;
+        if (!summary) return;
+        const safe = (value) => frappe.utils.escape_html(String(value));
+        const money = (amount) => amount == null ? __("Pending confirmation") :
+                format_currency(amount, summary.currency);
+        const phone = (frm.doc.customer_phone || "").trim();
+        const plain = new DOMParser().parseFromString(frm.doc.customer_address || "", "text/html");
+        plain.querySelectorAll("br").forEach((br) => br.replaceWith(", "));
+        const address = plain.body.textContent.trim();
+        const cell = (label, value) => `<div><div class="text-muted">${safe(__(label))}</div><strong>${value}</strong></div>`;
+        field.$wrapper.html(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:1rem;margin:0 0 1rem;padding:1rem;background:var(--subtle-fg);border-radius:var(--border-radius)">
+                ${cell("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
+                ${cell("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}">${safe(phone)}</a>` : "&ndash;")}
+                ${cell("Customer address", address ? `<div style="line-height:1.35;max-height:2.7em;overflow:auto" tabindex="0">${safe(address)}</div>` : "&ndash;")}
+                ${cell("Planned installations", safe(summary.installation_count))}
+                ${cell("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div class="small text-muted">${safe(__(summary.collection_basis))}</div>` : ""))}
+                ${cell("Amount received", money(summary.amount_received))}
+        </div>`);
+        frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
+                .css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
+        const options = frm.doc.__onload.collection_options;
+        if (frm.doc.status === "Cancelled" || !options?.can_record) return;
+        const ready = options.collectors.length > 0 && options.modes.length > 0;
+        const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
+        const form = $(`<form style="display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin-bottom:1rem">
+                <label>${safe(__("Received from customer"))}<input class="form-control" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+                <label>${safe(__("Payment method"))}<select class="form-control" name="mode_of_payment" required>${!options.default_mode ? option("", __("Choose payment method")) : ""}${options.modes.map((mode) => option(mode, __(mode))).join("")}</select></label>
+                <label>${safe(__("Collector"))}<select class="form-control" name="collector" required>${options.collectors.length !== 1 ? option("", __("Choose collector")) : ""}${options.collectors.map((row) => option(row.value, row.label)).join("")}</select></label>
+                <button type="submit" class="btn btn-primary" ${ready ? "" : "disabled"}>${safe(__("Record receipt"))}</button>
+        </form>`);
+        if (options.default_mode) form.find('[name="mode_of_payment"]').val(options.default_mode);
+        field.$wrapper.append(form);
+        if (!ready) {
+                const message = options.modes.length
+                        ? __("Assign a technician or driver to this work order to record collection.")
+                        : __("Enable a payment method to record collection.");
+                field.$wrapper.append($("<div>").addClass("small text-muted").text(message));
+        }
+        form.on("submit", async (event) => {
+                event.preventDefault();
+                const values = Object.fromEntries(new FormData(form[0]));
+                const button = form.find("button").prop("disabled", true);
+                try {
+                        const response = await frappe.call({
+                                method: "installations.installations.api.visit_summary.record_collection",
+                                args: { ...values, work_order: frm.doc.name },
+                        });
+                        frm.doc.__onload.visit_summary = response.message.summary;
+                        render_visit_summary(frm);
+                        frappe.show_alert({ message: __("Receipt recorded"), indicator: "green" });
+                } finally {
+                        button.prop("disabled", false);
+                }
+        });
+}
+
+function update_additional_service_total(cdt, cdn) {
+        const row = locals[cdt][cdn];
+        return frappe.model.set_value(cdt, cdn, "line_amount", flt(row.qty) * flt(row.unit_rate));
+}
+
+frappe.ui.form.on("Installation Additional Service", {
+        qty(frm, cdt, cdn) {
+                return update_additional_service_total(cdt, cdn);
+        },
+        unit_rate(frm, cdt, cdn) {
+                return update_additional_service_total(cdt, cdn);
+        },
+        async service_item(frm, cdt, cdn) {
+                const row = locals[cdt][cdn];
+                if (frm.is_new() || !row.service_item || row.manual_price) return;
+                const item = row.service_item;
+                const response = await frappe.call({
+                        method: "installations.installations.api.visit_summary.get_service_price",
+                        args: { work_order: frm.doc.name, item },
+                });
+                if (locals[cdt][cdn]?.service_item !== item || row.manual_price) return;
+                await frappe.model.set_value(cdt, cdn, {
+                        unit_rate: response.message.rate ?? 0,
+                        currency: response.message.currency,
+                });
+        },
+});
+
+
+async function render_parts_summary(frm) {
+        const panel = frm.fields_dict.parts_summary?.$wrapper;
+        if (!panel) return;
+        panel.empty();
+        for (const field of ["parts_source_warehouse", "parts_custody_warehouse"]) {
+                frm.set_query(field, () => ({ filters: { is_group: 0, disabled: 0 } }));
+        }
+        frm.set_query("item_code", "used_parts", () => ({ filters: { is_stock_item: 1, disabled: 0 } }));
+        if (frm.is_new()) {
+                panel.text(__("Save the work order before requesting spare parts."));
+                return;
+        }
+        const name = frm.doc.name;
+        const open = !["Closed", "Cancelled"].includes(frm.doc.status);
+        const actions = $("<div>").addClass("mb-2");
+        const add = (label, method) => $("<button>", { type: "button", text: __(label) })
+                .addClass("btn btn-default btn-sm me-2").appendTo(actions).on("click", () => {
+                        frappe.model.open_mapped_doc({
+                                method: "installations.installations.api.warehouse." + method, frm,
+                        });
+                });
+        const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
+        frm.set_df_property("requested_parts", "read_only", !supervisor || !open);
+        frm.set_query("item_code", "requested_parts", () => ({ filters: { is_stock_item: 1, disabled: 0 } }));
+        if (open && supervisor && frm.doc.requested_parts?.length) {
+                const approve = $("<button>", { type: "button", text: __("Approve and Post Parts Request") })
+                        .addClass("btn btn-primary btn-sm me-2").appendTo(actions);
+                approve.on("click", async () => {
+                        approve.prop("disabled", true);
+                        try {
+                                if (frm.is_dirty()) await frm.save();
+                                const result = await frappe.call({
+                                        type: "POST",
+                                        method: "installations.installations.api.parts_handover.approve_parts",
+                                        args: { work_order: name },
+                                });
+                                frappe.show_alert({message: __("Material Request {0} submitted", [result.message]), indicator: "green"});
+                                await frm.reload_doc();
+                        } finally {
+                                approve.prop("disabled", false);
+                        }
+                });
+        }
+        if (open && frappe.model.can_create("Stock Entry")) {
+                add("Prepare consumption entry", "make_consumption");
+                add("Prepare return of remaining parts", "make_return");
+        }
+        panel.append(actions);
+        const handovers = $("<div>").appendTo(panel);
+        render_installation_handovers(frm, handovers, name);
+        const response = await frappe.call({
+                method: "installations.installations.api.warehouse.stock_summary",
+                args: { work_order: name },
+        });
+        if (frm.doc.name !== name || !document.contains(actions[0])) return;
+        const rows = response.message || [];
+        if (!rows.length) {
+                panel.append($("<div>").addClass("text-muted").text(__("No spare parts have been issued for this order.")));
+                return;
+        }
+        const table = $("<table>").addClass("table table-sm mb-0");
+        const headings = $("<tr>").appendTo($("<thead>").appendTo(table));
+        for (const label of ["Part", "UOM", "Issued", "Used", "Returned", "Remaining", "Pending usage", "Expected return"]) {
+                $("<th>").text(__(label)).appendTo(headings);
+        }
+        const body = $("<tbody>").appendTo(table);
+        for (const row of rows) {
+                const line = $("<tr>").appendTo(body);
+                for (const value of [row.name || row.code, row.uom, row.issued, row.used,
+                                     row.returned, row.remaining, row.pending, row.expected_return]) {
+                        $("<td>").text(value ?? "").appendTo(line);
+                }
+        }
+        panel.append($("<div>").addClass("table-responsive").append(table));
+}
+
+
+function configure_installation_job_type(frm) {
+        const linked = Boolean(frm.doc.sales_order);
+        frm.set_df_property("installation_job_type", "read_only", linked ? 1 : 0);
+        frm.set_df_property("installation_job_type", "options", linked
+                ? "Sales Installation"
+                : "\nExternal Installation\nExternal Maintenance");
+        if (frm.is_new() && !linked &&
+                (!frm.doc.installation_job_type || frm.doc.installation_job_type === "Sales Installation")) {
+                frm.set_value("installation_job_type", "External Installation");
+        }
+}
+
+
+async function render_installation_handovers(frm, panel, name) {
+        const response = await frappe.call({
+                method: "installations.installations.api.parts_handover.get_handover",
+                args: { work_order: name },
+        });
+        if (frm.doc.name !== name || !document.contains(panel[0])) return;
+        panel.empty();
+        const data = response.message;
+        for (const request of data.requests) {
+                $("<div>").addClass("mb-2").text([
+                        request.name, __(request.status), request.custom_installation_technician_names
+                ].filter(Boolean).join(" · ")).appendTo(panel);
+        }
+        for (const row of data.dispatches) {
+                const section = $("<div>").addClass("border rounded p-2 mb-2").appendTo(panel);
+                $("<strong>").text(row.name).appendTo(section);
+                $("<div>").text(row.received_by ? __("Received by {0}", [row.received_by]) :
+                        __("Awaiting Technician Receipt")).appendTo(section);
+                const list = $("<ul>").appendTo(section);
+                for (const item of row.parts) {
+                        $("<li>").text(`${item.item_name || item.item_code} · ${item.transfer_qty} ${item.stock_uom || ""}`).appendTo(list);
+                }
+                if (row.can_accept) {
+                        const button = $("<button>", {type: "button", text: __("Confirm Spare Parts Receipt")})
+                                .addClass("btn btn-primary btn-sm").appendTo(section);
+                        button.on("click", async () => {
+                                button.prop("disabled", true);
+                                try {
+                                        await frappe.call({
+                                                type: "POST",
+                                                method: "installations.installations.api.parts_handover.accept_delivery",
+                                                args: {work_order: name, stock_entry: row.name},
+                                        });
+                                        await render_installation_handovers(frm, panel, name);
+                                } finally {
+                                        button.prop("disabled", false);
+                                }
+                        });
+                }
+        }
+}

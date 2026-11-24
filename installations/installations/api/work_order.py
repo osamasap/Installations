@@ -1,0 +1,184 @@
+"""API endpoints for Installation Work Order (schedule map + list)."""
+
+import frappe
+from frappe.utils import cint, getdate
+
+from installations.installations.api.geocoding import parse_geolocation_value
+from installations.installations.api.schedule_access import (
+	get_allowed_work_order_names,
+)
+
+# "Done - Pending Approval" is still in progress (not closed), so it is
+# shown with the open orders. Cancelled orders are never shown.
+OPEN_WORK_ORDER_STATUSES = ["Open", "Assigned", "In Progress", "Done - Pending Approval"]
+COMPLETED_WORK_ORDER_STATUSES = ["Closed"]
+
+
+def _work_orders_for_map(statuses, from_date=None, to_date=None):
+	"""Core for the schedule-map work order endpoint.
+
+	Returns Installation Work Orders whose status is in `statuses` (and
+	whose scheduled_date falls in the optional from/to range) that resolve
+	to map coordinates. Location is resolved from the work order's own
+	Location (Geolocation) field first, then from its linked Service
+	Area's location. Only work orders that resolve to coordinates are
+	returned.
+	"""
+	filters = {"status": ["in", statuses]}
+	if from_date and to_date:
+		filters["scheduled_date"] = ["between", [getdate(from_date), getdate(to_date)]]
+	elif from_date:
+		filters["scheduled_date"] = [">=", getdate(from_date)]
+	elif to_date:
+		filters["scheduled_date"] = ["<=", getdate(to_date)]
+
+	# Scope: only the work orders this user is allowed to see on the
+	# schedule page (manager = all, technician = assigned, area
+	# responsible = their area).
+	allowed = get_allowed_work_order_names()
+	if allowed is not None:
+		if not allowed:
+			return []
+		filters["name"] = ["in", allowed]
+
+	orders = frappe.get_all(
+		"Installation Work Order",
+		filters=filters,
+		fields=[
+			"name",
+			"customer",
+			"status",
+			"service_area",
+			"service_item",
+			"service_item_name",
+			"scheduled_date",
+		],
+		order_by="scheduled_date desc",
+		limit_page_length=200,
+	)
+
+	result = []
+	for order in orders:
+		coords = None
+		try:
+			doc = frappe.get_doc("Installation Work Order", order.name)
+		except Exception:
+			continue
+
+		# 1) The work order's own Location field (Geolocation)
+		try:
+			coords = parse_geolocation_value(getattr(doc, "location", None))
+		except Exception:
+			coords = None
+
+		# 2) Fall back to the Installation Service Area's location
+		if not coords and doc.service_area:
+			try:
+				area = frappe.get_doc("Installation Service Area", doc.service_area)
+				coords = parse_geolocation_value(getattr(area, "location", None))
+			except Exception:
+				coords = None
+
+		if not coords:
+			continue
+
+		lat, lng = coords
+		result.append(
+			{
+				"name": order.name,
+				"customer": order.customer,
+				"status": order.status,
+				"service_area": order.service_area,
+				"service_item": order.service_item,
+				"service_item_name": order.service_item_name,
+				"team": _team_summary(doc),
+				"scheduled_date": str(order.scheduled_date)
+				if order.scheduled_date
+				else None,
+				"lat": lat,
+				"lng": lng,
+			}
+		)
+
+	return result
+
+
+def _team_summary(doc):
+	"""The crew of a Work Order as a short list of {member, role} dicts."""
+	team = []
+	for row in getattr(doc, "team", []) or []:
+		name = frappe.db.get_value(
+			"Installation Team Member", row.team_member, "member_name"
+		)
+		team.append({"member": name or row.team_member, "role": row.role})
+	return team
+
+
+@frappe.whitelist()
+def get_work_orders_for_map(from_date=None, to_date=None, include_open=1, include_completed=0):
+	"""Return Installation Work Orders matching the schedule-map filter.
+
+	Args:
+		from_date / to_date: scheduled_date range (YYYY-MM-DD). When
+			omitted, no date filter is applied.
+		include_open: include open work orders (status not Closed/Cancelled:
+			Open, Assigned, In Progress, Done - Pending Approval).
+		include_completed: include work orders with status Closed.
+		When neither box is checked, returns [].
+	"""
+	statuses = []
+	if cint(include_open):
+		statuses += OPEN_WORK_ORDER_STATUSES
+	if cint(include_completed):
+		statuses += COMPLETED_WORK_ORDER_STATUSES
+	if not statuses:
+		return []
+	return _work_orders_for_map(statuses, from_date, to_date)
+
+
+@frappe.whitelist()
+def get_work_orders_for_schedule(limit_page_length=50):
+	"""Installation Work Orders for the schedule list, scoped to the user.
+
+	Same scoping as the map endpoint, but work orders without a location
+	are included too (unlike the map endpoint).
+	"""
+	filters = {}
+	allowed = get_allowed_work_order_names()
+	if allowed is not None:
+		if not allowed:
+			return []
+		filters["name"] = ["in", allowed]
+	orders = frappe.get_all(
+		"Installation Work Order",
+		filters=filters,
+		fields=[
+			"name",
+			"customer",
+			"status",
+			"service_area",
+			"service_item",
+			"service_item_name",
+			"scheduled_date",
+		],
+		order_by="scheduled_date desc",
+		limit_page_length=cint(limit_page_length) or 50,
+	)
+	# Attach the crew (member name + role) so the list shows who is on it.
+	for order in orders:
+		order["team"] = [
+			{
+				"member": frappe.db.get_value(
+					"Installation Team Member", row.team_member, "member_name"
+				)
+				or row.team_member,
+				"role": row.role,
+			}
+			for row in frappe.get_all(
+				"Installation Work Order Team",
+				filters={"parent": order.name, "parenttype": "Installation Work Order"},
+				fields=["team_member", "role"],
+				order_by="idx",
+			)
+		]
+	return orders
