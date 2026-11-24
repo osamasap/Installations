@@ -55,6 +55,7 @@ frappe.ui.form.on("Installation Work Order", {
 
 		bind_location_link(frm);
 		bind_team_member_query(frm);
+		bind_materials_query(frm);
 		frm.set_df_property("team", "read_only", !supervisor);
 		frm.set_df_property("work_approved", "read_only", !supervisor);
 		try {
@@ -106,6 +107,23 @@ function bind_team_member_query(frm) {
 		if (!exclude.length) return {};
 		return {
 			filters: [["Installation Team Member", "name", "not in", exclude]],
+		};
+	});
+}
+
+// The Used Materials picker must only list items that actually exist in
+// the team custody warehouse (stock in parts_custody_warehouse), so the
+// technician cannot pick an item the team does not have. The server-side
+// validate() is the backstop (a typed-in value bypasses the picker), so
+// both layers together make the rule airtight. The query reads the
+// warehouse fresh on every open, so it follows a warehouse change.
+function bind_materials_query(frm) {
+	const field = frm.fields_dict.materials_used;
+	if (!field || !field.grid) return;
+	frm.set_query("item_code", "materials_used", function () {
+		return {
+			query: "installations.installations.api.warehouse.get_custody_items",
+			filters: { warehouse: frm.doc.parts_custody_warehouse || "" },
 		};
 	});
 }

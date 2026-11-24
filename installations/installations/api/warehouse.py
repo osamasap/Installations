@@ -1,3 +1,5 @@
+import json
+
 import frappe
 from frappe import _
 from frappe.utils import flt, today
@@ -142,3 +144,64 @@ def stock_summary(work_order):
         row["remaining"] = flt(row["issued"] - row["used"] - row["returned"], 6)
         row["expected_return"] = max(flt(row["remaining"] - row["pending"], 6), 0)
     return list(totals.values())
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def get_custody_items(doctype, txt, searchfield, start, page_len, filters, as_dict=False):
+	"""Link query for the Used Materials picker: only items that have stock
+	in the team custody warehouse.
+
+	The picker passes the work order's custody warehouse in `filters`
+	(`warehouse`); when it is empty the Settings custody warehouse is used.
+	The server-side validate() in InstallationWorkOrder is the backstop
+	(a value typed in directly bypasses the picker), so both layers
+	together make the rule airtight.
+	"""
+	warehouse = _filter_value(filters, "warehouse")
+	if not warehouse:
+		warehouse = frappe.get_cached_doc("Installation Settings").custody_warehouse
+	if not warehouse:
+		return []
+	conditions = [
+		"b.warehouse = %(warehouse)s",
+		"b.actual_qty > 0",
+		"i.is_stock_item = 1",
+		"i.disabled = 0",
+	]
+	params = {"warehouse": warehouse, "start": start, "page_len": page_len}
+	txt = (txt or "").strip()
+	if txt:
+		conditions.append("(i.name LIKE %(txt)s OR i.item_name LIKE %(txt)s)")
+		params["txt"] = (
+			"%" + txt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+		)
+	rows = frappe.db.sql(
+		"""SELECT DISTINCT i.name, i.item_name
+		FROM `tabItem` i
+		INNER JOIN `tabBin` b ON b.item_code = i.name
+		WHERE {conditions}
+		ORDER BY i.name
+		LIMIT %(start)s, %(page_len)s""".format(
+			conditions=" AND ".join(conditions)
+		),
+		params,
+	)
+	return [[row[0], row[1]] for row in rows]
+
+
+def _filter_value(filters, key):
+	"""Read one value out of the filters a Link query receives, whether it
+	arrives as a dict, a JSON string, or a list of filter tuples."""
+	if isinstance(filters, str):
+		try:
+			filters = json.loads(filters)
+		except Exception:
+			return None
+	if isinstance(filters, dict):
+		return filters.get(key)
+	if isinstance(filters, list):
+		for row in filters:
+			if len(row) >= 4 and row[1] == key:
+				return row[3]
+	return None
