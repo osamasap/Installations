@@ -11,7 +11,17 @@ class InstallationFieldReceipt(Document):
         if not member or member.role not in ("Technician", "Driver"):
             frappe.throw(_("Choose a technician or driver assigned to this work order."))
         if work.status in ("Closed", "Cancelled"):
-            frappe.throw(_("Cannot collect for a closed or cancelled installation work order."))
+            if self.is_new():
+                frappe.throw(_("Cannot collect for a closed or cancelled installation work order."))
+            # An existing draft receipt on a closed/cancelled order may
+            # only be settled: a Payment Entry linked and the receipt
+            # submitted. The money was already collected before the order
+            # closed, so it must stay settleable instead of being
+            # stranded. The amount and the collector must not change.
+            old = frappe.db.get_value("Installation Field Receipt", self.name,
+                ["amount", "collector"], as_dict=True)
+            if old and (flt(old.amount) != flt(self.amount) or old.collector != self.collector):
+                frappe.throw(_("Cannot change the amount or collector of a receipt on a closed or cancelled installation work order."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Enter a positive collected amount."))
         # Cap the collection at the amount due (when a due amount is

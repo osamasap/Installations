@@ -321,6 +321,12 @@ function render_visit_summary(frm) {
 	// collector is specified — typing a total in the banner did not
 	// record who collected the money.
 	const received_value = money(summary.amount_received);
+	// Show, under the received total, how much of it has not yet been
+	// deposited/settled — money the collector still holds.
+	const not_deposited = Number(summary.amount_not_deposited) || 0;
+	const not_deposited_sub = not_deposited > 0
+		? `<div style="font-size:12px;font-weight:400;color:#b54708;margin-top:2px">${safe(__("Of which not yet deposited"))}: ${money(not_deposited)}</div>`
+		: "";
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
@@ -328,7 +334,7 @@ function render_visit_summary(frm) {
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
 			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}
-			${stat("Amount received", received_value, received > 0 ? "#18794e" : "#6c7680")}
+			${stat("Amount received", received_value + not_deposited_sub, received > 0 ? "#18794e" : "#6c7680")}
 		</div>
 	</div>`);
 	banner.append(card);

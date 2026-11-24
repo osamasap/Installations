@@ -62,11 +62,20 @@ def visit_summary(work):
         if not installation_count and work.installation_job_type == "External Installation":
             installation_count = 1
 
-    amounts = frappe.get_all("Installation Field Receipt",
+    receipts = frappe.get_all("Installation Field Receipt",
         filters={"work_order": work.name, "docstatus": ["<", 2]},
-        fields=["amount", "docstatus"])
-    received = sum(flt(row.amount) for row in amounts)
-    unsettled = sum(flt(row.amount) for row in amounts if row.docstatus == 0)
+        fields=["amount", "docstatus", "payment_entry"])
+    received = sum(flt(row.amount) for row in receipts)
+    unsettled = sum(flt(row.amount) for row in receipts if row.docstatus == 0)
+    # Collected but not yet deposited/settled: a receipt counts as settled
+    # only when it is submitted AND its settlement Payment Entry is
+    # submitted. Everything else (a draft receipt, or a receipt whose
+    # payment is still a draft) is money the collector still holds.
+    pe_names = [row.payment_entry for row in receipts if row.docstatus == 1 and row.payment_entry]
+    submitted_pes = set(frappe.get_all("Payment Entry",
+        filters={"name": ["in", pe_names], "docstatus": 1}, pluck="name")) if pe_names else set()
+    not_deposited = sum(flt(row.amount) for row in receipts
+        if not (row.docstatus == 1 and row.payment_entry in submitted_pes))
     names = set(frappe.get_all("Sales Invoice",
         filters={"custom_installation_work_order": work.name, "docstatus": 1, "is_return": 0},
         pluck="name"))
@@ -95,6 +104,7 @@ def visit_summary(work):
     customer_name = frappe.db.get_value("Customer", work.customer, "customer_name") if work.customer else None
     return {"customer_name": customer_name or work.customer,
             "installation_count": installation_count or 0, "amount_received": received,
+            "amount_not_deposited": not_deposited,
             "amount_to_collect": max(flt(due), 0) if due is not None else None,
             "collection_basis": basis, "currency": currency}
 
