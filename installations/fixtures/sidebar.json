@@ -127,15 +127,15 @@
     "keep_closed": 0,
     "key": null,
     "label": "Installation Reports",
-    "link_to": null,
-    "link_type": "URL",
+    "link_to": "installation-reports",
+    "link_type": "Page",
     "navigate_to_tab": null,
     "open_in_new_tab": 0,
     "route": null,
     "route_options": null,
     "show_arrow": 0,
     "type": "Link",
-    "url": "/installations/reports"
+    "url": null
    },
    {
     "added": 0,
