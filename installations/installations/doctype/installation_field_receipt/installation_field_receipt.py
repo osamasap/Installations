@@ -10,8 +10,8 @@ class InstallationFieldReceipt(Document):
         member = next((row for row in work.team if row.team_member == self.collector), None)
         if not member or member.role not in ("Technician", "Driver"):
             frappe.throw(_("Choose a technician or driver assigned to this work order."))
-        if work.status == "Cancelled":
-            frappe.throw(_("Cannot collect for a cancelled installation work order."))
+        if work.status in ("Closed", "Cancelled"):
+            frappe.throw(_("Cannot collect for a closed or cancelled installation work order."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Enter a positive collected amount."))
         # Cap the collection at the amount due (when a due amount is

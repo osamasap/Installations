@@ -315,14 +315,12 @@ function render_visit_summary(frm) {
 		<div style="font-size:18px;font-weight:700;line-height:1.3;color:${color || "#1f272e"}">${value}</div>
 	</div>`;
 	const received = Number(summary.amount_received) || 0;
-	// The received amount is editable while the work order is still open
-	// (not Closed/Cancelled) and the user may record collection. Editing it
-	// sets the total through the Field Receipts (see set_received_amount),
-	// so the receipts stay the single source of truth for received money.
-	const received_editable = !["Closed", "Cancelled"].includes(frm.doc.status) && options?.can_record;
-	const received_value = received_editable
-		? `<input class="inst-received-input" type="number" inputmode="decimal" min="0" step="0.01" value="${received}" title="${safe(__("Edit the received amount while the work order is open"))}" style="width:100%;max-width:200px;font-size:18px;font-weight:700;line-height:1.3;color:${received > 0 ? "#18794e" : "#1f272e"};border:1px solid #d1d8dd;border-radius:6px;padding:4px 8px;background:#fff">`
-		: money(summary.amount_received);
+	// The received amount is shown read-only in the banner at all times
+	// (even while the order is open). Collections are recorded through
+	// the receipt entry form below (record_collection), where the
+	// collector is specified — typing a total in the banner did not
+	// record who collected the money.
+	const received_value = money(summary.amount_received);
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
@@ -334,36 +332,7 @@ function render_visit_summary(frm) {
 		</div>
 	</div>`);
 	banner.append(card);
-	if (received_editable) {
-		card.find(".inst-received-input").on("change", async function () {
-			const input = $(this);
-			const raw = parseFloat(input.val());
-			if (isNaN(raw) || raw < 0) {
-				frappe.msgprint(__("Enter a non-negative received amount."));
-				input.val(received);
-				return;
-			}
-			const next = Math.round(raw * 100) / 100;
-			if (next === received) return;
-			input.prop("disabled", true);
-			try {
-				const response = await frappe.call({
-					method: "installations.installations.api.visit_summary.set_received_amount",
-					args: { work_order: frm.doc.name, amount: next },
-				});
-				frm.doc.__onload.visit_summary = response.message.summary;
-				render_visit_summary(frm);
-				frappe.show_alert({ message: __("Received amount updated"), indicator: "green" });
-			} catch (e) {
-				// The server error is already shown by frappe.call; re-render
-				// to restore the previous value in the input.
-				render_visit_summary(frm);
-			} finally {
-				input.prop("disabled", false);
-			}
-		});
-	}
-	if (frm.doc.status === "Cancelled" || !options?.can_record) return;
+	if (["Closed", "Cancelled"].includes(frm.doc.status) || !options?.can_record) return;
 	const ready = options.collectors.length > 0 && options.modes.length > 0;
 	const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
 	const form = $(`<form style="display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin-top:14px;padding-top:14px;border-top:1px solid #eef1f5">

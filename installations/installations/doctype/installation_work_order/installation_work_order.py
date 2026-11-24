@@ -5,6 +5,15 @@ from frappe.model.document import Document
 
 class InstallationWorkOrder(Document):
 	def validate(self):
+		# Once a Work Order is Closed or Cancelled it is frozen: no field
+		# may be changed. This guard runs first so a closed order cannot
+		# be edited through the Desk, the technician page (save_work) or
+		# any API. The act of closing/cancelling itself is not blocked:
+		# when the status is being changed TO Closed/Cancelled, the
+		# stored status is still the previous (open) one.
+		previous = self.get_doc_before_save()
+		if previous and previous.get("status") in ("Closed", "Cancelled"):
+			frappe.throw(_("A closed or cancelled work order cannot be changed."))
 		self.validate_service_scope()
 		from installations.installations.api.job_costing import set_order_costing
 
