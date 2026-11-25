@@ -23,7 +23,7 @@
    "route": null,
    "route_options": null,
    "show_arrow": 0,
-   "type": "Section",
+   "type": "Section Break",
    "url": null
   },
   {
@@ -120,7 +120,7 @@
    "route": null,
    "route_options": null,
    "show_arrow": 0,
-   "type": "Section",
+   "type": "Section Break",
    "url": null
   },
   {
@@ -172,7 +172,7 @@
    "route": null,
    "route_options": null,
    "show_arrow": 0,
-   "type": "Section",
+   "type": "Section Break",
    "url": null
   },
   {
@@ -209,7 +209,7 @@
    "route": null,
    "route_options": null,
    "show_arrow": 0,
-   "type": "Section",
+   "type": "Section Break",
    "url": null
   },
   {
@@ -246,7 +246,7 @@
    "route": null,
    "route_options": null,
    "show_arrow": 0,
-   "type": "Section",
+   "type": "Section Break",
    "url": null
   },
   {
