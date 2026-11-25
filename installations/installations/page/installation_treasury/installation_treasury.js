@@ -10,6 +10,42 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="installation-treasury-page">').appendTo(page.main);
 
+	// Shortcuts row (same on every Installations page): Dashboard, map,
+	// Work Order list (with live open-count badge), Reports.
+	let open_work_order_count = null;
+	let open_work_order_count_loading = false;
+	function render_shortcuts() {
+		const wrap = $("<div>").addClass("installation-shortcuts mb-3");
+		wrap.append($("<h5>").addClass("text-muted mb-2").text(__("My shortcuts")));
+		const row = $("<div>").addClass("d-flex flex-wrap").css("gap", "8px").appendTo(wrap);
+		function add_shortcut(label, on_click, with_count) {
+			const btn = $("<button>", { type: "button" }).addClass("btn btn-default").appendTo(row);
+			btn.append($("<span>").text(label));
+			if (with_count) {
+				const badge = $("<span>").addClass("badge badge-success ml-2 installation-open-count");
+				if (open_work_order_count !== null) badge.text(open_work_order_count);
+				btn.append(badge);
+			}
+			btn.on("click", on_click);
+		}
+		add_shortcut(__("Dashboard"), () => frappe.set_route("dashboard-view", "Installations"));
+		add_shortcut(__("Detailed Map"), () => { window.location.href = "/installations/schedule"; });
+		add_shortcut(__("Installation Work Order"), () => frappe.set_route("List", "Installation Work Order"), true);
+		add_shortcut(__("Installation Reports"), () => frappe.set_route("installation-reports"));
+		body.append(wrap);
+		if (open_work_order_count === null && !open_work_order_count_loading) {
+			open_work_order_count_loading = true;
+			frappe.call({
+				method: "installations.installations.api.work_order.get_open_work_order_count",
+			}).then((r) => {
+				open_work_order_count = r.message || 0;
+				$(".installation-open-count").text(open_work_order_count);
+			}).catch(() => {
+				$(".installation-open-count").hide();
+			});
+		}
+	}
+
 	const filters = {};
 	filters.collector = page.add_field({
 		fieldtype: "Link", options: "Installation Team Member",
@@ -77,6 +113,7 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 		});
 		const data = response.message || {};
 		body.empty();
+		render_shortcuts();
 
 		body.append($("<p>").addClass("text-muted").text(
 			__("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.")));

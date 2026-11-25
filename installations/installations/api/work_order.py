@@ -149,6 +149,24 @@ def get_work_orders_for_map(from_date=None, to_date=None, include_open=1, includ
 
 
 @frappe.whitelist()
+def get_open_work_order_count():
+	"""Number of open Installation Work Orders the current user may see.
+
+	Open = status in OPEN_WORK_ORDER_STATUSES (Open, Assigned, In Progress,
+	Done - Pending Approval). Managers see all open orders; a team member
+	sees only the orders they are on the team of; anyone else sees 0.
+	Feeds the open-count badge on the Work Order shortcut row.
+	"""
+	allowed = get_allowed_work_order_names()
+	if allowed is not None and not allowed:
+		return 0
+	filters = {"status": ["in", OPEN_WORK_ORDER_STATUSES]}
+	if allowed is not None:
+		filters["name"] = ["in", allowed]
+	return frappe.db.count("Installation Work Order", filters)
+
+
+@frappe.whitelist()
 def get_work_orders_for_schedule(limit_page_length=50):
 	"""Installation Work Orders for the schedule list, scoped to the user.
 

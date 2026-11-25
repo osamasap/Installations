@@ -9,9 +9,22 @@ iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;backgrou
 .grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
 .grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
 .track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
-.empty{padding:10px;color:#486475}@media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}.controls{gap:5px}}
+.empty{padding:10px;color:#486475}.shortcuts{margin:2px 0 12px}.shortcuts h2{font-size:15px;color:#486475;margin:0 0 8px}
+.shortcut-row{display:flex;flex-wrap:wrap;gap:8px}
+.shortcut{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144;text-decoration:none}
+.count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:10px;background:#16a34a;color:#fff;font-size:12px;padding:0 5px}
+@media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}.controls{gap:5px}}
 </style></head><body><main>
 <h1>{{ _("Installation Schedule") }}</h1>
+<div class="shortcuts">
+<h2>{{ _("My shortcuts") }}</h2>
+<div class="shortcut-row">
+<a class="shortcut" href="/app/dashboard-view/Installations">{{ _("Dashboard") }}</a>
+<a class="shortcut" href="/installations/schedule">{{ _("Detailed Map") }}</a>
+<a class="shortcut" href="/app/List/Installation%20Work%20Order">{{ _("Installation Work Order") }} <span class="count-badge" id="wo-count"></span></a>
+<a class="shortcut" href="/app/installation-reports">{{ _("Installation Reports") }}</a>
+</div>
+</div>
 <nav aria-label="{{ _('Schedule views') | e }}">
 <button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
 </nav>
@@ -24,6 +37,7 @@ iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;backgrou
 <label id="timeline-day" hidden>{{ _("Date") }} <input type="date" id="timeline-date"></label>
 <label>{{ _("Search") }} <input id="search" type="search"></label>
 <label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="active">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label>
+<label>{{ _("Team Member") }} <select id="member"><option value="">{{ _("All") }}</option></select></label>
 </div>
 <p id="load-status" role="status"></p><div id="content"></div>
 </section>
@@ -50,6 +64,7 @@ const dayFormat=new Intl.DateTimeFormat(language,{weekday:"short",day:"numeric",
 const weekday=new Intl.DateTimeFormat(language,{weekday:"short"});
 const content=document.getElementById("content"), status=document.getElementById("status");
 const search=document.getElementById("search"), timelineDate=document.getElementById("timeline-date");
+const memberFilter=document.getElementById("member");
 const columns=[{{ _("Date") | tojson }},{{ _("Work Order") | tojson }},{{ _("Customer") | tojson }},
   {{ _("Scheduled Start Time") | tojson }},{{ _("Status") | tojson }},{{ _("Team") | tojson }}];
 
@@ -63,10 +78,22 @@ function card(order){
   if(order.team.length)box.append(element("small",order.team.map(p=>p.name).filter(Boolean).join(", ")));
   return box;
 }
+function populateMemberFilter(){
+  const previous=memberFilter.value, seen=new Set(), names=[];
+  for(const order of records)for(const person of order.team||[]){
+    if(person.name&&!seen.has(person.name)){seen.add(person.name);names.push(person.name);}
+  }
+  names.sort((a,b)=>a.localeCompare(b,language));
+  memberFilter.replaceChildren();
+  const all=element("option",{{ _("All") | tojson }});all.value="";memberFilter.append(all);
+  for(const name of names){const opt=element("option",name);opt.value=name;memberFilter.append(opt);}
+  if(previous&&seen.has(previous))memberFilter.value=previous;
+}
 function visible(){
   const term=search.value.trim().toLocaleLowerCase(language);
-  return records.filter(o=>(!status.value||(status.value==="active"?o.status!=="Closed":o.status===status.value)) &&
-    (!term||[o.name,o.customer,...o.team.map(member=>member.name)].some(v=>(v||"").toLocaleLowerCase(language).includes(term))));
+  return records.filter(o=>(!memberFilter.value||(o.team||[]).some(person=>person.name===memberFilter.value)) &&
+    (!status.value||(status.value==="active"?o.status!=="Closed":o.status===status.value)) &&
+    (!term||[o.name,o.customer,...o.team.map(person=>person.name)].some(v=>(v||"").toLocaleLowerCase(language).includes(term))));
 }
 function drawGrid(data){
   const panel=element("div",null,"grid-table"), table=element("table");
@@ -148,7 +175,7 @@ async function load() {
   try{
     const response=await fetch("/api/method/installations.installations.api.schedule_access.calendar_events?"+params,{headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error();const json=await response.json();if(marker!==pending)return;
-    records=json.message||[]; note.textContent=""; draw();
+    records=json.message||[]; note.textContent=""; populateMemberFilter(); draw();
   }catch{if(marker===pending)note.textContent=labels.error;}
 }
 function show(selected) {
@@ -163,6 +190,7 @@ function show(selected) {
 }
 for(const button of selectors)button.onclick=()=>show(button.dataset.view);
 status.onchange=draw;
+memberFilter.onchange=draw;
 search.oninput=draw;
 timelineDate.onchange=()=>{
   if(!timelineDate.value)return;
@@ -174,5 +202,7 @@ timelineDate.onchange=()=>{
 document.getElementById("prev").onclick=()=>{month.setMonth(month.getMonth()-1);day=new Date(month);load();};
 document.getElementById("next").onclick=()=>{month.setMonth(month.getMonth()+1);day=new Date(month);load();};
 document.getElementById("today").onclick=()=>{month=new Date(now.getFullYear(),now.getMonth(),1);day=now;load();};
+// Open work order count for the shortcut badge (same scoped count as the Desk pages).
+fetch("/api/method/installations.installations.api.work_order.get_open_work_order_count",{headers:{Accept:"application/json"}}).then(r=>r.json()).then(j=>{const b=document.getElementById("wo-count");if(b)b.textContent=j.message||0;}).catch(()=>{const b=document.getElementById("wo-count");if(b)b.style.display="none";});
 const initial=query.get("view");show(selectors.some(button=>button.dataset.view===initial)?initial:"map");
 </script></body></html>
