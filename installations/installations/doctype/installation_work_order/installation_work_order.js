@@ -83,6 +83,7 @@ frappe.ui.form.on("Installation Work Order", {
 
 		bind_location_link(frm);
 		bind_team_queries(frm);
+		bind_12h_time_fields(frm);
 		// A fresh Work Order starts with its one crew row ready to fill.
 		if (frm.is_new() && !(frm.doc.team || []).length) {
 			frm.add_child("team");
@@ -155,6 +156,83 @@ function bind_team_queries(frm) {
 				filters.push(["Installation Team Member", "name", "not in", exclude]);
 			}
 			return { filters };
+		});
+	}
+}
+
+// The Time picker is 24-hour only (a Frappe limitation), but typing a
+// 12-hour time — "2:30 م", "2:30 PM", "12:00 ص" — converts it to 24-hour
+// automatically for storage. A plain "2:30" with no marker keeps
+// Frappe's own 24-hour handling (02:30), and the picker itself stays
+// 24-hour.
+function parse_12h_time(raw) {
+	if (!raw) return null;
+	const text = String(raw).trim();
+	if (!text) return null;
+	// Marker: م / مساء = PM, ص / صباح = AM (Arabic), PM / AM (English).
+	let is_pm = null;
+	if (/م/.test(text)) is_pm = true;
+	else if (/ص/.test(text)) is_pm = false;
+	else if (/PM/i.test(text)) is_pm = true;
+	else if (/AM/i.test(text)) is_pm = false;
+	if (is_pm === null) return null;
+	// Strip the marker (longest words first, so "مساء" does not leave
+	// "ساء" behind), then read H:MM, H, HMM or H.MM.
+	const cleaned = text
+		.replace(/مساء|صباحا|صباح|م|ص/gi, "")
+		.replace(/PM|AM/gi, "")
+		.trim()
+		.replace(/\./g, ":")
+		.replace(/\s+/g, "");
+	let hour;
+	let minute;
+	let m = cleaned.match(/^(\d{1,2}):(\d{1,2})$/);
+	if (m) {
+		hour = parseInt(m[1], 10);
+		minute = parseInt(m[2], 10);
+	} else if ((m = cleaned.match(/^(\d{3,4})$/))) {
+		const digits = m[1];
+		if (digits.length === 3) {
+			hour = parseInt(digits[0], 10);
+			minute = parseInt(digits.slice(1), 10);
+		} else {
+			hour = parseInt(digits.slice(0, 2), 10);
+			minute = parseInt(digits.slice(2), 10);
+		}
+	} else if ((m = cleaned.match(/^(\d{1,2})$/))) {
+		hour = parseInt(m[1], 10);
+		minute = 0;
+	} else {
+		return null;
+	}
+	if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
+	if (is_pm) {
+		if (hour !== 12) hour += 12;
+	} else if (hour === 12) {
+		hour = 0;
+	}
+	return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`;
+}
+
+function bind_12h_time_fields(frm) {
+	// The raw text is captured on every keystroke, because Frappe's own
+	// change handler may reformat the input before ours runs. The change
+	// handler is bound after Frappe's (refresh runs after the controls
+	// are created), so it runs last and corrects the stored value.
+	for (const fieldname of ["scheduled_start_time", "scheduled_end_time"]) {
+		const field = frm.fields_dict[fieldname];
+		if (!field || !field.$input) continue;
+		const $input = field.$input;
+		$input.off("input.wo12h").on("input.wo12h", function () {
+			frm.__wo12h_raw = frm.__wo12h_raw || {};
+			frm.__wo12h_raw[fieldname] = this.value;
+		});
+		$input.off("change.wo12h").on("change.wo12h", function () {
+			const raw = (frm.__wo12h_raw && frm.__wo12h_raw[fieldname]) || this.value;
+			if (frm.__wo12h_raw) frm.__wo12h_raw[fieldname] = null;
+			const parsed = parse_12h_time(raw);
+			if (!parsed || frm.doc[fieldname] === parsed) return;
+			frm.set_value(fieldname, parsed);
 		});
 	}
 }
