@@ -8,6 +8,92 @@ from installations.installations.api.schedule_access import _is_manager, date_co
 
 ROLES = ("Technician", "Driver", "Assistant")
 
+# Treasury reports (cash): installation managers AND Accounts roles.
+# Every other report on this page is manager-only.
+TREASURY_REPORTS = {"Account Settlement", "Treasury Movement", "Revenues and Expenses"}
+
+# Script Report directory: (category, ((report name, description), ...)).
+# Descriptions are English source strings; Arabic comes from ar.csv.
+# Shared by the phone www page (www/installations/reports.py) and the
+# Desk Reports page (page/installation_reports) so both list the same
+# reports with the same gating.
+REPORT_GROUPS = (
+    (
+        "Work Orders",
+        (
+            ("Work Order Report", "All work orders with status, area, team and dates."),
+            ("Installations by Status", "Count of work orders by status."),
+        ),
+    ),
+    (
+        "Technicians",
+        (
+            ("Installations by Technician", "Work orders assigned to one team member."),
+            (
+                "Technician Performance",
+                "Assigned, completed and open work per team member, with approved devices, closed devices and commission.",
+            ),
+        ),
+    ),
+    (
+        "Treasury & Cash",
+        (
+            (
+                "Account Settlement",
+                "Per collector: collected, settled into custody, deposited to main cash, outstanding and not yet deposited.",
+            ),
+            (
+                "Treasury Movement",
+                "Chronological cash movements in the custody and main cash accounts, with running balance.",
+            ),
+            (
+                "Revenues and Expenses",
+                "Collections vs expenses per work order and collector.",
+            ),
+        ),
+    ),
+    (
+        "Profitability",
+        (
+            (
+                "Installation Job Profitability",
+                "Invoiced revenue vs recorded direct cost per work order.",
+            ),
+        ),
+    ),
+)
+
+
+@frappe.whitelist()
+def get_report_groups():
+    """Report directory for the Desk Reports page, with the same gating
+    as the phone www page: managers see every report; Accounts roles see
+    only the treasury reports; anyone else sees nothing. Job
+    Profitability is System Manager only. Each Script Report enforces
+    the same gate again in its own execute().
+    """
+    from installations.installations.api.expense_requests import finance
+
+    is_manager = _is_manager(frappe.session.user)
+    if not is_manager and not finance():
+        frappe.throw(
+            frappe._("Only installation managers or Accounts can view these reports."),
+            frappe.PermissionError,
+        )
+    show_job_profitability = "System Manager" in frappe.get_roles()
+    groups = []
+    for title, reports in REPORT_GROUPS:
+        items = []
+        for name, description in reports:
+            if name == "Installation Job Profitability" and not show_job_profitability:
+                continue
+            if name not in TREASURY_REPORTS and not is_manager:
+                continue
+            items.append({"name": name, "description": description})
+        if items:
+            groups.append({"title": title, "reports": items})
+    return groups
+
 
 def require_manager():
     if not _is_manager(frappe.session.user):
