@@ -14,42 +14,6 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="my-installation-work-orders-page">').appendTo(page.main);
 
-	// Shortcuts row (same on every Installations page): Dashboard, map,
-	// Work Order list (with live open-count badge), Reports.
-	let open_work_order_count = null;
-	let open_work_order_count_loading = false;
-	function render_shortcuts() {
-		const wrap = $("<div>").addClass("installation-shortcuts mb-3");
-		wrap.append($("<h5>").addClass("text-muted mb-2").text(__("My shortcuts")));
-		const row = $("<div>").addClass("d-flex flex-wrap").css("gap", "8px").appendTo(wrap);
-		function add_shortcut(label, on_click, with_count) {
-			const btn = $("<button>", { type: "button" }).addClass("btn btn-default").appendTo(row);
-			btn.append($("<span>").text(label));
-			if (with_count) {
-				const badge = $("<span>").addClass("badge badge-success ml-2 installation-open-count");
-				if (open_work_order_count !== null) badge.text(open_work_order_count);
-				btn.append(badge);
-			}
-			btn.on("click", on_click);
-		}
-		add_shortcut(__("Dashboard"), () => frappe.set_route("dashboard-view", "Installations"));
-		add_shortcut(__("Detailed Map"), () => { window.location.href = "/installations/schedule"; });
-		add_shortcut(__("Installation Work Order"), () => frappe.set_route("List", "Installation Work Order"), true);
-		add_shortcut(__("Installation Reports"), () => frappe.set_route("installation-reports"));
-		body.append(wrap);
-		if (open_work_order_count === null && !open_work_order_count_loading) {
-			open_work_order_count_loading = true;
-			frappe.call({
-				method: "installations.installations.api.work_order.get_open_work_order_count",
-			}).then((r) => {
-				open_work_order_count = r.message || 0;
-				$(".installation-open-count").text(open_work_order_count);
-			}).catch(() => {
-				$(".installation-open-count").hide();
-			});
-		}
-	}
-
 	const filters = {};
 	filters.from_date = page.add_field({
 		fieldtype: "Date", label: __("From Date"), fieldname: "from_date",
@@ -71,24 +35,6 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 		return $("<h4>").addClass("mt-4 mb-2").text(title).appendTo(body);
 	}
 
-	function table(headers, rows) {
-		const wrap = $("<div>").addClass("table-responsive");
-		const el = $("<table>").addClass("table table-bordered table-sm mb-0");
-		const head = $("<tr>").appendTo($("<thead>").appendTo(el));
-		headers.forEach((label) => $("<th>").text(__(label)).appendTo(head));
-		const tbody = $("<tbody>").appendTo(el);
-		rows.forEach((cells) => {
-			const tr = $("<tr>").appendTo(tbody);
-			cells.forEach((value) => {
-				const td = $("<td>").appendTo(tr);
-				if (value && value.jquery) td.append(value);
-				else td.text(value == null ? "" : value);
-			});
-		});
-		wrap.append(el);
-		return wrap;
-	}
-
 	function work_order_link(name) {
 		const link = $("<a>").text(name);
 		link.on("click", (e) => {
@@ -101,7 +47,6 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 	function render() {
 		const query = (filters.search.get_value() || "").trim().toLowerCase();
 		body.empty();
-		render_shortcuts();
 		if (!orders.length) {
 			body.append($("<p>").addClass("text-muted").text(__("No work orders in this view.")));
 			return;
@@ -119,16 +64,15 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 			if (!rows.length) return;
 			shown += rows.length;
 			section(__(status));
-			body.append(table(
-				["Work Order", "Customer", "Service Area", "Service Item", "Scheduled Date"],
-				rows.map((order) => [
-					work_order_link(order.name),
-					order.customer,
-					order.service_area,
-					order.service_item_name,
-					order.scheduled_date,
-				]),
-			));
+			const list = $("<ul>");
+			rows.forEach((order) => {
+				const item = $("<li>").appendTo(list);
+				item.append(work_order_link(order.name));
+				const details = [order.customer, order.service_area, order.service_item_name, order.scheduled_date]
+					.filter(Boolean).join(" · ");
+				if (details) item.append(" — " + details);
+			});
+			body.append(list);
 		});
 		if (!shown) {
 			body.append($("<p>").addClass("text-muted").text(__("No work orders match your search.")));

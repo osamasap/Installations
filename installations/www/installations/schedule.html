@@ -9,22 +9,10 @@ iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;backgrou
 .grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
 .grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
 .track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
-.empty{padding:10px;color:#486475}.shortcuts{margin:2px 0 12px}.shortcuts h2{font-size:15px;color:#486475;margin:0 0 8px}
-.shortcut-row{display:flex;flex-wrap:wrap;gap:8px}
-.shortcut{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144;text-decoration:none}
-.count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;border-radius:10px;background:#16a34a;color:#fff;font-size:12px;padding:0 5px}
+.empty{padding:10px;color:#486475}
 @media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}.controls{gap:5px}}
 </style></head><body><main>
 <h1>{{ _("Installation Schedule") }}</h1>
-<div class="shortcuts">
-<h2>{{ _("My shortcuts") }}</h2>
-<div class="shortcut-row">
-<a class="shortcut" href="/app/dashboard-view/Installations">{{ _("Dashboard") }}</a>
-<a class="shortcut" href="/installations/schedule">{{ _("Detailed Map") }}</a>
-<a class="shortcut" href="/app/List/Installation%20Work%20Order">{{ _("Installation Work Order") }} <span class="count-badge" id="wo-count"></span></a>
-<a class="shortcut" href="/app/installation-reports">{{ _("Installation Reports") }}</a>
-</div>
-</div>
 <nav aria-label="{{ _('Schedule views') | e }}">
 <button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
 </nav>
@@ -202,7 +190,5 @@ timelineDate.onchange=()=>{
 document.getElementById("prev").onclick=()=>{month.setMonth(month.getMonth()-1);day=new Date(month);load();};
 document.getElementById("next").onclick=()=>{month.setMonth(month.getMonth()+1);day=new Date(month);load();};
 document.getElementById("today").onclick=()=>{month=new Date(now.getFullYear(),now.getMonth(),1);day=now;load();};
-// Open work order count for the shortcut badge (same scoped count as the Desk pages).
-fetch("/api/method/installations.installations.api.work_order.get_open_work_order_count",{headers:{Accept:"application/json"}}).then(r=>r.json()).then(j=>{const b=document.getElementById("wo-count");if(b)b.textContent=j.message||0;}).catch(()=>{const b=document.getElementById("wo-count");if(b)b.style.display="none";});
 const initial=query.get("view");show(selectors.some(button=>button.dataset.view===initial)?initial:"map");
 </script></body></html>

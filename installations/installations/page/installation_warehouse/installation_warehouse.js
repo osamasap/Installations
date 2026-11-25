@@ -1,7 +1,11 @@
-// Installation Warehouse Desk page: native Frappe page (no iframe).
-// Managers see every movement, delivery, waiting request and balance;
-// technicians see only their own deliveries and balances. The phone
-// www page (/installations/warehouse) is kept for mobile.
+// Installation Warehouse Desk page: workspace-style groups of simple links,
+// warehouse only (no shared shortcuts row). Every link opens the native
+// Frappe form, list or report with its own filters. Roles are unchanged
+// (see installation_warehouse.json). The phone www page
+// (/installations/warehouse) is kept for mobile.
+// One exception: deliveries waiting for the technician to confirm receipt
+// stay as compact link items here, because confirming receipt is an
+// action, not a navigation — same pattern as the treasury deposit items.
 frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -10,82 +14,41 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="installation-warehouse-page">').appendTo(page.main);
 
-	// Shortcuts row (same on every Installations page): Dashboard, map,
-	// Work Order list (with live open-count badge), Reports.
-	let open_work_order_count = null;
-	let open_work_order_count_loading = false;
-	function render_shortcuts() {
-		const wrap = $("<div>").addClass("installation-shortcuts mb-3");
-		wrap.append($("<h5>").addClass("text-muted mb-2").text(__("My shortcuts")));
-		const row = $("<div>").addClass("d-flex flex-wrap").css("gap", "8px").appendTo(wrap);
-		function add_shortcut(label, on_click, with_count) {
-			const btn = $("<button>", { type: "button" }).addClass("btn btn-default").appendTo(row);
-			btn.append($("<span>").text(label));
-			if (with_count) {
-				const badge = $("<span>").addClass("badge badge-success ml-2 installation-open-count");
-				if (open_work_order_count !== null) badge.text(open_work_order_count);
-				btn.append(badge);
-			}
-			btn.on("click", on_click);
-		}
-		add_shortcut(__("Dashboard"), () => frappe.set_route("dashboard-view", "Installations"));
-		add_shortcut(__("Detailed Map"), () => { window.location.href = "/installations/schedule"; });
-		add_shortcut(__("Installation Work Order"), () => frappe.set_route("List", "Installation Work Order"), true);
-		add_shortcut(__("Installation Reports"), () => frappe.set_route("installation-reports"));
-		body.append(wrap);
-		if (open_work_order_count === null && !open_work_order_count_loading) {
-			open_work_order_count_loading = true;
-			frappe.call({
-				method: "installations.installations.api.work_order.get_open_work_order_count",
-			}).then((r) => {
-				open_work_order_count = r.message || 0;
-				$(".installation-open-count").text(open_work_order_count);
-			}).catch(() => {
-				$(".installation-open-count").hide();
-			});
-		}
-	}
-
-	const filters = {};
-	filters.work_order = page.add_field({
-		fieldtype: "Link", options: "Installation Work Order",
-		label: __("Work Order"), fieldname: "work_order",
-		change: () => load(),
-	});
-	filters.item_code = page.add_field({
-		fieldtype: "Link", options: "Item",
-		label: __("Item"), fieldname: "item_code",
-		change: () => load(),
-	});
-	filters.from_date = page.add_field({
-		fieldtype: "Date", label: __("From Date"), fieldname: "from_date",
-		change: () => load(),
-	});
-	filters.to_date = page.add_field({
-		fieldtype: "Date", label: __("To Date"), fieldname: "to_date",
-		change: () => load(),
-	});
-
 	function section(title) {
 		return $("<h4>").addClass("mt-4 mb-2").text(title).appendTo(body);
 	}
 
-	function table(headers, rows) {
-		const wrap = $("<div>").addClass("table-responsive");
-		const el = $("<table>").addClass("table table-bordered table-sm mb-0");
-		const head = $("<tr>").appendTo($("<thead>").appendTo(el));
-		headers.forEach((label) => $("<th>").text(__(label)).appendTo(head));
-		const tbody = $("<tbody>").appendTo(el);
-		rows.forEach((cells) => {
-			const tr = $("<tr>").appendTo(tbody);
-			cells.forEach((value) => {
-				const td = $("<td>").appendTo(tr);
-				if (value && value.jquery) td.append(value);
-				else td.text(value == null ? "" : value);
+	function link_list(items) {
+		const list = $("<ul>");
+		items.forEach(([label, description, on_click]) => {
+			const item = $("<li>").appendTo(list);
+			const link = $("<a>").text(label);
+			link.on("click", (e) => {
+				e.preventDefault();
+				on_click();
 			});
+			item.append(link);
+			if (description) item.append(" — " + description);
 		});
-		wrap.append(el);
-		return wrap;
+		body.append(list);
+		return list;
+	}
+
+	function open_report(report, filters) {
+		return () => frappe.set_route("query-report", report, filters);
+	}
+
+	function open_list(doctype, filters) {
+		return () => frappe.set_route("List", doctype, filters);
+	}
+
+	function stock_entry_link(name) {
+		const link = $("<a>").text(name);
+		link.on("click", (e) => {
+			e.preventDefault();
+			frappe.set_route("Form", "Stock Entry", name);
+		});
+		return link;
 	}
 
 	function work_order_link(name, customer) {
@@ -98,173 +61,100 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 		return link;
 	}
 
-	function in_range(date, from_date, to_date) {
-		if (!date) return true;
-		if (from_date && date < from_date) return false;
-		if (to_date && date > to_date) return false;
-		return true;
-	}
-
-	function matches_item(parts, item_code) {
-		return !item_code || (parts || []).some((p) => p.item_code === item_code);
-	}
+	// Installation stock movements only: custody issue, consumption,
+	// custody return. The movement is a custom field on Stock Entry
+	// (see api/warehouse_overview.py).
+	const INSTALLATION_MOVEMENTS = ["Custody Issue", "Consumption", "Custody Return"];
 
 	async function load() {
-		const work_order = filters.work_order.get_value();
-		const item_code = filters.item_code.get_value();
-		const from_date = filters.from_date.get_value();
-		const to_date = filters.to_date.get_value();
 		body.empty().append($("<p>").addClass("text-muted").text(__("Loading warehouse data…")));
-		const [overview, team] = await Promise.all([
-			frappe.call({
+		let data;
+		try {
+			const response = await frappe.call({
 				method: "installations.installations.api.warehouse_overview.get_warehouse_overview",
-				args: { from_date, to_date },
-			}),
-			frappe.call({
-				method: "installations.installations.api.warehouse.get_team_custody",
-			}),
-		]);
-		const data = overview.message || {};
-		body.empty();
-		render_shortcuts();
-
-		// Shared team custody: what is already in the custody warehouse
-		// (received for any work order), before requesting more.
-		section(__("Team custody now"));
-		const team_rows = (team.message || []).filter((row) => !item_code || row.item_code === item_code);
-		if (!team_rows.length) {
-			body.append($("<p>").addClass("text-muted").text(__("No parts in team custody.")));
-		} else {
-			body.append(table(
-				["Part", "Qty", "UOM"],
-				team_rows.map((row) => [row.item_name || row.item_code, row.qty, row.uom]),
-			));
-		}
-
-		// Per work order custody balances.
-		section(__("Work Order Custody Balances"));
-		const orders = (data.orders || []).filter((row) =>
-			(!work_order || row.work_order === work_order) && matches_item(row.parts, item_code));
-		if (!orders.length) {
-			body.append($("<p>").addClass("text-muted").text(__("No custody balances in this view.")));
-		} else {
-			orders.forEach((row) => {
-				body.append($("<h5>").addClass("mt-3 mb-1").append(work_order_link(row.work_order, row.customer)));
-				body.append(table(
-					["Part", "Issued", "Used", "Returned", "Remaining"],
-					(row.parts || []).map((part) => [
-						part.name || part.code, part.issued, part.used, part.returned, part.remaining,
-					]),
-				));
 			});
+			data = response.message || {};
+		} catch (e) {
+			body.empty().append($("<p>").addClass("text-muted").text(
+				__("Could not load warehouse data.")));
+			return;
 		}
+		body.empty();
 
-		// Deliveries to the custody warehouse.
-		const deliveries = (data.deliveries || []).filter((row) =>
-			(!work_order || row.work_order === work_order) &&
-			in_range(row.posting_date, from_date, to_date) &&
-			matches_item(row.parts, item_code));
+		// Custody balances: the native stock reports and the
+		// installation stock entries (replaces the team custody and
+		// per-work-order balance tables).
+		section(__("Custody Balances"));
+		link_list([
+			[__("Stock Balance"), __("Balances per item in each warehouse — filter by the custody warehouse."), open_report("Stock Balance")],
+			[__("All Stock Entries"), __("Installation stock movements: custody issue, consumption and custody return."), open_list("Stock Entry", { docstatus: ["=", 1], custom_installation_movement: ["in", INSTALLATION_MOVEMENTS] })],
+		]);
 
 		// Deliveries still waiting for the technician to confirm
 		// receipt — the action needed first, before the full list.
 		section(__("Deliveries Waiting for Receipt Confirmation"));
-		const waiting = deliveries.filter((row) => !row.received_by);
+		const waiting = (data.deliveries || []).filter((row) => !row.received_by);
 		if (!waiting.length) {
 			body.append($("<p>").addClass("text-muted").text(__("No deliveries waiting for receipt confirmation.")));
 		} else {
-			body.append(table(
-				["Stock Entry", "Work Order", "Posting Date", "Parts", ""],
-				waiting.map((row) => [
-					row.name,
-					work_order_link(row.work_order, row.customer),
+			const list = $("<ul>");
+			waiting.forEach((row) => {
+				const item = $("<li>").appendTo(list);
+				item.append(stock_entry_link(row.name));
+				const details = [
+					row.work_order,
+					row.customer,
 					row.posting_date,
 					(row.parts || []).map((p) => `${p.item_name || p.item_code} · ${p.transfer_qty} ${p.stock_uom || ""}`).join(", "),
-					row.can_accept ? confirm_button(row) : "",
-				]),
-			));
+				].filter(Boolean).join(" · ");
+				if (details) item.append(" — " + details);
+				if (row.can_accept) {
+					const confirm = $("<a>", { href: "#" }).text(__("Confirm Spare Parts Receipt"));
+					confirm.on("click", async (e) => {
+						e.preventDefault();
+						confirm.css("pointer-events", "none");
+						try {
+							await frappe.call({
+								type: "POST",
+								method: "installations.installations.api.parts_handover.accept_delivery",
+								args: { work_order: row.work_order, stock_entry: row.name },
+							});
+							frappe.show_alert({ message: __("Spare parts receipt confirmed."), indicator: "green" });
+							await load();
+						} finally {
+							confirm.css("pointer-events", "");
+						}
+					});
+					item.append(" — ").append(confirm);
+				}
+			});
+			body.append(list);
 		}
 
 		// All deliveries to the custody warehouse.
 		section(__("All Deliveries"));
-		if (!deliveries.length) {
-			body.append($("<p>").addClass("text-muted").text(__("No deliveries in this view.")));
-		} else {
-			body.append(table(
-				["Stock Entry", "Work Order", "Posting Date", "Status", "Parts", ""],
-				deliveries.map((row) => [
-					row.name,
-					work_order_link(row.work_order, row.customer),
-					row.posting_date,
-					row.received_by ? __("Received by {0}", [row.received_by]) : __("Awaiting Technician Receipt"),
-					(row.parts || []).map((p) => `${p.item_name || p.item_code} · ${p.transfer_qty} ${p.stock_uom || ""}`).join(", "),
-					row.can_accept ? confirm_button(row) : "",
-				]),
-			));
-		}
+		link_list([
+			[__("Stock Entry"), __("Submitted custody-issue stock entries for installation work orders."), open_list("Stock Entry", { docstatus: ["=", 1], custom_installation_movement: "Custody Issue" })],
+		]);
 
-		// Material requests not yet dispatched (managers only).
-		if (data.requests_waiting) {
+		// Material requests not yet dispatched (managers only:
+		// get_warehouse_overview returns requests_waiting for
+		// supervisors only).
+		if (data.requests_waiting !== undefined) {
 			section(__("Requests Waiting"));
-			const waiting = data.requests_waiting.filter((row) =>
-				(!work_order || row.work_order === work_order) &&
-				in_range(row.transaction_date, from_date, to_date) &&
-				matches_item(row.parts, item_code));
-			if (!waiting.length) {
-				body.append($("<p>").addClass("text-muted").text(__("No requests waiting.")));
-			} else {
-				body.append(table(
-					["Material Request", "Work Order", "Date", "Parts"],
-					waiting.map((row) => [
-						row.name,
-						work_order_link(row.work_order, row.customer),
-						row.transaction_date,
-						(row.parts || []).map((p) => `${p.item_name || p.item_code} · ${p.transfer_qty} ${p.stock_uom || ""}`).join(", "),
-					]),
-				));
-			}
+			link_list([
+				[__("Material Request"), __("Material-transfer requests for installation work orders, not yet dispatched."), open_list("Material Request", { docstatus: ["=", 1], material_request_type: "Material Transfer", custom_installation_work_order: ["is", "set"], status: ["!=", "Stopped"] })],
+			]);
 		}
 
-		// Chronological stock movements (managers only).
-		if (data.movements) {
+		// Chronological stock movements (managers only:
+		// get_warehouse_overview returns movements for supervisors only).
+		if (data.movements !== undefined) {
 			section(__("Movements"));
-			const movements = data.movements.filter((row) =>
-				(!work_order || row.work_order === work_order) &&
-				(!item_code || row.item_code === item_code) &&
-				in_range(row.posting_date, from_date, to_date));
-			if (!movements.length) {
-				body.append($("<p>").addClass("text-muted").text(__("No movements in this view.")));
-			} else {
-				body.append(table(
-					["Date", "Stock Entry", "Work Order", "Movement", "Part", "Qty", "From Warehouse", "To Warehouse"],
-					movements.map((row) => [
-						row.posting_date, row.name,
-						work_order_link(row.work_order, row.customer),
-						row.movement, row.item_name || row.item_code, row.transfer_qty,
-						row.s_warehouse, row.t_warehouse,
-					]),
-				));
-			}
+			link_list([
+				[__("Stock Ledger"), __("Chronological stock movements with running balance — filter by warehouse or item."), open_report("Stock Ledger")],
+			]);
 		}
-	}
-
-	function confirm_button(row) {
-		const button = $("<button>", { type: "button", text: __("Confirm Spare Parts Receipt") })
-			.addClass("btn btn-primary btn-xs");
-		button.on("click", async () => {
-			button.prop("disabled", true);
-			try {
-				await frappe.call({
-					type: "POST",
-					method: "installations.installations.api.parts_handover.accept_delivery",
-					args: { work_order: row.work_order, stock_entry: row.name },
-				});
-				frappe.show_alert({ message: __("Spare parts receipt confirmed."), indicator: "green" });
-				await load();
-			} finally {
-				button.prop("disabled", false);
-			}
-		});
-		return button;
 	}
 
 	load();
