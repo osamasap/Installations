@@ -216,6 +216,61 @@ def update_appointment_schedule(
 	return {"ok": True, "conflicts": conflicts}
 
 
+def ensure_appointment_for_work_order(order):
+	"""Create the Work Order's appointment if it has none.
+
+	Called from the Work Order's on_update, so a Work Order that is
+	created (or given a scheduled date) always shows in the Calendar,
+	Grid and Team Timeline, which read appointments, not Work Orders.
+	Idempotent: a Work Order that already has an appointment is left
+	alone, so an appointment the manager moved is never dragged back.
+	Scheduled Work Orders keep their scheduled date and times (an
+	end time that is missing or not after the start becomes start + 1
+	hour). Unscheduled Work Orders get an appointment on their
+	creation date, 09:00-10:00, so they show in their creation month
+	and the manager can drag them to the real date. Returns the
+	appointment name, or None when nothing was created.
+	"""
+	from datetime import timedelta
+
+	if frappe.db.exists("Installation Appointment", {"work_order": order.name}):
+		return None
+	if order.scheduled_date:
+		start_time = _time_str(order.scheduled_start_time) or "09:00:00"
+		start = get_datetime(f"{order.scheduled_date} {start_time}")
+		end_time = _time_str(order.scheduled_end_time)
+		end = get_datetime(f"{order.scheduled_date} {end_time}") if end_time else start + timedelta(hours=1)
+	else:
+		day = getdate(order.creation)
+		start = get_datetime(f"{day} 09:00:00")
+		end = get_datetime(f"{day} 10:00:00")
+	if end <= start:
+		end = start + timedelta(hours=1)
+	doc = frappe.new_doc("Installation Appointment")
+	doc.work_order = order.name
+	doc.customer = order.customer
+	doc.starts_on = start
+	doc.ends_on = end
+	doc.status = "Scheduled"
+	team = frappe.get_all(
+		"Installation Work Order Team",
+		filters={
+			"parenttype": "Installation Work Order",
+			"parentfield": "team",
+			"parent": order.name,
+		},
+		fields=["technician", "driver", "assistant"],
+		order_by="idx asc",
+		limit=1,
+	)
+	if team:
+		doc.technician = team[0].technician
+		doc.driver = team[0].driver
+		doc.assistant = team[0].assistant
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
 def backfill_appointments():
 	"""Create one appointment for every Work Order that has none.
 
@@ -225,8 +280,6 @@ def backfill_appointments():
 	they show in their creation month and the manager can drag them to the
 	real date with drag-to-reschedule. Returns {"created": n, "skipped": m}.
 	"""
-	from datetime import timedelta
-
 	orders = frappe.get_all(
 		"Installation Work Order",
 		filters={"status": ["!=", "Cancelled"]},
@@ -235,40 +288,6 @@ def backfill_appointments():
 	)
 	created = 0
 	for order in orders:
-		if frappe.db.exists("Installation Appointment", {"work_order": order.name}):
-			continue
-		if order.scheduled_date:
-			start_time = _time_str(order.scheduled_start_time) or "09:00:00"
-			start = get_datetime(f"{order.scheduled_date} {start_time}")
-			end_time = _time_str(order.scheduled_end_time)
-			end = get_datetime(f"{order.scheduled_date} {end_time}") if end_time else start + timedelta(hours=1)
-		else:
-			day = getdate(order.creation)
-			start = get_datetime(f"{day} 09:00:00")
-			end = get_datetime(f"{day} 10:00:00")
-		if end <= start:
-			end = start + timedelta(hours=1)
-		doc = frappe.new_doc("Installation Appointment")
-		doc.work_order = order.name
-		doc.customer = order.customer
-		doc.starts_on = start
-		doc.ends_on = end
-		doc.status = "Scheduled"
-		team = frappe.get_all(
-			"Installation Work Order Team",
-			filters={
-				"parenttype": "Installation Work Order",
-				"parentfield": "team",
-				"parent": order.name,
-			},
-			fields=["technician", "driver", "assistant"],
-			order_by="idx asc",
-			limit=1,
-		)
-		if team:
-			doc.technician = team[0].technician
-			doc.driver = team[0].driver
-			doc.assistant = team[0].assistant
-		doc.insert(ignore_permissions=True)
-		created += 1
+		if ensure_appointment_for_work_order(order):
+			created += 1
 	return {"created": created, "skipped": len(orders) - created}

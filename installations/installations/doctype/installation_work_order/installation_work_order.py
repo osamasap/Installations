@@ -123,6 +123,32 @@ class InstallationWorkOrder(Document):
 					_("Describe the work done in the Work Done field before marking this work order Done - Pending Approval.")
 				)
 
+	def on_update(self):
+		# The Calendar, Grid and Team Timeline read appointments, not
+		# Work Orders — so a Work Order that is created (or given a
+		# scheduled date) must get an appointment, or it never shows in
+		# the schedule. This is the same appointment the backfill
+		# creates for existing orders. It is only created when the
+		# order has a scheduled date and no appointment yet, so an
+		# appointment the manager moved is never dragged back, and an
+		# unscheduled order gets none until it is scheduled (or the
+		# manager presses "New Appointment"). A failure here must never
+		# break saving the Work Order itself, so it is logged, not
+		# raised.
+		if self.status == "Cancelled" or not self.scheduled_date:
+			return
+		try:
+			from installations.installations.api.appointments import (
+				ensure_appointment_for_work_order,
+			)
+
+			ensure_appointment_for_work_order(self)
+		except Exception:
+			frappe.log_error(
+				title="Installations: auto-appointment failed",
+				message=frappe.get_traceback(),
+			)
+
 	def onload(self):
 		from installations.installations.api.visit_summary import collection_options, visit_summary
 
