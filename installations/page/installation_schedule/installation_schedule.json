@@ -1,0 +1,19 @@
+{
+ "doctype": "Page",
+ "module": "Installations",
+ "name": "installation-schedule",
+ "page_name": "installation-schedule",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Installation Manager"
+  },
+  {
+   "role": "Installation Technician"
+  }
+ ],
+ "standard": "Yes",
+ "title": "Installation Schedule"
+}

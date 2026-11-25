@@ -25,12 +25,21 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 	returned.
 	"""
 	filters = {"status": ["in", statuses]}
-	if from_date and to_date:
-		filters["scheduled_date"] = ["between", [getdate(from_date), getdate(to_date)]]
-	elif from_date:
-		filters["scheduled_date"] = [">=", getdate(from_date)]
-	elif to_date:
-		filters["scheduled_date"] = ["<=", getdate(to_date)]
+	or_filters = None
+	if from_date or to_date:
+		# A work order counts for the range when its scheduled date is
+		# inside it — or, when it has no scheduled date yet, when it was
+		# created inside it, so unscheduled orders are not invisible on
+		# the map. (There is no posting_date field on the Work Order.)
+		lo = getdate(from_date) if from_date else getdate("2000-01-01")
+		hi = getdate(to_date) if to_date else getdate("2999-12-31")
+		or_filters = [
+			{"scheduled_date": ["between", [lo, hi]]},
+			{
+				"scheduled_date": ["is", "not set"],
+				"creation": ["between", [f"{lo} 00:00:00", f"{hi} 23:59:59"]],
+			},
+		]
 
 	# Scope: only the work orders this user is allowed to see on the
 	# schedule page (manager = all, technician = assigned, area
@@ -44,6 +53,7 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 	orders = frappe.get_all(
 		"Installation Work Order",
 		filters=filters,
+		or_filters=or_filters,
 		fields=[
 			"name",
 			"customer",
@@ -121,7 +131,8 @@ def get_work_orders_for_map(from_date=None, to_date=None, include_open=1, includ
 
 	Args:
 		from_date / to_date: scheduled_date range (YYYY-MM-DD). When
-			omitted, no date filter is applied.
+			omitted, no date filter is applied. Orders with no scheduled
+			date yet count by their creation date.
 		include_open: include open work orders (status not Closed/Cancelled:
 			Open, Assigned, In Progress, Done - Pending Approval).
 		include_completed: include work orders with status Closed.
