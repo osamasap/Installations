@@ -353,15 +353,24 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   }
 
   function fitToMarkers(orders) {
-    // Tight fit around the pins (small padding, zoom capped at 13) so the
-    // distances between the points are clearly visible. No markers ->
-    // keep the Cairo + Giza default view. animate:false: the vendored
-    // Leaflet 1.2.0 zoom animation can leave the view stuck at the old
-    // zoom when the transition never completes (seen live: fit computed
-    // zoom 13 but the map stayed at 11), so the fit is applied instantly.
+    // Tight fit around the pins (small padding) so the distances between
+    // the points are clearly visible. No markers -> keep the Cairo +
+    // Giza default view.
+    // NOTE: do NOT use map.fitBounds here. The vendored Leaflet 1.2.0
+    // over-zooms: its _getBoundsCenterZoom passes a truthy padding to
+    // getBoundsZoom, which then uses the LARGER scale and ceils the zoom
+    // (it computed 13 for these pins, which crops them all off-screen).
+    // Compute the fit ourselves: combined padding as paddingTopLeft and
+    // a falsy paddingBottomRight, so getBoundsZoom uses the SMALLER scale
+    // and floors the zoom, keeping every pin visible.
+    // animate:false: the 1.2.0 zoom animation can get stuck with
+    // _animatingZoom true when the transition never completes, and then
+    // every later setView returns early without applying the new zoom
+    // (seen live: the fit computed zoom 13 but the map stayed at 11).
     if (!orders || orders.length === 0) return;
     var bounds = L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; }));
-    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13, animate: false });
+    var zoom = map.getBoundsZoom(bounds, [60, 60], false);
+    map.setView(bounds.getCenter(), zoom, { animate: false });
   }
 
   // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
