@@ -267,6 +267,9 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     }
   }
 
+  // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
+  var pinSize = window.matchMedia("(max-width: 768px)").matches ? 24 : 16;
+
   function render() {
     var orders = visibleOrders();
     markerLayer.clearLayers();
