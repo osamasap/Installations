@@ -408,8 +408,12 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     map.invalidateSize();
     fitToMarkers(orders);
     // TEMPORARY diagnostic (remove after the fit is verified): expose the
-    // zoom + order count in the page title so a read-only check can see it.
-    document.title = "map z" + map.getZoom() + " n" + orders.length;
+    // zoom, the bounds-zoom the fit computed, and the map size in the
+    // page title so a read-only check can see them.
+    var _b = orders.length ? L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; })) : null;
+    document.title = "map z" + map.getZoom() +
+      " bz" + (_b ? map.getBoundsZoom(_b, [30, 30], [30, 30]).toFixed(2) : "-") +
+      " size" + map.getSize().x + "x" + map.getSize().y + " n" + orders.length;
   }
 
   function fetchOrders() {
