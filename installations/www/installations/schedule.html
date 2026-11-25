@@ -89,8 +89,9 @@ function element(tag,text,cls){const el=document.createElement(tag);if(text!=nul
   state.status=query.get("status")||"";
   state.search=query.get("search")||"";
   if(state.mode==="day")state.month=new Date(state.day.getFullYear(),state.day.getMonth(),1);
-  if(state.mode==="month")state.day=new Date(state.month);
-  if(state.mode==="range")state.day=new Date(state.from);
+  // The selected day is persistent: it only changes when the user picks a
+  // day (calendar day click, day input, Today button). Month/range
+  // navigation and mode switches never touch it.
 })();
 
 // The effective date range all four views share, derived from the mode.
@@ -104,7 +105,7 @@ function rangeChanged(){const r=effectiveRange();return iso(r.from)!==loadedFrom
 function writeURL(){
   const q=new URLSearchParams();
   q.set("view",view);q.set("mode",state.mode);
-  if(state.mode==="day")q.set("day",iso(state.day));
+  q.set("day",iso(state.day));
   if(state.mode==="month")q.set("month",monthKey(state.month));
   if(state.mode==="range"){q.set("from",iso(state.from));q.set("to",iso(state.to));}
   if(state.member)q.set("member",state.member);
@@ -124,8 +125,6 @@ function updateModeInputs(){
   if(status.value!==state.status)status.value=state.status;
 }
 function applyRangeChange(){
-  const r=effectiveRange();
-  if(state.day<r.from||state.day>r.to)state.day=new Date(r.from);
   updateModeInputs();writeURL();
   if(rangeChanged())load();else{draw();syncMapSoon();}
 }
@@ -133,13 +132,13 @@ function setMode(m){
   if(state.mode===m)return;
   if(m==="month")state.month=new Date(state.day.getFullYear(),state.day.getMonth(),1);
   if(m==="range"){state.from=new Date(state.day);state.to=new Date(state.day);}
-  state.mode=m;state.day=new Date(effectiveRange().from);
+  state.mode=m;
   applyRangeChange();
 }
 function step(dir){
   if(state.mode==="day")state.day=addDays(state.day,dir);
-  else if(state.mode==="month"){state.month=addMonths(state.month,dir);state.day=new Date(state.month);}
-  else{const len=Math.round((state.to-state.from)/86400000)+1;state.from=addDays(state.from,dir*len);state.to=addDays(state.to,dir*len);state.day=new Date(state.from);}
+  else if(state.mode==="month")state.month=addMonths(state.month,dir);
+  else{const len=Math.round((state.to-state.from)/86400000)+1;state.from=addDays(state.from,dir*len);state.to=addDays(state.to,dir*len);}
   applyRangeChange();
 }
 function goToday(){state.mode="day";state.day=new Date(today);state.month=new Date(today.getFullYear(),today.getMonth(),1);applyRangeChange();}
@@ -150,7 +149,7 @@ function goToday(){state.mode="day";state.day=new Date(today);state.month=new Da
 function syncMap(){
   if(view!=="map")return;
   const r=effectiveRange();
-  const params=new URLSearchParams({from_date:iso(r.from),to_date:iso(r.to),
+  const params=new URLSearchParams({embedded:"1",from_date:iso(r.from),to_date:iso(r.to),
     include_open:state.status==="Closed"?"0":"1",
     include_completed:state.status===""?"1":(state.status==="Closed"?"1":"0")});
   if(state.member)params.set("member",state.member);
@@ -286,7 +285,7 @@ document.getElementById("prev").onclick=()=>step(-1);
 document.getElementById("next").onclick=()=>step(1);
 document.getElementById("today").onclick=goToday;
 dayInput.onchange=()=>{const d=parseDay(dayInput.value);if(!d)return;state.day=d;applyRangeChange();};
-monthInput.onchange=()=>{const m=parseMonth(monthInput.value);if(!m)return;state.month=m;state.day=new Date(m);applyRangeChange();};
+monthInput.onchange=()=>{const m=parseMonth(monthInput.value);if(!m)return;state.month=m;applyRangeChange();};
 fromInput.onchange=()=>{const d=parseDay(fromInput.value);if(!d)return;state.from=d;if(state.from>state.to)state.to=new Date(state.from);applyRangeChange();};
 toInput.onchange=()=>{const d=parseDay(toInput.value);if(!d)return;state.to=d;if(state.to<state.from)state.from=new Date(state.to);applyRangeChange();};
 status.onchange=()=>{state.status=status.value;writeURL();draw();syncMapSoon();};

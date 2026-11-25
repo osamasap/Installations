@@ -115,6 +115,11 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   // The member value is applied after the first load, once the member
   // options are built from the loaded orders (see rebuildMemberFilter).
   var pageQuery = new URLSearchParams(location.search);
+  // Embedded in the schedule page (parent passes embedded=1): the parent
+  // owns the filter bar, so this page hides its own side panel and the map
+  // takes the full width. Direct opens keep the panel exactly as today.
+  // This runs before L.map() is created, so no invalidateSize() is needed.
+  if (pageQuery.get("embedded") === "1") document.getElementById("panel").style.display = "none";
   var qFrom = pageQuery.get("from_date"), qTo = pageQuery.get("to_date");
   var qOpen = pageQuery.get("include_open"), qCompleted = pageQuery.get("include_completed");
   var pendingMember = pageQuery.get("member") || "";
