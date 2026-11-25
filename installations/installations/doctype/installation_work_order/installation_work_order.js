@@ -506,38 +506,11 @@ async function render_parts_summary(frm) {
         panel.append(actions);
         const handovers = $("<div>").appendTo(panel);
         render_installation_handovers(frm, handovers, name);
-        const [summary_response, team_response] = await Promise.all([
-                frappe.call({
-                        method: "installations.installations.api.warehouse.stock_summary",
-                        args: { work_order: name },
-                }),
-                frappe.call({
-                        method: "installations.installations.api.warehouse.get_team_custody",
-                }),
-        ]);
+        const summary_response = await frappe.call({
+                method: "installations.installations.api.warehouse.stock_summary",
+                args: { work_order: name },
+        });
         if (frm.doc.name !== name || !document.contains(actions[0])) return;
-        // Team custody now: what is already in the shared custody
-        // warehouse (received for any work order), so the manager sees
-        // it before requesting more parts for this order.
-        const team_rows = team_response.message || [];
-        panel.append($("<div>").addClass("font-weight-bold mt-3 mb-1").text(__("Team custody now")));
-        if (!team_rows.length) {
-                panel.append($("<div>").addClass("text-muted mb-2").text(__("No parts in team custody.")));
-        } else {
-                const team_table = $("<table>").addClass("table table-sm mb-2");
-                const team_headings = $("<tr>").appendTo($("<thead>").appendTo(team_table));
-                for (const label of ["Part", "Qty", "UOM"]) {
-                        $("<th>").text(__(label)).appendTo(team_headings);
-                }
-                const team_body = $("<tbody>").appendTo(team_table);
-                for (const row of team_rows) {
-                        const line = $("<tr>").appendTo(team_body);
-                        for (const value of [row.item_name || row.item_code, row.qty, row.uom]) {
-                                $("<td>").text(value ?? "").appendTo(line);
-                        }
-                }
-                panel.append($("<div>").addClass("table-responsive").append(team_table));
-        }
         const rows = summary_response.message || [];
         if (!rows.length) {
                 panel.append($("<div>").addClass("text-muted").text(__("No spare parts have been issued for this order.")));

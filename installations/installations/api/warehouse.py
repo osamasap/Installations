@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, today
 
-from installations.installations.api.custody import get_team_custody_balance
+from installations.installations.api.custody import get_balance, get_team_custody_balance
 
 
 def work_for(source_name, target):
@@ -75,10 +75,11 @@ def make_consumption(source_name):
         if not work.used_parts:
             frappe.throw(_("Add the parts actually used to Parts Used During Work and save before preparing consumption."))
         frappe.throw(_("There are no new used parts to post."))
-    # Shared team custody: the parts may have been received for any
-    # work order. The Stock Entry keeps custom_installation_work_order
-    # = this order, so job costing charges the consumption to it.
-    balance = get_team_custody_balance()
+    # Custody is per work order: only parts issued for this order are
+    # available to consume. The Stock Entry keeps
+    # custom_installation_work_order = this order, so job costing
+    # charges the consumption to it.
+    balance = get_balance(work.name)
     doc = stock_draft(work, "Material Issue", "Consumption", company, custody)
     for row in pending:
         key = (row.item_code, custody)
@@ -97,10 +98,10 @@ def make_return(source_name):
     if any(row.name not in complete for row in work.used_parts):
         frappe.throw(_("Post the recorded used parts before returning the remainder."))
     doc = stock_draft(work, "Material Transfer", "Custody Return", company, custody, source)
-    # Shared team custody: return whatever is left in the custody
-    # warehouse, whichever order it was received for. The entry stays
-    # tagged to the work order it is prepared from.
-    for (item, warehouse), qty in get_team_custody_balance().items():
+    # Custody is per work order: return this order's own remaining
+    # balance only. The entry stays tagged to the work order it is
+    # prepared from.
+    for (item, warehouse), qty in get_balance(work.name).items():
         if warehouse == custody and flt(qty, 6) > 0:
             append_stock_item(doc, item, qty)
     if not doc.items:
@@ -110,12 +111,13 @@ def make_return(source_name):
 
 @frappe.whitelist()
 def get_team_custody():
-    """Parts currently in the shared team custody warehouse.
+    """Parts currently in the team custody warehouse — READ-ONLY
+    reporting view for the Desk warehouse page.
 
     [{item_code, item_name, qty, uom}] — received Custody Issues for
-    any work order, minus consumption and returns. Used by the Spare
-    Parts tab and the Desk warehouse page so the manager sees what is
-    already in custody before requesting more.
+    any work order, minus consumption and returns. It must NOT gate
+    any posting: custody is per work order, so availability for a
+    given order is checked against that order's own balance.
     """
     settings = frappe.get_cached_doc("Installation Settings")
     custody = settings.custody_warehouse if settings else None

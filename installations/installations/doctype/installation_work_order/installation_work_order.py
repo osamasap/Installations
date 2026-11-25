@@ -128,17 +128,19 @@ class InstallationWorkOrder(Document):
 		self.set_onload("collection_options", collection_options(self))
 
 	def validate_close_requirements(self):
-		"""Extra gates for closing (on top of approval and posted used
-		parts, checked by the caller).
+		"""Extra gates for closing (on top of approval, posted used
+		parts and the per-order zero custody balance, checked by the
+		caller).
 
 		- A submitted Sales Invoice must exist for the Work Order, unless
 		  a manager explicitly ticked Close Without Invoice.
 		- No unsettled draft Field Receipt may remain: money the collector
 		  still holds must be settled before the order closes.
-
-		There is deliberately no custody gate: custody is shared by the
-		team, so leftover parts stay in the custody warehouse for the
-		next order.
+		- Financial custody: every submitted Field Receipt must have its
+		  settlement Payment Entry submitted, and every cash receipt
+		  must also have its cash deposited to the main treasury
+		  (submitted treasury Journal Entry). No money may still sit
+		  with the collector or in the custody cash account.
 		"""
 		if not self.get("close_without_invoice"):
 			has_invoice = frappe.db.exists(
@@ -169,15 +171,51 @@ class InstallationWorkOrder(Document):
 			frappe.throw(
 				_("Settle the draft field receipts for this work order before closing.")
 			)
+		# Financial custody gate: submitted receipts must be fully
+		# settled into the custody account, and cash must be deposited
+		# to the main treasury. Cancelled receipts (docstatus 2) are
+		# ignored. Non-cash receipts need no treasury deposit — a
+		# submitted Payment Entry is enough for them.
+		receipts = frappe.get_all(
+			"Installation Field Receipt",
+			filters={"work_order": self.name, "docstatus": 1},
+			fields=["name", "payment_entry", "custody_cash_account", "treasury_entry"],
+		)
+		for receipt in receipts:
+			if not receipt.get("payment_entry") or frappe.db.get_value(
+				"Payment Entry", receipt.payment_entry, "docstatus"
+			) != 1:
+				frappe.throw(
+					_("Submit the settlement payment for receipt {0} before closing.").format(
+						receipt.name
+					)
+				)
+			if receipt.get("custody_cash_account"):
+				if not receipt.get("treasury_entry") or frappe.db.get_value(
+					"Journal Entry", receipt.treasury_entry, "docstatus"
+				) != 1:
+					frappe.throw(
+						_(
+							"Deposit the collected cash to the main treasury before closing (receipt {0})."
+						).format(receipt.name)
+					)
 
 	def validate_used_parts(self):
-		"""Each used part must be available in the team custody warehouse.
+		"""Each used part must be available in THIS work order's own
+		custody.
 
-		The custody warehouse (parts_custody_warehouse, from Settings) is the
-		warehouse the team draws from. A part row is only allowed when the
-		item is a stock item present in that warehouse with at least the
-		requested quantity (Bin actual_qty). Quantities of the same item
-		across rows are summed before comparing.
+		Custody is per work order: availability is the per-order balance
+		(get_balance(self.name)) for (item, custody warehouse) — issued
+		for this order, minus what this order already consumed or
+		returned. The custody warehouse Bin is NOT the source of truth:
+		it holds other orders' parts too.
+
+		Available for an item = that per-order balance, minus the
+		quantities of the same item in the other used_parts rows of this
+		order that are not yet posted. Rows already posted as
+		consumption are already deducted inside the balance itself, so
+		subtracting them again would wrongly block a second batch of
+		usage on the same order.
 
 		This validates availability only: it does NOT deduct stock. Stock
 		is deducted only by posting a consumption Stock Entry, so posting
@@ -194,36 +232,43 @@ class InstallationWorkOrder(Document):
 			)
 		from frappe.utils import flt
 
-		# Sum quantities per item (the same item may appear in several rows).
-		needed = {}
+		from installations.installations.api.custody import get_balance
+		from installations.installations.api.warehouse import posted_rows
+
+		posted = set() if self.is_new() else posted_rows(self.name)
+		# Quantities still to be posted, per item: only these reduce
+		# what is left of this order's custody balance.
+		pending_needed = {}
 		for row in rows:
 			if not row.get("item_code"):
 				frappe.throw(_("Select an item in every used part row."))
 			if flt(row.get("qty")) <= 0:
 				frappe.throw(_("Enter a positive quantity in every used part row."))
-			needed[row.item_code] = needed.get(row.item_code, 0) + flt(row.qty)
-		for item_code, qty in needed.items():
-			if not frappe.db.get_value("Item", item_code, "is_stock_item"):
+			if not frappe.db.get_value("Item", row.item_code, "is_stock_item"):
 				frappe.throw(
-					_("Item {0} is not a stock item.").format(item_code),
+					_("Item {0} is not a stock item.").format(row.item_code),
 					title=_("Used part"),
 				)
-			available = frappe.db.get_value(
-				"Bin", {"item_code": item_code, "warehouse": custody}, "actual_qty"
-			)
-			if available is None or flt(available) <= 0:
-				frappe.throw(
-					_("Item {0} is not available in the custody warehouse {1}.").format(
-						item_code, custody
-					),
-					title=_("Not in custody warehouse"),
+			if row.name not in posted:
+				pending_needed[row.item_code] = (
+					pending_needed.get(row.item_code, 0) + flt(row.qty)
 				)
-			if flt(qty) > flt(available):
+		balance = get_balance(self.name)
+		for item_code, qty in pending_needed.items():
+			available = flt(balance.get((item_code, custody), 0), 6)
+			if available <= 0:
+				frappe.throw(
+					_("Item {0} is not available in this work order's custody.").format(
+						item_code
+					),
+					title=_("Not in custody"),
+				)
+			if flt(qty) > available:
 				frappe.throw(
 					_(
-						"The quantity of {0} ({1}) is more than the available quantity in the custody warehouse {2} ({3})."
-					).format(item_code, qty, custody, available),
-					title=_("Not enough in custody warehouse"),
+						"The quantity of {0} ({1}) is more than the available quantity in this work order's custody ({2})."
+					).format(item_code, qty, available),
+					title=_("Not enough in custody"),
 				)
 
 	def validate_service_scope(self):

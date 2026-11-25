@@ -35,16 +35,15 @@ def get_balance(work_order, exclude=None, for_update=False):
 
 
 def get_team_custody_balance(exclude=None, for_update=False):
-    """Shared team custody balance: (item, warehouse) -> qty across ALL
-    work orders.
+    """Team custody balance: (item, warehouse) -> qty across ALL work
+    orders — READ-ONLY REPORTING helper only.
 
-    Custody is shared by the whole installation team, not per work order:
-    parts requested for one order, received by the technician into the
-    custody warehouse, stay available for any work order. Only Custody
-    Issue entries the technician has confirmed (custom_installation_received_by
+    It must NOT gate any posting: custody is per work order, so a
+    consumption on one order may only use parts issued for that order
+    (see get_balance() and validate_movement()). Only Custody Issue
+    entries the technician has confirmed (custom_installation_received_by
     set) count as received; Consumption and Custody Return entries count
-    for every work order. The custody warehouse Bin stock is the same
-    truth — this is the movement-based view of it.
+    for every work order. Used by the Desk warehouse page team view.
     """
     balance = defaultdict(float)
     entries = frappe.qb.DocType("Stock Entry")
@@ -86,61 +85,42 @@ def validate_movement(doc, method=None):
     if status in ("Closed", "Cancelled"):
         frappe.throw(_("The installation work order must be open for stock changes."))
     if method != "before_cancel":
-        if movement == "Custody Return":
-            # Returning the remainder of this order's own dispatch: the
-            # technician must have confirmed receiving that dispatch.
+        if movement in ("Consumption", "Custody Return"):
+            # The technician must have confirmed receiving this order's
+            # own dispatch before any of its parts can be consumed or
+            # returned.
             from installations.installations.api.parts_handover import require_receipt
 
             require_receipt(order)
         validate_usage_references(doc, order, movement)
-    if movement == "Consumption":
-        # Shared team custody: consumption draws on parts received by
-        # the team for ANY work order, not only this order's dispatch.
-        # The team balance only counts Custody Issues the technician
-        # has confirmed, so it is itself the receipt check.
-        balance = get_team_custody_balance(exclude=doc.name, for_update=True)
-        if method != "before_cancel":
-            for item in doc.items:
-                key = (item.item_code, item.get(warehouse_field))
-                if flt(balance.get(key, 0), 6) <= 0:
-                    frappe.throw(
-                        _("Item {0} is not in team custody. The technician must confirm receiving the spare parts first.").format(item.item_code)
-                    )
-                balance[key] += sign * flt(item.transfer_qty)
-            # Only this document's items are checked: a legacy negative
-            # team balance on an unrelated item must not block a valid
-            # consumption of another item.
-            for item in doc.items:
-                qty = flt(balance[item.item_code, item.get(warehouse_field)], 6)
-                if qty < 0:
-                    frappe.throw(
-                        _("Insufficient custody for item {0} in {1}.").format(
-                            item.item_code, item.get(warehouse_field)
-                        )
-                    )
-    else:
-        # Custody Issue / Custody Return stay per work order: the
-        # dispatched quantities must match the approved request for
-        # this order exactly (validate_dispatch enforces it).
-        balance = get_balance(order, exclude=doc.name, for_update=True)
-        if method != "before_cancel":
-            for item in doc.items:
-                balance[item.item_code, item.get(warehouse_field)] += sign * flt(item.transfer_qty)
-        for (item, warehouse), qty in balance.items():
-            if flt(qty, 6) < 0:
-                frappe.throw(_("Insufficient custody for item {0} in {1}.").format(item, warehouse))
+    # Custody is per work order: consumption, issue and return all draw
+    # on this order's own balance only. Parts issued for another order
+    # are never available here, even when they sit in the same custody
+    # warehouse.
+    balance = get_balance(order, exclude=doc.name, for_update=True)
+    if method != "before_cancel":
+        for item in doc.items:
+            balance[item.item_code, item.get(warehouse_field)] += sign * flt(item.transfer_qty)
+    for (item, warehouse), qty in balance.items():
+        if flt(qty, 6) < 0:
+            frappe.throw(_("Insufficient custody for item {0} in {1}.").format(item, warehouse))
 
 
 def validate_closure(work_order):
-    """Closing no longer requires a zero custody balance.
+    """Closing requires a zero custody balance for this work order.
 
-    Custody is shared by the whole team: leftover parts stay in the
-    custody warehouse after one order closes, so the next order can use
-    them. Closing still requires work approval, posted used parts, a
-    submitted invoice (or the manager override) and no draft field
-    receipts — those gates live in InstallationWorkOrder.validate().
+    Custody is per work order: any leftover parts must be consumed or
+    returned to the source warehouse before the order closes — nothing
+    stays in custody for another work order. The other close gates
+    (work approval, posted used parts, submitted invoice or manager
+    override, no unsettled money) live in InstallationWorkOrder.
     """
-    return
+    if not frappe.db.has_column("Stock Entry", "custom_installation_work_order"):
+        return
+    frappe.db.get_value("Installation Work Order", work_order, "name", for_update=True)
+    for (item, warehouse), qty in get_balance(work_order, for_update=True).items():
+        if flt(qty, 6):
+            frappe.throw(_("Settle custody for item {0} in {1} before closing.").format(item, warehouse))
 
 
 def validate_usage_references(doc, order, movement):
