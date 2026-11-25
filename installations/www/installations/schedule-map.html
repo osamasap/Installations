@@ -271,8 +271,11 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   }).addTo(map);
 
   // Chip on the map: how many visible work orders in the current range
-  // have no Location set. It links to the native Work Order list filtered
-  // to "Location is not set" (same definition, so the numbers match).
+  // do NOT appear on the map at all (no Work Order Location and no
+  // Service Area location — the same resolution the map uses). It links
+  // to the native Work Order list filtered to exactly those orders
+  // (name "in" the returned list), so the chip count + the map's order
+  // count always add up to the total visible Work Orders in the range.
   var unlocatedControl = L.control({ position: "topright" });
   var unlocatedEl = null;
   unlocatedControl.onAdd = function () {
@@ -282,11 +285,13 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   };
   unlocatedControl.addTo(map);
 
-  function updateUnlocatedChip(count) {
+  function updateUnlocatedChip(data) {
     if (!unlocatedEl) return;
+    var count = (data && data.count) || 0;
+    var names = (data && data.names) || [];
     if (!count) { unlocatedEl.style.display = "none"; return; }
     unlocatedEl.style.display = "";
-    var listUrl = "/app/installation-work-order?location=" + encodeURIComponent(JSON.stringify(["is", "not set"]));
+    var listUrl = "/app/installation-work-order?name=" + encodeURIComponent(JSON.stringify(["in", names]));
     unlocatedEl.innerHTML =
       '<a href="' + listUrl + '" target="_top" title="' + escapeHtml({{ _("Show work orders without a location") | tojson }}) + '">' +
       count + " " + {{ _("work order(s) without location") | tojson }} + "</a>";
@@ -305,7 +310,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
         if (!resp.ok) throw new Error("count");
         return resp.json();
       })
-      .then(function (json) { updateUnlocatedChip(json.message || 0); })
+      .then(function (json) { updateUnlocatedChip(json.message || { count: 0, names: [] }); })
       .catch(function () { if (unlocatedEl) unlocatedEl.style.display = "none"; });
   }
 

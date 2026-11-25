@@ -61,6 +61,26 @@ def _candidate_orders(statuses, from_date=None, to_date=None):
 	)
 
 
+def _resolve_work_order_coords(doc):
+	"""Coordinates for a Work Order: its own Location (Geolocation)
+	field first, then its linked Service Area's location. Returns
+	(lat, lng) or None. This is the map's definition of "located" —
+	shared by _work_orders_for_map and get_unlocated_work_order_count
+	so the two always partition the visible Work Orders exactly.
+	"""
+	try:
+		coords = parse_geolocation_value(getattr(doc, "location", None))
+	except Exception:
+		coords = None
+	if not coords and doc.service_area:
+		try:
+			area = frappe.get_doc("Installation Service Area", doc.service_area)
+			coords = parse_geolocation_value(getattr(area, "location", None))
+		except Exception:
+			coords = None
+	return coords
+
+
 def _work_orders_for_map(statuses, from_date=None, to_date=None):
 	"""Core for the schedule-map work order endpoint.
 
@@ -75,26 +95,12 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 
 	result = []
 	for order in orders:
-		coords = None
 		try:
 			doc = frappe.get_doc("Installation Work Order", order.name)
 		except Exception:
 			continue
 
-		# 1) The work order's own Location field (Geolocation)
-		try:
-			coords = parse_geolocation_value(getattr(doc, "location", None))
-		except Exception:
-			coords = None
-
-		# 2) Fall back to the Installation Service Area's location
-		if not coords and doc.service_area:
-			try:
-				area = frappe.get_doc("Installation Service Area", doc.service_area)
-				coords = parse_geolocation_value(getattr(area, "location", None))
-			except Exception:
-				coords = None
-
+		coords = _resolve_work_order_coords(doc)
 		if not coords:
 			continue
 
@@ -156,13 +162,17 @@ def get_work_orders_for_map(from_date=None, to_date=None, include_open=1, includ
 
 @frappe.whitelist()
 def get_unlocated_work_order_count(from_date=None, to_date=None, include_open=1, include_completed=0):
-	"""Number of visible Work Orders in the range with no Location set.
+	"""Work Orders in the range that do NOT appear on the map.
 
-	Counts by the Work Order's OWN Location field only (not the Service
-	Area fallback the map uses), so the count matches exactly the native
-	Work Order list filtered by "Location is not set" — which is where
-	the count links to. Same date range, statuses and scoping as
-	get_work_orders_for_map. When neither box is checked, returns 0.
+	A Work Order counts as located when it resolves to coordinates
+	(its own Location field, or its Service Area's location — the
+	same resolution the map uses, via _resolve_work_order_coords).
+	So this count + the map's order count always add up to the total
+	visible Work Orders in the range. Returns {"count": n, "names":
+	[work order names]} so the chip can link to exactly those orders
+	in the native list. Same date range, statuses and scoping as
+	get_work_orders_for_map. When neither box is checked, returns
+	{"count": 0, "names": []}.
 	"""
 	statuses = []
 	if cint(include_open):
@@ -170,20 +180,16 @@ def get_unlocated_work_order_count(from_date=None, to_date=None, include_open=1,
 	if cint(include_completed):
 		statuses += COMPLETED_WORK_ORDER_STATUSES
 	if not statuses:
-		return 0
-	count = 0
+		return {"count": 0, "names": []}
+	names = []
 	for order in _candidate_orders(statuses, from_date, to_date):
 		try:
 			doc = frappe.get_doc("Installation Work Order", order.name)
 		except Exception:
 			continue
-		try:
-			coords = parse_geolocation_value(getattr(doc, "location", None))
-		except Exception:
-			coords = None
-		if not coords:
-			count += 1
-	return count
+		if not _resolve_work_order_coords(doc):
+			names.append(order.name)
+	return {"count": len(names), "names": names}
 
 
 @frappe.whitelist()
