@@ -360,16 +360,20 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     // over-zooms: its _getBoundsCenterZoom passes a truthy padding to
     // getBoundsZoom, which then uses the LARGER scale and ceils the zoom
     // (it computed 13 for these pins, which crops them all off-screen).
-    // Compute the fit ourselves: combined padding as paddingTopLeft and
-    // a falsy paddingBottomRight, so getBoundsZoom uses the SMALLER scale
-    // and floors the zoom, keeping every pin visible.
+    // Compute the fit ourselves with getBoundsZoom(bounds, false, [60,60]):
+    // in Leaflet 1.2.0 the SECOND argument decides min vs max — a falsy
+    // second arg means the SMALLER scale and a floored zoom, keeping
+    // every pin visible; the third arg [60,60] is the total padding
+    // (30px each side) subtracted from the map size. (A first attempt
+    // passed [60,60] as the second arg and got zoom 13 again — the
+    // arguments were backwards.)
     // animate:false: the 1.2.0 zoom animation can get stuck with
     // _animatingZoom true when the transition never completes, and then
     // every later setView returns early without applying the new zoom
     // (seen live: the fit computed zoom 13 but the map stayed at 11).
     if (!orders || orders.length === 0) return;
     var bounds = L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; }));
-    var zoom = map.getBoundsZoom(bounds, [60, 60], false);
+    var zoom = map.getBoundsZoom(bounds, false, [60, 60]);
     map.setView(bounds.getCenter(), zoom, { animate: false });
   }
 
@@ -428,7 +432,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     // page title so a read-only check can see them.
     var _b = orders.length ? L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; })) : null;
     document.title = "map z" + map.getZoom() +
-      " bz" + (_b ? map.getBoundsZoom(_b, [30, 30], [30, 30]).toFixed(2) : "-") +
+      " bz" + (_b ? map.getBoundsZoom(_b, false, [60, 60]).toFixed(2) : "-") +
       " maxz" + map.getMaxZoom() +
       " size" + map.getSize().x + "x" + map.getSize().y + " n" + orders.length;
   }
