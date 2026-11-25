@@ -26,7 +26,10 @@
   #order_list .wo-name { font-weight: 600; font-size: 13px; }
   #order_list .wo-meta { font-size: 12px; color: #6b7280; margin-top: 2px; }
   #order_list .wo-status { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #f3e8ff; color: #7e22ce; margin-top: 4px; }
-  #map { flex: 1; }
+  #map { flex: 1; margin: 12px; border-radius: 14px; overflow: hidden;
+    border: 6px solid #e8edf3; border-top-color: #ffffff; border-left-color: #f8fafc;
+    border-bottom-color: #9aa8b8; border-right-color: #b3bfcc;
+    box-shadow: 0 16px 32px rgba(15, 23, 42, .28), 0 4px 10px rgba(15, 23, 42, .16); }
   .wo-pin { background: #9333ea; border: 2px solid #fff; border-radius: 50%; width: 16px; height: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
   /* Pin colour by work order status (same key as the legend below). */
   .wo-pin.status-open, .wo-pin.status-assigned { background: #2563eb; }
@@ -54,7 +57,7 @@
   @media(max-width:768px){
     body:not(.embedded) #app { flex-direction: column; height: auto; min-height: 100dvh; }
     body:not(.embedded) #panel { width: 100%; min-width: 0; border-right: 0; border-bottom: 1px solid #e5e7eb; overflow-y: visible; }
-    body:not(.embedded) #map { order: -1; flex: none; height: 60dvh; min-height: 400px; }
+    body:not(.embedded) #map { order: -1; flex: none; height: 60dvh; min-height: 400px; margin: 8px; }
     .wo-pin { width: 24px; height: 24px; }
     .wo-pin.selected { width: 34px; height: 34px; margin-left: -5px; margin-top: -5px; }
     #order_list li { padding: 12px; }
@@ -214,11 +217,12 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     });
   }
 
-  // The default map is the Egypt-wide view (centre [26.8206, 30.8025],
-  // zoom 6): the whole country from Alexandria to Aswan, like the
-  // screenshot. The view never auto-zooms to the work orders — tapping an
-  // order in the list flies to it instead (selectOrder).
-  var map = L.map("map").setView([26.8206, 30.8025], 6);
+  // The default map covers Cairo + Giza only (not the whole country).
+  // When there are work orders, the map fits tightly around their pins
+  // instead, so the distances between the points are clearly visible.
+  var CAIRO_GIZA_BOUNDS = [[29.75, 30.85], [30.28, 31.68]];
+  var map = L.map("map");
+  map.fitBounds(CAIRO_GIZA_BOUNDS, { padding: [20, 20] });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors",
@@ -267,6 +271,15 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     }
   }
 
+  function fitToMarkers(orders) {
+    // Tight fit around the pins (small padding, zoom capped at 13) so the
+    // distances between the points are clearly visible. No markers ->
+    // keep the Cairo + Giza default view.
+    if (!orders || orders.length === 0) return;
+    var bounds = L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; }));
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+  }
+
   // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
   var pinSize = window.matchMedia("(max-width: 768px)").matches ? 24 : 16;
 
@@ -295,6 +308,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
       li.addEventListener("click", function () { selectOrder(o.name); });
       listEl.appendChild(li);
     });
+    fitToMarkers(orders);
   }
 
   function fetchOrders() {
