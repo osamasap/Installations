@@ -48,6 +48,17 @@
   .wo-popup .wo-name { font-weight: 700; }
   .wo-popup a { color: #7e22ce; }
   #error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+  /* Mobile: stack the panel below the map (map first), bigger tap targets.
+     Embedded in the schedule page the panel is hidden, so the map keeps
+     filling the iframe and these rules do not apply there. */
+  @media(max-width:768px){
+    body:not(.embedded) #app { flex-direction: column; height: auto; min-height: 100dvh; }
+    body:not(.embedded) #panel { width: 100%; min-width: 0; border-right: 0; border-bottom: 1px solid #e5e7eb; overflow-y: visible; }
+    body:not(.embedded) #map { order: -1; flex: none; height: 60dvh; min-height: 400px; }
+    .wo-pin { width: 24px; height: 24px; }
+    .wo-pin.selected { width: 34px; height: 34px; margin-left: -5px; margin-top: -5px; }
+    #order_list li { padding: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -119,7 +130,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   // owns the filter bar, so this page hides its own side panel and the map
   // takes the full width. Direct opens keep the panel exactly as today.
   // This runs before L.map() is created, so no invalidateSize() is needed.
-  if (pageQuery.get("embedded") === "1") document.getElementById("panel").style.display = "none";
+  if (pageQuery.get("embedded") === "1") { document.getElementById("panel").style.display = "none"; document.body.classList.add("embedded"); }
   var qFrom = pageQuery.get("from_date"), qTo = pageQuery.get("to_date");
   var qOpen = pageQuery.get("include_open"), qCompleted = pageQuery.get("include_completed");
   var pendingMember = pageQuery.get("member") || "";
@@ -261,6 +272,9 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     map.fitBounds(bounds, { padding: [50, 50], maxZoom: 13 });
   }
 
+  // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
+  var pinSize = window.matchMedia("(max-width: 768px)").matches ? 24 : 16;
+
   function render() {
     var orders = visibleOrders();
     markerLayer.clearLayers();
@@ -268,7 +282,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     listEl.innerHTML = "";
     countEl.textContent = orders.length + {{ _(" work order(s)") | tojson }};
     orders.forEach(function (o) {
-      var icon = L.divIcon({ className: "", html: '<div class="wo-pin ' + (STATUS_PIN_CLASS[o.status] || "") + '"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
+      var icon = L.divIcon({ className: "", html: '<div class="wo-pin ' + (STATUS_PIN_CLASS[o.status] || "") + '"></div>', iconSize: [pinSize, pinSize], iconAnchor: [pinSize / 2, pinSize / 2] });
       var marker = L.marker([o.lat, o.lng], { icon: icon }).bindPopup(popupHtml(o));
       marker.on("click", function () { selectOrder(o.name); });
       marker.addTo(markerLayer);
