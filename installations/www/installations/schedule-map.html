@@ -258,9 +258,13 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   // The default map covers Cairo + Giza only (not the whole country).
   // When there are work orders, the map fits tightly around their pins
   // instead, so the distances between the points are clearly visible.
+  // animate:false on both fits (see fitToMarkers): the vendored Leaflet
+  // 1.2.0 zoom animation can get stuck with _animatingZoom true when the
+  // transition never completes, and then every later setView returns
+  // early without applying the new zoom.
   var CAIRO_GIZA_BOUNDS = [[29.75, 30.85], [30.28, 31.68]];
   var map = L.map("map");
-  map.fitBounds(CAIRO_GIZA_BOUNDS, { padding: [20, 20] });
+  map.fitBounds(CAIRO_GIZA_BOUNDS, { padding: [20, 20], animate: false });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: "&copy; OpenStreetMap contributors",
@@ -351,10 +355,13 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   function fitToMarkers(orders) {
     // Tight fit around the pins (small padding, zoom capped at 13) so the
     // distances between the points are clearly visible. No markers ->
-    // keep the Cairo + Giza default view.
+    // keep the Cairo + Giza default view. animate:false: the vendored
+    // Leaflet 1.2.0 zoom animation can leave the view stuck at the old
+    // zoom when the transition never completes (seen live: fit computed
+    // zoom 13 but the map stayed at 11), so the fit is applied instantly.
     if (!orders || orders.length === 0) return;
     var bounds = L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; }));
-    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+    map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13, animate: false });
   }
 
   // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
@@ -413,6 +420,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     var _b = orders.length ? L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; })) : null;
     document.title = "map z" + map.getZoom() +
       " bz" + (_b ? map.getBoundsZoom(_b, [30, 30], [30, 30]).toFixed(2) : "-") +
+      " maxz" + map.getMaxZoom() +
       " size" + map.getSize().x + "x" + map.getSize().y + " n" + orders.length;
   }
 
