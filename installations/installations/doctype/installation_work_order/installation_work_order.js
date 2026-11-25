@@ -215,25 +215,25 @@ function parse_12h_time(raw) {
 }
 
 function bind_12h_time_fields(frm) {
-	// The raw text is captured on every keystroke, because Frappe's own
-	// change handler may reformat the input before ours runs. The change
-	// handler is bound after Frappe's (refresh runs after the controls
-	// are created), so it runs last and corrects the stored value.
+	// The Time picker is 24-hour only, but typing a 12-hour time is
+	// converted here, inside Frappe's own parsing pipeline: the
+	// control's parse() receives the raw typed text, so a 12-hour
+	// marker ("2:30 م", "2:30 PM") is turned into 24-hour before
+	// Frappe stores it. Overriding parse on the instance (not the
+	// class) keeps the change local to these two fields. The override
+	// is re-applied on every refresh because the control can be
+	// re-created when the field re-renders; the flag stops the same
+	// instance from being wrapped twice.
 	for (const fieldname of ["scheduled_start_time", "scheduled_end_time"]) {
 		const field = frm.fields_dict[fieldname];
-		if (!field || !field.$input) continue;
-		const $input = field.$input;
-		$input.off("input.wo12h").on("input.wo12h", function () {
-			frm.__wo12h_raw = frm.__wo12h_raw || {};
-			frm.__wo12h_raw[fieldname] = this.value;
-		});
-		$input.off("change.wo12h").on("change.wo12h", function () {
-			const raw = (frm.__wo12h_raw && frm.__wo12h_raw[fieldname]) || this.value;
-			if (frm.__wo12h_raw) frm.__wo12h_raw[fieldname] = null;
-			const parsed = parse_12h_time(raw);
-			if (!parsed || frm.doc[fieldname] === parsed) return;
-			frm.set_value(fieldname, parsed);
-		});
+		if (!field || field.__wo12h_patched) continue;
+		const orig_parse = field.parse.bind(field);
+		field.parse = function (value) {
+			const parsed = parse_12h_time(value);
+			if (parsed) return parsed;
+			return orig_parse(value);
+		};
+		field.__wo12h_patched = true;
 	}
 }
 
