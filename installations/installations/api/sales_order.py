@@ -6,6 +6,14 @@ from installations.installations.api.invoice import _customer_phone_and_address
 INSTALLATION_SERVICE_ITEM = "Ser_001"
 INSTALLATION_BUNDLES = {"\u062a\u0643\u064a\u064a\u0641 \u0647\u0627\u064a\u0631 1.5 \u062d\u0635\u0627\u0646"}
 
+# Automatic Work Order rule (Osama, 2026-11-25): a Sales Order creates a
+# Work Order automatically ONLY when it contains a product bundle (one or
+# more) and the customer is not commercial. Services never auto-create —
+# they are manual only (create_work_order_manually), because a service
+# line alone does not mean an installation visit. INSTALLATION_BUNDLES
+# and INSTALLATION_SERVICE_ITEM are still used by visit_summary.py for
+# counting, and Ser_001 is the service-item fallback in
+# _service_item_for below.
 # Commercial customers never get an automatic Work Order from a Sales
 # Order: their orders are delivered by the dealer/trader, not installed
 # by our team. The Customer Group is the source of truth for customer
@@ -21,6 +29,21 @@ def _is_commercial_customer_group(customer_group):
     return any(marker in group for marker in COMMERCIAL_GROUP_MARKERS)
 
 
+def _service_item_for(doc):
+    """The Work Order's service item: the first non-stock item in the
+    Services group sold on the Sales Order, so billing charges what was
+    actually sold (a maintenance order bills the maintenance service, not
+    installation). Falls back to the installation service when the order
+    has no service line (bundle-only order)."""
+    for row in doc.items:
+        item = frappe.db.get_value(
+            "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
+        )
+        if item and item.item_group == "Services" and not item.is_stock_item:
+            return row.item_code
+    return INSTALLATION_SERVICE_ITEM
+
+
 def _build_work_order_doc(doc):
     """The Installation Work Order document for a Sales Order."""
     phone, address, location = _customer_phone_and_address(doc.customer)
@@ -28,7 +51,7 @@ def _build_work_order_doc(doc):
         "doctype": "Installation Work Order",
         "customer": doc.customer,
         "sales_order": doc.name,
-        "service_item": INSTALLATION_SERVICE_ITEM,
+        "service_item": _service_item_for(doc),
         "status": "Open",
         "customer_phone": doc.contact_mobile or phone,
         "customer_address": doc.shipping_address or doc.address_display or address,
@@ -48,13 +71,11 @@ def _build_work_order_doc(doc):
 
 
 def create_work_order(doc, method=None):
-    has_installation_service = any(
-        item.item_code == INSTALLATION_SERVICE_ITEM for item in doc.items
-    )
-    has_installation_bundle = any(
-        row.parent_item in INSTALLATION_BUNDLES for row in doc.get("packed_items", [])
-    )
-    if doc.docstatus != 1 or not (has_installation_service or has_installation_bundle):
+    # Automatic trigger: a bundle (one or more) in the Sales Order.
+    # packed_items is only populated for Product Bundle lines, so a
+    # non-empty packed_items means the order contains a bundle.
+    # Services alone never trigger — they are created manually.
+    if doc.docstatus != 1 or not doc.get("packed_items"):
         return
 
     # Commercial customer (Customer Group "Commercial"): no automatic
