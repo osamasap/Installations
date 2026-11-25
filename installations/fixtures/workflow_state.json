@@ -1,0 +1,62 @@
+[
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "Open",
+  "workflow_state_name": "Open",
+  "style": "Warning",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "Assigned",
+  "workflow_state_name": "Assigned",
+  "style": "Info",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "In Progress",
+  "workflow_state_name": "In Progress",
+  "style": "Primary",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "Done - Pending Approval",
+  "workflow_state_name": "Done - Pending Approval",
+  "style": "Warning",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "Closed",
+  "workflow_state_name": "Closed",
+  "style": "Success",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ },
+ {
+  "docstatus": 0,
+  "doctype": "Workflow State",
+  "name": "Cancelled",
+  "workflow_state_name": "Cancelled",
+  "style": "Danger",
+  "icon": "",
+  "modified": "2026-11-25 16:30:00.000000",
+  "modified_by": "Administrator"
+ }
+]
