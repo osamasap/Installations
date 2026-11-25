@@ -123,11 +123,32 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 		}
 
 		// Deliveries to the custody warehouse.
-		section(__("Deliveries"));
 		const deliveries = (data.deliveries || []).filter((row) =>
 			(!work_order || row.work_order === work_order) &&
 			in_range(row.posting_date, from_date, to_date) &&
 			matches_item(row.parts, item_code));
+
+		// Deliveries still waiting for the technician to confirm
+		// receipt — the action needed first, before the full list.
+		section(__("Deliveries Waiting for Receipt Confirmation"));
+		const waiting = deliveries.filter((row) => !row.received_by);
+		if (!waiting.length) {
+			body.append($("<p>").addClass("text-muted").text(__("No deliveries waiting for receipt confirmation.")));
+		} else {
+			body.append(table(
+				["Stock Entry", "Work Order", "Posting Date", "Parts", ""],
+				waiting.map((row) => [
+					row.name,
+					work_order_link(row.work_order, row.customer),
+					row.posting_date,
+					(row.parts || []).map((p) => `${p.item_name || p.item_code} · ${p.transfer_qty} ${p.stock_uom || ""}`).join(", "),
+					row.can_accept ? confirm_button(row) : "",
+				]),
+			));
+		}
+
+		// All deliveries to the custody warehouse.
+		section(__("All Deliveries"));
 		if (!deliveries.length) {
 			body.append($("<p>").addClass("text-muted").text(__("No deliveries in this view.")));
 		} else {

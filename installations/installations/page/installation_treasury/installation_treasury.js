@@ -109,6 +109,7 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 			body.append($("<p>").addClass("text-muted").text(__("No cash collections available.")));
 			return;
 		}
+		section(__("Per-Collector Summary"));
 		groups.forEach((group) => {
 			const receipts = (group.receipts || []).filter((receipt) =>
 				(!from_date || receipt.date >= from_date) && (!to_date || receipt.date <= to_date));
