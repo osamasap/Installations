@@ -10,7 +10,7 @@ INSTALLATION_BUNDLES = {"\u062a\u0643\u064a\u064a\u0641 \u0647\u0627\u064a\u0631
 # Order: their orders are delivered by the dealer/trader, not installed
 # by our team. The Customer Group is the source of truth for customer
 # type (Osama's choice, 2026-11-25): the group "Commercial" — or any
-# group name containing "Commercial" / "تجاري" — skips auto-creation.
+# group name containing "commercial" (case-insensitive) — skips auto-creation.
 # A manager can still create one manually with create_work_order_manually
 # when an exception is needed.
 COMMERCIAL_GROUP_MARKERS = ("commercial", "تجاري")
