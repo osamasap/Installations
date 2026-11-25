@@ -18,9 +18,17 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	// One unified virtual table: exactly 3 equal columns (like the
 	// Installations workspace), top-aligned, so the same grid lands in
 	// the same places on every page. Frappe's .grid-col-3 is auto-fill,
-	// which is why the columns drifted per page. (Appended to page.main,
-	// not body, so load()'s body.empty() never removes it.)
-	$("<style>").text(".installation-warehouse-page .widget-group .grid-col-3{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}").appendTo(page.main);
+	// which is why the columns drifted per page. The 3-column rule is
+	// desktop-only (min-width 769px) so phones fall back to Frappe's
+	// auto-fill and stack to one column. Comfortable breathing room
+	// around the content on all four sides (start/end + top/bottom).
+	// (Appended to page.main, not body, so load()'s body.empty()
+	// never removes it.)
+	$("<style>").text(`
+		.installation-warehouse-page{padding:24px 32px 40px}
+		@media(min-width:769px){.installation-warehouse-page .widget-group .grid-col-3{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}}
+		@media(max-width:768px){.installation-warehouse-page{padding:16px 16px 24px}}
+	`).appendTo(page.main);
 
 	// Same markup Frappe's LinksWidget builds (widgets/links_widget.js).
 	function links_widget(title, links) {
