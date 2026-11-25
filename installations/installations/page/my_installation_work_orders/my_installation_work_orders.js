@@ -15,5 +15,10 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 		single_column: true,
 	});
 	$("<p>").addClass("text-muted").text(__("Loading work orders…")).appendTo(page.main);
-	setTimeout(() => frappe.set_route("List", "Installation Work Order"), 0);
+	const redirect = () => frappe.set_route("List", "Installation Work Order");
+	redirect();
+	// Fallback: if the first call is swallowed while the router is still
+	// processing this page's own navigation (seen as a stuck loading note
+	// on a slower browser), retry once the page is shown.
+	setTimeout(redirect, 500);
 };
