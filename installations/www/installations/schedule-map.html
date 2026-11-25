@@ -55,10 +55,10 @@
   <aside id="panel">
     <h1>{{ _("Detailed Map") }}</h1>
     <div class="filters">
-      <label>From <input type="date" id="from_date" /></label>
-      <label>To <input type="date" id="to_date" /></label>
-      <label><input type="checkbox" id="include_open" checked /> Open Work Orders</label>
-      <label><input type="checkbox" id="include_completed" /> Completed Work Orders</label>
+      <label>{{ _("From") }} <input type="date" id="from_date" /></label>
+      <label>{{ _("To") }} <input type="date" id="to_date" /></label>
+      <label><input type="checkbox" id="include_open" checked /> {{ _("Open Work Orders") }}</label>
+      <label><input type="checkbox" id="include_completed" /> {{ _("Completed Work Orders") }}</label>
       <label>{{ _("Team Member") }} <select id="member_filter"><option value="">{{ _("All") }}</option></select></label>
       <label>{{ _("Status") }} <select id="status_filter"><option value="">{{ _("All") }}</option></select></label>
       <label>{{ _("Search work orders") }} <input type="search" id="search" /></label>
@@ -108,11 +108,27 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   var countEl = document.getElementById("count");
   var errorEl = document.getElementById("error");
 
+  // Shared-filter init: when this page is embedded in the schedule page,
+  // the parent passes its filter state as URL params (?from_date & to_date
+  // & include_open & include_completed & member & search). Direct opens
+  // (no params) keep the defaults below (current month, open orders only).
+  // The member value is applied after the first load, once the member
+  // options are built from the loaded orders (see rebuildMemberFilter).
+  var pageQuery = new URLSearchParams(location.search);
+  var qFrom = pageQuery.get("from_date"), qTo = pageQuery.get("to_date");
+  var qOpen = pageQuery.get("include_open"), qCompleted = pageQuery.get("include_completed");
+  var pendingMember = pageQuery.get("member") || "";
+  if (qFrom) fromEl.value = qFrom;
+  if (qTo) toEl.value = qTo;
+  if (qOpen !== null) openEl.checked = qOpen === "1";
+  if (qCompleted !== null) completedEl.checked = qCompleted === "1";
+  searchEl.value = pageQuery.get("search") || "";
+
   // Default range is the current month (not just today), so the map
   // shows this month's work orders on first load.
   var _now = new Date();
-  fromEl.value = localISODate(new Date(_now.getFullYear(), _now.getMonth(), 1));
-  toEl.value = localISODate(new Date(_now.getFullYear(), _now.getMonth() + 1, 0));
+  if (!fromEl.value) fromEl.value = localISODate(new Date(_now.getFullYear(), _now.getMonth(), 1));
+  if (!toEl.value) toEl.value = localISODate(new Date(_now.getFullYear(), _now.getMonth() + 1, 0));
 
   // Pin colour by work order status.
   var STATUS_PIN_CLASS = {
@@ -163,7 +179,8 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
       opt.textContent = m.name + (m.role ? " (" + localLabel(m.role) + ")" : "");
       memberEl.appendChild(opt);
     });
-    if (previous && seen[previous]) memberEl.value = previous;
+    if (pendingMember && seen[pendingMember]) { memberEl.value = pendingMember; pendingMember = ""; }
+    else if (previous && seen[previous]) memberEl.value = previous;
   }
 
   function visibleOrders() {

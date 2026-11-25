@@ -13,28 +13,32 @@ iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;backgrou
 @media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}.controls{gap:5px}}
 </style></head><body><main>
 <h1>{{ _("Installation Schedule") }}</h1>
+<div class="controls" id="filters">
+<div class="mode" role="group">
+<button type="button" data-mode="day">{{ _("Day") }}</button><button type="button" data-mode="month">{{ _("Month") }}</button><button type="button" data-mode="range">{{ _("Date Range") }}</button>
+</div>
+<button type="button" id="prev">{{ _("Previous") }}</button><button type="button" id="today">{{ _("Today") }}</button><button type="button" id="next">{{ _("Next") }}</button>
+<span id="date-day"><label>{{ _("Date") }} <input type="date" id="day-input"></label></span>
+<span id="date-month" hidden><label>{{ _("Month") }} <input type="month" id="month-input"></label></span>
+<span id="date-range" hidden><label>{{ _("From") }} <input type="date" id="from-input"></label><label>{{ _("To") }} <input type="date" id="to-input"></label></span>
+<label>{{ _("Search") }} <input id="search" type="search"></label>
+<label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="active">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label>
+<label>{{ _("Team Member") }} <select id="member"><option value="">{{ _("All") }}</option></select></label>
+</div>
 <nav aria-label="{{ _('Schedule views') | e }}">
 <button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
 </nav>
 <div id="views">
 <div id="map-view" hidden><iframe title="{{ _('Schedule Map') | e }}"></iframe></div>
 <section id="schedule-view" hidden>
-<div class="controls">
-<button type="button" id="prev">{{ _("Previous Month") }}</button><button type="button" id="today">{{ _("Today") }}</button><button type="button" id="next">{{ _("Next Month") }}</button>
-<strong id="month"></strong>
-<label id="timeline-day" hidden>{{ _("Date") }} <input type="date" id="timeline-date"></label>
-<label>{{ _("Search") }} <input id="search" type="search"></label>
-<label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="active">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label>
-<label>{{ _("Team Member") }} <select id="member"><option value="">{{ _("All") }}</option></select></label>
-</div>
 <p id="load-status" role="status"></p><div id="content"></div>
 </section>
 </div></main>
 <script>
 const language=document.documentElement.lang;
 const labels={
-  noDate:{{ _("No appointments available this month") | tojson }},
   noDay:{{ _("No appointments scheduled for this day") | tojson }},
+  noPeriod:{{ _("No appointments available in this period") | tojson }},
   loading:{{ _("Loading appointments") | tojson }},
   error:{{ _("Could not load appointments") | tojson }},
   noTime:{{ _("Time not set") | tojson }},
@@ -45,19 +49,118 @@ const labels={
   Closed:{{ _("Closed") | tojson }}
 };
 const selectors=Array.from(document.querySelectorAll("[data-view]"));
+const modeButtons=Array.from(document.querySelectorAll("[data-mode]"));
 const query=new URLSearchParams(location.search);
-const now=new Date(); let month=new Date(now.getFullYear(),now.getMonth(),1), day=now, view, records=[], pending=0;
+const now=new Date();
+const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+// One shared filter state for all four views. Default: today (day mode).
+const state={mode:"day",day:new Date(today),month:new Date(today.getFullYear(),today.getMonth(),1),from:new Date(today),to:new Date(today),member:"",status:"",search:""};
+let view, records=[], pending=0, loadedFrom="", loadedTo="", mapTimer=0;
 const format=new Intl.DateTimeFormat(language,{year:"numeric",month:"long"});
 const dayFormat=new Intl.DateTimeFormat(language,{weekday:"short",day:"numeric",month:"short"});
 const weekday=new Intl.DateTimeFormat(language,{weekday:"short"});
 const content=document.getElementById("content"), status=document.getElementById("status");
-const search=document.getElementById("search"), timelineDate=document.getElementById("timeline-date");
+const search=document.getElementById("search");
 const memberFilter=document.getElementById("member");
+const dayInput=document.getElementById("day-input"), monthInput=document.getElementById("month-input"),
+  fromInput=document.getElementById("from-input"), toInput=document.getElementById("to-input");
 const columns=[{{ _("Date") | tojson }},{{ _("Work Order") | tojson }},{{ _("Customer") | tojson }},
   {{ _("Scheduled Start Time") | tojson }},{{ _("Status") | tojson }},{{ _("Team") | tojson }}];
 
 function iso(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");}
+function parseDay(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||""))return null;const d=new Date(value+"T12:00");return isNaN(d)?null:d;}
+function monthKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+function parseMonth(value){const m=/^(\d{4})-(\d{2})$/.exec(value||"");if(!m)return null;return new Date(+m[1],+m[2]-1,1);}
+function lastDay(year,month){return new Date(year,month+1,0);}
+function addDays(d,n){const c=new Date(d);c.setDate(c.getDate()+n);return c;}
+function addMonths(d,n){return new Date(d.getFullYear(),d.getMonth()+n,1);}
 function element(tag,text,cls){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;}
+
+// Read the initial filter state from the URL (?view=&mode=&day=/month=/from=&to=&member=&status=&search=).
+(function initFromUrl(){
+  const m=query.get("mode");
+  if(m==="day"||m==="month"||m==="range")state.mode=m;
+  const d=parseDay(query.get("day"));if(d)state.day=d;
+  const mo=parseMonth(query.get("month"));if(mo)state.month=mo;
+  const f=parseDay(query.get("from")),t=parseDay(query.get("to"));
+  if(f)state.from=f;if(t)state.to=t;
+  if(state.from>state.to){const tmp=state.from;state.from=state.to;state.to=tmp;}
+  state.member=query.get("member")||"";
+  state.status=query.get("status")||"";
+  state.search=query.get("search")||"";
+  if(state.mode==="day")state.month=new Date(state.day.getFullYear(),state.day.getMonth(),1);
+  if(state.mode==="month")state.day=new Date(state.month);
+  if(state.mode==="range")state.day=new Date(state.from);
+})();
+
+// The effective date range all four views share, derived from the mode.
+function effectiveRange(){
+  if(state.mode==="day")return{from:new Date(state.day),to:new Date(state.day)};
+  if(state.mode==="month")return{from:new Date(state.month),to:lastDay(state.month.getFullYear(),state.month.getMonth())};
+  return{from:new Date(state.from),to:new Date(state.to)};
+}
+function displayMonth(){const r=effectiveRange();return new Date(r.from.getFullYear(),r.from.getMonth(),1);}
+function rangeChanged(){const r=effectiveRange();return iso(r.from)!==loadedFrom||iso(r.to)!==loadedTo;}
+function writeURL(){
+  const q=new URLSearchParams();
+  q.set("view",view);q.set("mode",state.mode);
+  if(state.mode==="day")q.set("day",iso(state.day));
+  if(state.mode==="month")q.set("month",monthKey(state.month));
+  if(state.mode==="range"){q.set("from",iso(state.from));q.set("to",iso(state.to));}
+  if(state.member)q.set("member",state.member);
+  if(state.status)q.set("status",state.status);
+  if(state.search)q.set("search",state.search);
+  history.replaceState(null,"",location.pathname+"?"+q);
+}
+function updateModeInputs(){
+  for(const b of modeButtons)b.setAttribute("aria-pressed",String(b.dataset.mode===state.mode));
+  document.getElementById("date-day").hidden=state.mode!=="day";
+  document.getElementById("date-month").hidden=state.mode!=="month";
+  document.getElementById("date-range").hidden=state.mode!=="range";
+  dayInput.value=iso(state.day);
+  monthInput.value=monthKey(state.month);
+  fromInput.value=iso(state.from);toInput.value=iso(state.to);
+  if(search.value!==state.search)search.value=state.search;
+  if(status.value!==state.status)status.value=state.status;
+}
+function applyRangeChange(){
+  const r=effectiveRange();
+  if(state.day<r.from||state.day>r.to)state.day=new Date(r.from);
+  updateModeInputs();writeURL();
+  if(rangeChanged())load();else{draw();syncMapSoon();}
+}
+function setMode(m){
+  if(state.mode===m)return;
+  if(m==="month")state.month=new Date(state.day.getFullYear(),state.day.getMonth(),1);
+  if(m==="range"){state.from=new Date(state.day);state.to=new Date(state.day);}
+  state.mode=m;state.day=new Date(effectiveRange().from);
+  applyRangeChange();
+}
+function step(dir){
+  if(state.mode==="day")state.day=addDays(state.day,dir);
+  else if(state.mode==="month"){state.month=addMonths(state.month,dir);state.day=new Date(state.month);}
+  else{const len=Math.round((state.to-state.from)/86400000)+1;state.from=addDays(state.from,dir*len);state.to=addDays(state.to,dir*len);state.day=new Date(state.from);}
+  applyRangeChange();
+}
+function goToday(){state.mode="day";state.day=new Date(today);state.month=new Date(today.getFullYear(),today.getMonth(),1);applyRangeChange();}
+
+// Pass the shared state to the map iframe via URL params and reload it
+// only when the params actually changed. The map page reads them on load
+// and initialises its own filter panel from them.
+function syncMap(){
+  if(view!=="map")return;
+  const r=effectiveRange();
+  const params=new URLSearchParams({from_date:iso(r.from),to_date:iso(r.to),
+    include_open:state.status==="Closed"?"0":"1",
+    include_completed:state.status===""?"1":(state.status==="Closed"?"1":"0")});
+  if(state.member)params.set("member",state.member);
+  if(state.search.trim())params.set("search",state.search.trim());
+  const url="/installations/schedule-map?"+params.toString();
+  const frame=document.querySelector("#map-view iframe");
+  if(frame.dataset.synced!==url){frame.src=url;frame.dataset.synced=url;}
+}
+function syncMapSoon(){clearTimeout(mapTimer);mapTimer=setTimeout(syncMap,400);}
+
 function card(order){
   const box=element("div",null,"card"), link=element("a",order.customer||order.name);
   link.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.name);
@@ -67,7 +170,7 @@ function card(order){
   return box;
 }
 function populateMemberFilter(){
-  const previous=memberFilter.value, seen=new Set(), names=[];
+  const seen=new Set(), names=[];
   for(const order of records)for(const person of order.team||[]){
     if(person.name&&!seen.has(person.name)){seen.add(person.name);names.push(person.name);}
   }
@@ -75,7 +178,8 @@ function populateMemberFilter(){
   memberFilter.replaceChildren();
   const all=element("option",{{ _("All") | tojson }});all.value="";memberFilter.append(all);
   for(const name of names){const opt=element("option",name);opt.value=name;memberFilter.append(opt);}
-  if(previous&&seen.has(previous))memberFilter.value=previous;
+  memberFilter.value=seen.has(state.member)?state.member:"";
+  if(memberFilter.value!==state.member)state.member=memberFilter.value;
 }
 function visible(){
   const term=search.value.trim().toLocaleLowerCase(language);
@@ -112,26 +216,27 @@ function draw(){
   let data=visible();
   if(view==="map")return;
   if(view==="calendar"){
+    const month=displayMonth();
+    content.append(element("h2",format.format(month)));
     const grid=element("div",null,"calendar");
     for(let i=0;i<7;i++)grid.append(element("span",weekday.format(new Date(2026,0,3+i))));
     for(let i=0;i<(month.getDay()+1)%7;i++)grid.append(element("span"));
     for(let i=1;i<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();i++){
       const when=new Date(month.getFullYear(),month.getMonth(),i), key=iso(when);
-      const button=element("button",i);button.type="button";button.setAttribute("aria-pressed",String(iso(day)===key));
+      const button=element("button",i);button.type="button";button.setAttribute("aria-pressed",String(iso(state.day)===key));
       const count=data.filter(o=>o.scheduled_date===key).length;
       if(count)button.append(element("small",new Intl.NumberFormat(language).format(count)));
-      button.onclick=()=>{day=when;draw();content.querySelector('[aria-pressed=true]')?.focus();};grid.append(button);
+      button.onclick=()=>{state.mode="day";state.day=when;applyRangeChange();};grid.append(button);
     }
-    content.append(grid,element("h2",dayFormat.format(day)));
-    const list=element("div",null,"list"), selected=data.filter(o=>o.scheduled_date===iso(day));
+    content.append(grid,element("h2",dayFormat.format(state.day)));
+    const list=element("div",null,"list"), selected=data.filter(o=>o.scheduled_date===iso(state.day));
     selected.forEach(o=>list.append(card(o)));if(!selected.length)list.append(element("p",labels.noDay,"empty"));
     content.append(list);return;
   }
-  if(view==="timeline"){
-    timelineDate.value=iso(day);
-    data=data.filter(order=>order.scheduled_date===iso(day));
+  if(view==="timeline"&&state.mode==="day"){
+    data=data.filter(order=>order.scheduled_date===iso(state.day));
   }
-  if(!data.length){content.append(element("p",view==="timeline"?labels.noDay:labels.noDate,"empty"));return;}
+  if(!data.length){content.append(element("p",view==="timeline"&&state.mode==="day"?labels.noDay:labels.noPeriod,"empty"));return;}
   if(view==="list"){drawGrid(data);return;}
   const grouped=new Map();
   for(const order of data){
@@ -156,39 +261,37 @@ function draw(){
   content.append(lanes);
 }
 async function load() {
+  const r=effectiveRange();
   const marker=++pending, note=document.getElementById("load-status");
-  document.getElementById("month").textContent=format.format(month);
   note.textContent=labels.loading; records=[]; content.replaceChildren();
-  const params=new URLSearchParams({from_date:iso(month),to_date:iso(new Date(month.getFullYear(),month.getMonth()+1,0))});
+  const params=new URLSearchParams({from_date:iso(r.from),to_date:iso(r.to)});
   try{
     const response=await fetch("/api/method/installations.installations.api.schedule_access.calendar_events?"+params,{headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error();const json=await response.json();if(marker!==pending)return;
-    records=json.message||[]; note.textContent=""; populateMemberFilter(); draw();
+    records=json.message||[]; loadedFrom=iso(r.from);loadedTo=iso(r.to);
+    note.textContent=""; populateMemberFilter(); writeURL(); draw(); syncMapSoon();
   }catch{if(marker===pending)note.textContent=labels.error;}
 }
 function show(selected) {
-  view=selected;query.set("view",view);history.replaceState(null,"",location.pathname+"?"+query);
+  view=selected;writeURL();
   for(const button of selectors)button.setAttribute("aria-selected",String(button.dataset.view===view));
   document.getElementById("map-view").hidden=view!=="map";
   document.getElementById("schedule-view").hidden=view==="map";
-  document.getElementById("timeline-day").hidden=view!=="timeline";
-  if(view==="map"){
-    pending++;const frame=document.querySelector("#map-view iframe");if(!frame.hasAttribute("src"))frame.src="/installations/schedule-map";
-  }else load();
+  if(view==="map")syncMap();
+  if(rangeChanged())load();else draw();
 }
 for(const button of selectors)button.onclick=()=>show(button.dataset.view);
-status.onchange=draw;
-memberFilter.onchange=draw;
-search.oninput=draw;
-timelineDate.onchange=()=>{
-  if(!timelineDate.value)return;
-  day=new Date(timelineDate.value+"T12:00");
-  if(day.getMonth()!==month.getMonth()||day.getFullYear()!==month.getFullYear()){
-    month=new Date(day.getFullYear(),day.getMonth(),1);load();
-  }else draw();
-};
-document.getElementById("prev").onclick=()=>{month.setMonth(month.getMonth()-1);day=new Date(month);load();};
-document.getElementById("next").onclick=()=>{month.setMonth(month.getMonth()+1);day=new Date(month);load();};
-document.getElementById("today").onclick=()=>{month=new Date(now.getFullYear(),now.getMonth(),1);day=now;load();};
+for(const button of modeButtons)button.onclick=()=>setMode(button.dataset.mode);
+document.getElementById("prev").onclick=()=>step(-1);
+document.getElementById("next").onclick=()=>step(1);
+document.getElementById("today").onclick=goToday;
+dayInput.onchange=()=>{const d=parseDay(dayInput.value);if(!d)return;state.day=d;applyRangeChange();};
+monthInput.onchange=()=>{const m=parseMonth(monthInput.value);if(!m)return;state.month=m;state.day=new Date(m);applyRangeChange();};
+fromInput.onchange=()=>{const d=parseDay(fromInput.value);if(!d)return;state.from=d;if(state.from>state.to)state.to=new Date(state.from);applyRangeChange();};
+toInput.onchange=()=>{const d=parseDay(toInput.value);if(!d)return;state.to=d;if(state.to<state.from)state.from=new Date(state.to);applyRangeChange();};
+status.onchange=()=>{state.status=status.value;writeURL();draw();syncMapSoon();};
+memberFilter.onchange=()=>{state.member=memberFilter.value;writeURL();draw();syncMapSoon();};
+search.oninput=()=>{state.search=search.value;writeURL();draw();syncMapSoon();};
+updateModeInputs();
 const initial=query.get("view");show(selectors.some(button=>button.dataset.view===initial)?initial:"map");
 </script></body></html>
