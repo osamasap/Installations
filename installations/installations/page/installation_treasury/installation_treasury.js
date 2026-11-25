@@ -14,6 +14,13 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="installation-treasury-page">').appendTo(page.main);
 
+	// One unified virtual table: exactly 3 equal columns (like the
+	// Installations workspace), top-aligned, so the same grid lands in
+	// the same places on every page. Frappe's .grid-col-3 is auto-fill,
+	// which is why the columns drifted per page. (Appended to page.main,
+	// not body, so load()'s body.empty() never removes it.)
+	$("<style>").text(".installation-treasury-page .widget-group .grid-col-3{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}").appendTo(page.main);
+
 	const money = (amount) => format_currency(amount || 0);
 
 	// Same markup Frappe's LinksWidget builds (widgets/links_widget.js).

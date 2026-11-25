@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:1300px;margin:auto;padding:18px}h1{margin:0}
 nav,.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}button,select{font:inherit;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144}button[aria-selected=true],button[aria-pressed=true]{background:#126b5d;color:#fff}
-a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:840px;margin-bottom:15px}.calendar button{min-height:49px;padding:3px}.calendar small{display:block}.calendar button.has-work{background:#e0f2f1;border-color:#7fbdb6}.calendar button.has-work small{font-size:15px;font-weight:700;color:#0f766e}.calendar button.has-work[aria-pressed="true"]{background:#126b5d;color:#fff}.calendar button.has-work[aria-pressed="true"] small{color:#fff}.list{display:grid;gap:6px}
+a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:840px;margin-bottom:15px}.calendar button{min-height:56px;padding:3px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center}.calendar button .day-num{position:absolute;top:2px;inset-inline-start:4px;font-size:12px;font-weight:400;color:#486475}.calendar button[aria-pressed="true"] .day-num{color:#fff}.calendar small{display:block}.calendar button.has-work{background:#e0f2f1;border-color:#7fbdb6}.calendar button.has-work small{font-size:20px;font-weight:700;color:#0f766e}.calendar button.has-work[aria-pressed="true"]{background:#126b5d;color:#fff}.calendar button.has-work[aria-pressed="true"] small{color:#fff}.list{display:grid;gap:6px}
 .card{background:#fff;border:1px solid #cadbe0;padding:9px 13px;border-radius:8px;overflow-wrap:anywhere;transition:transform .08s ease,box-shadow .15s ease}.card a{font-weight:700}.card small{display:block;color:#486475}
 .card:active{transform:scale(.99);box-shadow:0 1px 4px rgba(24,49,68,.18)}
 .grid-table tbody tr:hover{background:#f2f7fa}
@@ -306,7 +306,8 @@ function draw(){
     for(let i=0;i<(month.getDay()+1)%7;i++)grid.append(element("span"));
     for(let i=1;i<=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();i++){
       const when=new Date(month.getFullYear(),month.getMonth(),i), key=iso(when);
-      const button=element("button",i);button.type="button";button.setAttribute("aria-pressed",String(iso(state.day)===key));
+      const button=element("button");button.type="button";button.setAttribute("aria-pressed",String(iso(state.day)===key));
+      button.append(element("span",i,"day-num"));
       const count=data.filter(o=>o.scheduled_date===key).length;
       if(count){button.classList.add("has-work");button.append(element("small",new Intl.NumberFormat(language).format(count)));}
       button.onclick=()=>{state.mode="day";state.day=when;applyRangeChange();};grid.append(button);
