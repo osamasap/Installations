@@ -427,14 +427,6 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     // the map was created) before fitting, or the fit computes a stale zoom.
     map.invalidateSize();
     fitToMarkers(orders);
-    // TEMPORARY diagnostic (remove after the fit is verified): expose the
-    // zoom, the bounds-zoom the fit computed, and the map size in the
-    // page title so a read-only check can see them.
-    var _b = orders.length ? L.latLngBounds(orders.map(function (o) { return [o.lat, o.lng]; })) : null;
-    document.title = "map z" + map.getZoom() +
-      " bz" + (_b ? map.getBoundsZoom(_b, false, [60, 60]).toFixed(2) : "-") +
-      " maxz" + map.getMaxZoom() +
-      " size" + map.getSize().x + "x" + map.getSize().y + " n" + orders.length;
   }
 
   function fetchOrders() {
