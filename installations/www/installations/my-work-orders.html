@@ -55,6 +55,10 @@
   input[type="file"] { font-size: 15px; margin: 4px 0; }
   .photo-preview { max-width: 100%; border-radius: 10px; margin-top: 8px; }
   .hint { font-size: 13px; color: #6b7280; margin: 4px 0 0; }
+  .material-row { display: flex; gap: 8px; margin: 6px 0; }
+  .material-row input[type="text"] { flex: 2; min-width: 0; }
+  .material-row input[type="number"] { flex: 1; min-width: 0; }
+  .material-row button { flex-shrink: 0; border: 1px solid #d1d5db; background: #fff; border-radius: 10px; font-size: 18px; padding: 0 12px; cursor: pointer; }
   #msg { font-size: 15px; margin: 12px 0; min-height: 20px; }
   #msg.ok { color: #0f766e; }
   #msg.err { color: #b91c1c; }
@@ -67,7 +71,6 @@
     <label>{{ _("From Date") }}<input id="orders_from" type="date"></label>
     <label>{{ _("To Date") }}<input id="orders_to" type="date"></label>
     <button id="orders_filter" type="button">{{ _("Apply") }}</button>
-    <a href="/installations/calendar">{{ _("Work Order Calendar") }}</a>
     <a href="/installations/warehouse">{{ _("Installation Warehouse") }}</a>
     <a href="/installations/treasury">{{ _("Installation Treasury") }}</a>
     <a href="/app/installation-expense-request">{{ _("Installation Expense Requests") }}</a>
@@ -98,6 +101,9 @@
     <textarea id="f_work_done" placeholder="What was installed / done?"></textarea>
     <label class="field" for="f_materials">{{ _("Materials used") }}</label>
     <textarea id="f_materials" placeholder="e.g. 1.5 m copper pipes"></textarea>
+    <div id="materials_rows"></div>
+    <button class="btn btn-ghost" id="add_material_btn" type="button">{{ _("Add material") }}</button>
+    <p class="hint">{{ _("Materials are recorded as item and quantity, and checked against the team custody warehouse on save.") }}</p>
     <label class="field" for="f_notes">{{ _("Technician notes") }}</label>
     <textarea id="f_notes" placeholder="Anything the manager should know"></textarea>
     <label class="field" for="f_photo">{{ _("Photo") }}</label>
@@ -107,7 +113,8 @@
     <button class="btn btn-primary" id="save_btn" type="button">{{ _("Save Work") }}</button>
 
     <div class="section-title">{{ _("Finish the job") }}</div>
-    <p class="hint">{{ _("Closing marks the work order as \"Done - Pending Approval\". Your manager reviews the work and closes it.") }}</p>
+    <p class="hint">{{ _("Start the work first, then closing marks the work order as \"Done - Pending Approval\". Your manager reviews the work and closes it.") }}</p>
+    <button class="btn btn-primary" id="start_btn" type="button">{{ _("Start Work") }}</button>
     <button class="btn btn-close" id="close_btn" type="button">{{ _("Close Work Order") }}</button>
     <button class="btn" id="expense_btn" type="button">{{ _("Request Expense") }}</button>
     <div id="msg"></div>
@@ -362,9 +369,16 @@ function renderDetail(d) {
     img.alt = {{ _("Work photo") | tojson }};
     holder.appendChild(img);
   }
-  var done = (d.status === "Done - Pending Approval" || d.status === "Closed" || d.status === "Cancelled");
-  document.getElementById("close_btn").disabled = done;
-  document.getElementById("close_btn").textContent = done ? ({{ _("Work order is ") | tojson }} + d.status) : {{ _("Close Work Order") | tojson }};
+  // The workflow only allows closing from In Progress ("Finish Work"):
+  // an Open/Assigned order must be started first.
+  var canClose = d.status === "In Progress";
+  document.getElementById("close_btn").disabled = !canClose;
+  document.getElementById("close_btn").textContent = canClose ? {{ _("Close Work Order") | tojson }} : ({{ _("Work order is ") | tojson }} + d.status);
+  var canStart = (d.status === "Open" || d.status === "Assigned");
+  var startBtn = document.getElementById("start_btn");
+  startBtn.classList.toggle("hidden", !canStart);
+  startBtn.disabled = !canStart;
+  renderMaterialRows(currentWork ? (currentWork.materials_used_rows || []) : []);
   showMsg("");
   listView.classList.add("hidden");
   detailView.classList.remove("hidden");
@@ -394,6 +408,50 @@ function uploadPhoto(workOrderName) {
     }); });
 }
 
+function addMaterialRow(item_code, qty) {
+  var host = document.getElementById("materials_rows");
+  var row = document.createElement("div");
+  row.className = "material-row";
+  var item = document.createElement("input");
+  item.type = "text";
+  item.placeholder = {{ _("Item code") | tojson }};
+  item.value = item_code || "";
+  item.setAttribute("aria-label", {{ _("Item code") | tojson }});
+  var q = document.createElement("input");
+  q.type = "number";
+  q.inputMode = "decimal";
+  q.step = "0.01";
+  q.min = "0.01";
+  q.placeholder = {{ _("Qty") | tojson }};
+  q.value = qty == null ? "" : qty;
+  q.setAttribute("aria-label", {{ _("Qty") | tojson }});
+  var remove = document.createElement("button");
+  remove.type = "button";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", {{ _("Remove material") | tojson }});
+  remove.addEventListener("click", function () { row.remove(); });
+  row.append(item, q, remove);
+  host.appendChild(row);
+}
+
+function renderMaterialRows(rows) {
+  var host = document.getElementById("materials_rows");
+  host.replaceChildren();
+  (rows || []).forEach(function (r) { addMaterialRow(r.item_code, r.qty); });
+  if (!rows || !rows.length) addMaterialRow("", null);
+}
+
+function materialRows() {
+  var rows = [];
+  document.querySelectorAll("#materials_rows .material-row").forEach(function (row) {
+    var inputs = row.querySelectorAll("input");
+    var item_code = inputs[0].value.trim();
+    var qty = parseFloat(inputs[1].value);
+    if (item_code && qty > 0) rows.push({ item_code: item_code, qty: qty });
+  });
+  return rows;
+}
+
 function saveReport() {
   var btn = document.getElementById("save_btn");
   btn.disabled = true;
@@ -402,6 +460,7 @@ function saveReport() {
     work_order: current.name,
     work_done: document.getElementById("f_work_done").value,
     materials_used: document.getElementById("f_materials").value,
+    materials_used_rows: materialRows(),
     technician_notes: document.getElementById("f_notes").value,
   }).then(function (saved) {
     return uploadPhoto(current.name).then(function (fileUrl) {
@@ -416,6 +475,19 @@ function saveReport() {
   }).then(renderDetail)
   .catch(function (err) { showMsg(err.message, false); })
   .finally(function () { btn.disabled = false; });
+}
+
+function startWork() {
+  var btn = document.getElementById("start_btn");
+  btn.disabled = true;
+  showMsg({{ _("Starting…") | tojson }}, true);
+  apiPost("start_work_order", { work_order: current.name })
+    .then(function (res) {
+      showMsg({{ _("Work started.") | tojson }}, true);
+      return apiGet("get_work_order_detail?work_order=" + encodeURIComponent(current.name));
+    })
+    .then(renderDetail)
+    .catch(function (err) { showMsg(err.message, false); btn.disabled = false; });
 }
 
 function closeOrder() {
@@ -438,6 +510,8 @@ document.getElementById("back_btn").addEventListener("click", function () {
   loadList();
 });
 document.getElementById("save_btn").addEventListener("click", saveReport);
+document.getElementById("add_material_btn").addEventListener("click", function () { addMaterialRow("", null); });
+document.getElementById("start_btn").addEventListener("click", startWork);
 document.getElementById("close_btn").addEventListener("click", closeOrder);
 document.getElementById("expense_btn").addEventListener("click", function () {
   window.open("/app/installation-expense-request/new-installation-expense-request?work_order=" + encodeURIComponent(current.name), "_blank");

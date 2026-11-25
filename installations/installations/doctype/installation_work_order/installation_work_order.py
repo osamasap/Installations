@@ -83,7 +83,7 @@ class InstallationWorkOrder(Document):
 			for row in previous.used_parts:
 				if row.name in complete and current.get(row.name) != (row.item_code, row.qty):
 					frappe.throw(_("Cancel the stock entry before changing a posted usage row."))
-		self.validate_materials_used()
+		self.validate_used_parts()
 		from installations.installations.api.visit_summary import update_service_prices
 
 		update_service_prices(self)
@@ -103,9 +103,14 @@ class InstallationWorkOrder(Document):
 				complete = posted_rows(self.name)
 				if any(row.name not in complete for row in self.used_parts):
 					frappe.throw(_("Post the recorded used parts before closing."))
-			if self.status == "Closed" and self.installation_job_type:
+			if self.status == "Closed":
+				# Approval is required to close, whatever the job type:
+				# the old check only applied when installation_job_type
+				# was set, so an order with an empty job type could be
+				# closed without any approval.
 				if not self.get("work_approved"):
 					frappe.throw(_("Approve the work before closing."))
+				self.validate_close_requirements()
 		if self.status == "Done - Pending Approval" and self.has_value_changed("status"):
 			# The technician must describe the work done (in the Work Done
 			# field on this Work Order) before marking the order done.
@@ -122,26 +127,65 @@ class InstallationWorkOrder(Document):
 		self.set_onload("visit_summary", visit_summary(self))
 		self.set_onload("collection_options", collection_options(self))
 
-	def validate_materials_used(self):
-		"""Each used material must be available in the team custody warehouse.
+	def validate_close_requirements(self):
+		"""Extra gates for closing (on top of approval, custody-zero and
+		posted used parts, checked by the caller).
+
+		- A submitted Sales Invoice must exist for the Work Order, unless
+		  a manager explicitly ticked Close Without Invoice.
+		- No unsettled draft Field Receipt may remain: money the collector
+		  still holds must be settled before the order closes.
+		"""
+		if not self.get("close_without_invoice"):
+			has_invoice = frappe.db.exists(
+				"Sales Invoice",
+				{"custom_installation_work_order": self.name, "docstatus": 1, "is_return": 0},
+			)
+			if not has_invoice and self.get("sales_invoice"):
+				has_invoice = (
+					frappe.db.get_value("Sales Invoice", self.sales_invoice, "docstatus") == 1
+				)
+			if not has_invoice and self.get("sales_order"):
+				has_invoice = frappe.db.exists(
+					"Sales Invoice Item", {"sales_order": self.sales_order, "docstatus": 1}
+				)
+			if not has_invoice:
+				frappe.throw(
+					_(
+						"Link a submitted Sales Invoice to this work order, "
+						"or tick Close Without Invoice, before closing."
+					)
+				)
+		unsettled = frappe.get_all(
+			"Installation Field Receipt",
+			filters={"work_order": self.name, "docstatus": 0},
+			limit_page_length=1,
+		)
+		if unsettled:
+			frappe.throw(
+				_("Settle the draft field receipts for this work order before closing.")
+			)
+
+	def validate_used_parts(self):
+		"""Each used part must be available in the team custody warehouse.
 
 		The custody warehouse (parts_custody_warehouse, from Settings) is the
-		warehouse the team draws from. A material row is only allowed when
-		the item is a stock item present in that warehouse with at least
-		the requested quantity (Bin actual_qty). Quantities of the same
-		item across rows are summed before comparing.
+		warehouse the team draws from. A part row is only allowed when the
+		item is a stock item present in that warehouse with at least the
+		requested quantity (Bin actual_qty). Quantities of the same item
+		across rows are summed before comparing.
 
 		This validates availability only: it does NOT deduct stock. Stock
-		is deducted only by posting a consumption Stock Entry (the same
-		manual pattern as used_parts), so posting remains a separate step.
+		is deducted only by posting a consumption Stock Entry, so posting
+		remains a separate step.
 		"""
-		rows = self.get("materials_used", [])
+		rows = self.get("used_parts", [])
 		if not rows:
 			return
 		custody = self.get("parts_custody_warehouse")
 		if not custody:
 			frappe.throw(
-				_("Set the team custody warehouse in Installation Settings before adding used materials."),
+				_("Set the team custody warehouse in Installation Settings before adding used parts."),
 				title=_("Custody warehouse required"),
 			)
 		from frappe.utils import flt
@@ -150,15 +194,15 @@ class InstallationWorkOrder(Document):
 		needed = {}
 		for row in rows:
 			if not row.get("item_code"):
-				frappe.throw(_("Select an item in every used material row."))
+				frappe.throw(_("Select an item in every used part row."))
 			if flt(row.get("qty")) <= 0:
-				frappe.throw(_("Enter a positive quantity in every used material row."))
+				frappe.throw(_("Enter a positive quantity in every used part row."))
 			needed[row.item_code] = needed.get(row.item_code, 0) + flt(row.qty)
 		for item_code, qty in needed.items():
 			if not frappe.db.get_value("Item", item_code, "is_stock_item"):
 				frappe.throw(
 					_("Item {0} is not a stock item.").format(item_code),
-					title=_("Used material"),
+					title=_("Used part"),
 				)
 			available = frappe.db.get_value(
 				"Bin", {"item_code": item_code, "warehouse": custody}, "actual_qty"

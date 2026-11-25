@@ -1,0 +1,263 @@
+[
+ {
+  "docstatus": 0,
+  "doctype": "Workflow",
+  "document_type": "Installation Work Order",
+  "is_active": 1,
+  "modified": "2026-11-25 00:00:00.000000",
+  "modified_by": "Administrator",
+  "module": "Installations",
+  "name": "Installation Work Order",
+  "override_status": 0,
+  "send_email_alert": 0,
+  "states": [
+   {
+    "allow_edit": "Installation Manager",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "Open",
+    "update_field": "",
+    "update_value": ""
+   },
+   {
+    "allow_edit": "Installation Manager",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "Assigned",
+    "update_field": "",
+    "update_value": ""
+   },
+   {
+    "allow_edit": "Installation Technician",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "In Progress",
+    "update_field": "",
+    "update_value": ""
+   },
+   {
+    "allow_edit": "Installation Manager",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "Done - Pending Approval",
+    "update_field": "",
+    "update_value": ""
+   },
+   {
+    "allow_edit": "System Manager",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "Closed",
+    "update_field": "",
+    "update_value": ""
+   },
+   {
+    "allow_edit": "System Manager",
+    "doc_status": "0",
+    "doctype": "Workflow Document State",
+    "message": "",
+    "state": "Cancelled",
+    "update_field": "",
+    "update_value": ""
+   }
+  ],
+  "transitions": [
+   {
+    "action": "Assign",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Assigned",
+    "state": "Open"
+   },
+   {
+    "action": "Assign",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Assigned",
+    "state": "Open"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Technician",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Open"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Open"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Open"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Technician",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Assigned"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Assigned"
+   },
+   {
+    "action": "Start Work",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Assigned"
+   },
+   {
+    "action": "Finish Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Technician",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Done - Pending Approval",
+    "state": "In Progress"
+   },
+   {
+    "action": "Finish Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Done - Pending Approval",
+    "state": "In Progress"
+   },
+   {
+    "action": "Finish Work",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Done - Pending Approval",
+    "state": "In Progress"
+   },
+   {
+    "action": "Return Work",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Done - Pending Approval"
+   },
+   {
+    "action": "Return Work",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Done - Pending Approval"
+   },
+   {
+    "action": "Close",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Closed",
+    "state": "Done - Pending Approval"
+   },
+   {
+    "action": "Close",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Closed",
+    "state": "Done - Pending Approval"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "Open"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "Open"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "Assigned"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "Assigned"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "In Progress"
+   },
+   {
+    "action": "Cancel",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "Cancelled",
+    "state": "In Progress"
+   }
+  ],
+  "workflow_name": "Installation Work Order",
+  "workflow_state_field": "status"
+ }
+]

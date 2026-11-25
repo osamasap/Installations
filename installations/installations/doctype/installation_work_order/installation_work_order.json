@@ -31,7 +31,6 @@
   "tab_technicians_work",
   "work_done",
   "materials_used_legacy",
-  "materials_used",
   "photos",
   "technician_notes",
   "execution_date",
@@ -48,6 +47,7 @@
   "installation_count_override",
   "collection_target_set",
   "collection_target",
+  "close_without_invoice",
   "installation_company",
   "installation_cost_center"
  ],
@@ -153,7 +153,8 @@
    "label": "Status",
    "options": "Open\nAssigned\nIn Progress\nDone - Pending Approval\nClosed\nCancelled",
    "reqd": 1,
-   "idx": 13
+   "idx": 13,
+   "read_only": 1
   },
   {
    "fieldtype": "Section Break",
@@ -281,79 +282,71 @@
    "depends_on": "eval:doc.materials_used_legacy"
   },
   {
-   "fieldname": "materials_used",
-   "fieldtype": "Table",
-   "label": "Materials Used",
-   "options": "Installation Used Material",
-   "description": "Materials used from the team custody warehouse. Each item must be available in the custody warehouse.",
-   "idx": 33
-  },
-  {
    "fieldtype": "Column Break",
    "fieldname": "column_break_tech_1",
-   "idx": 34
+   "idx": 33
   },
   {
    "fieldname": "technician_notes",
    "fieldtype": "Text",
    "label": "Technician Notes",
    "description": "Optional extra notes (not a substitute for the Work Done description above).",
-   "idx": 35
+   "idx": 34
   },
   {
    "fieldtype": "Section Break",
    "fieldname": "section_break_tech_2",
    "label": "",
-   "idx": 36
+   "idx": 35
   },
   {
    "fieldname": "execution_date",
    "label": "Execution Date",
    "fieldtype": "Date",
-   "idx": 37
+   "idx": 36
   },
   {
    "fieldtype": "Column Break",
    "fieldname": "column_break_tech_3",
-   "idx": 38
+   "idx": 37
   },
   {
    "fieldname": "photos",
    "fieldtype": "Attach Image",
    "label": "Photos",
-   "idx": 39
+   "idx": 38
   },
   {
    "fieldtype": "Section Break",
    "fieldname": "section_break_tech_4",
    "label": "",
-   "idx": 40
+   "idx": 39
   },
   {
    "fieldname": "execution_quantities",
    "label": "Execution Quantities",
    "fieldtype": "Table",
    "options": "Installation Execution Quantity",
-   "idx": 41
+   "idx": 40
   },
   {
    "fieldname": "tab_spare_parts",
    "fieldtype": "Tab Break",
    "label": "Spare Parts",
-   "idx": 42
+   "idx": 41
   },
   {
    "fieldname": "requested_parts",
    "label": "Request Spare Parts",
    "fieldtype": "Table",
    "options": "Installation Requested Part",
-   "idx": 43
+   "idx": 42
   },
   {
    "fieldname": "parts_summary",
    "label": "Spare Parts",
    "fieldtype": "HTML",
-   "idx": 44
+   "idx": 43
   },
   {
    "fieldname": "parts_source_warehouse",
@@ -361,12 +354,12 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 45
+   "idx": 44
   },
   {
    "fieldtype": "Column Break",
    "fieldname": "column_break_parts_1",
-   "idx": 46
+   "idx": 45
   },
   {
    "fieldname": "parts_custody_warehouse",
@@ -374,39 +367,41 @@
    "fieldtype": "Link",
    "options": "Warehouse",
    "read_only": 1,
-   "idx": 47
+   "idx": 46
   },
   {
    "fieldtype": "Section Break",
    "fieldname": "section_break_parts_2",
    "label": "",
-   "idx": 48
+   "idx": 47
   },
   {
    "fieldname": "used_parts",
    "label": "Parts Used During Work",
    "fieldtype": "Table",
    "options": "Installation Used Part",
-   "idx": 49
+   "idx": 48
   },
   {
    "fieldname": "tab_close",
    "fieldtype": "Tab Break",
    "label": "Close",
-   "idx": 50
+   "idx": 49
   },
   {
    "fieldname": "installation_count_override",
    "label": "Planned Installations Override",
    "fieldtype": "Int",
    "non_negative": 1,
-   "idx": 51
+   "idx": 50,
+   "permlevel": 1
   },
   {
    "fieldname": "collection_target_set",
    "label": "Set Collection Target Before Invoice",
    "fieldtype": "Check",
-   "idx": 52
+   "idx": 51,
+   "permlevel": 1
   },
   {
    "fieldname": "collection_target",
@@ -415,6 +410,15 @@
    "non_negative": 1,
    "depends_on": "eval:doc.collection_target_set",
    "mandatory_depends_on": "eval:doc.collection_target_set",
+   "idx": 52,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "close_without_invoice",
+   "fieldtype": "Check",
+   "label": "Close Without Invoice",
+   "description": "Manager override: close this work order without a submitted Sales Invoice.",
+   "permlevel": 1,
    "idx": 53
   },
   {
@@ -488,6 +492,18 @@
    "share": 1,
    "write": 1,
    "role": "Installation Technician"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Installation Manager",
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

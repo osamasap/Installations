@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 
 
 def execute(filters=None):
@@ -56,6 +57,9 @@ def execute(filters=None):
 	)
 
 	columns.append({"label": "Approved Devices", "fieldname": "approved_devices", "fieldtype": "Int", "width": 130})
+	# Closed devices, folded in from the former "Installation Closed
+	# Devices" report: approved quantities on Closed work orders only.
+	columns.append({"label": "Closed Devices", "fieldname": "closed_devices", "fieldtype": "Int", "width": 130})
 	quantities = frappe.db.sql(
 		"""
 		SELECT member.name AS member_id, member.member_name, qty.role,
@@ -87,10 +91,28 @@ def execute(filters=None):
 			lookup[key].commission = execution.commission
 	for row in data:
 		row.setdefault("approved_devices", 0)
+		row.setdefault("closed_devices", 0)
+	from installations.installations.api.management_reports import ROLES, performance
+
+	closed_rows = performance(filters.get("from_date"), filters.get("to_date"), closed_only=True)
+	closed_totals = {role: 0 for role in ROLES}
+	for row in closed_rows:
+		closed_totals[row.role] = closed_totals.get(row.role, 0) + int(row.qty)
+		key = (row.team_member, row.role)
+		if key in lookup:
+			lookup[key].closed_devices = int(lookup[key].get("closed_devices") or 0) + int(row.qty)
+		else:
+			lookup[key] = frappe._dict(member_id=row.team_member, team_member=row.member_name,
+				role=row.role, assigned=0, completed=0, still_open=0,
+				approved_devices=0, closed_devices=int(row.qty))
+			data.append(lookup[key])
+	message = _("Devices in closed orders — Technician: {0}, Driver: {1}, Assistant: {2}.").format(
+		closed_totals.get("Technician", 0), closed_totals.get("Driver", 0),
+		closed_totals.get("Assistant", 0))
 	chart = {"type": "bar", "data": {
 		"labels": [row.team_member for row in data],
 		"datasets": [{"name": role, "values": [
 			row.approved_devices if row.role == role else 0 for row in data
 		]} for role in ("Technician", "Driver", "Assistant")],
 	}}
-	return columns, data, None, chart
+	return columns, data, message, chart

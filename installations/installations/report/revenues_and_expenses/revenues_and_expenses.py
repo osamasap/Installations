@@ -224,7 +224,7 @@ def execute(filters=None):
             "width": 170,
         },
         {"label": _("Collectors"), "fieldname": "collectors", "fieldtype": "Data", "width": 180},
-        {"label": _("Revenue"), "fieldname": "revenue", "fieldtype": "Currency", "width": 130},
+        {"label": _("Cash-Collected Revenue"), "fieldname": "revenue", "fieldtype": "Currency", "width": 130},
         {"label": _("Parts Cost"), "fieldname": "parts", "fieldtype": "Currency", "width": 130},
         {"label": _("Labor Cost"), "fieldname": "labor", "fieldtype": "Currency", "width": 130},
         {"label": _("Crew Compensation"), "fieldname": "compensation", "fieldtype": "Currency", "width": 140},

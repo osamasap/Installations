@@ -81,9 +81,9 @@
  },
  {
   "doctype": "Dashboard Chart",
-  "chart_name": "Completed Installation Devices by Role",
+  "chart_name": "Technician Performance",
   "chart_type": "Report",
-  "report_name": "Installation Closed Devices",
+  "report_name": "Technician Performance",
   "use_report_chart": 1,
   "type": "Bar",
   "filters_json": "{}",

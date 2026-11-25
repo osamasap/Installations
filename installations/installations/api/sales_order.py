@@ -6,24 +6,25 @@ from installations.installations.api.invoice import _customer_phone_and_address
 INSTALLATION_SERVICE_ITEM = "Ser_001"
 INSTALLATION_BUNDLES = {"\u062a\u0643\u064a\u064a\u0641 \u0647\u0627\u064a\u0631 1.5 \u062d\u0635\u0627\u0646"}
 
+# Commercial customers never get an automatic Work Order from a Sales
+# Order: their orders are delivered by the dealer/trader, not installed
+# by our team. The Customer Group is the source of truth for customer
+# type (Osama's choice, 2026-11-25): the group "Commercial" — or any
+# group name containing "Commercial" / "تجاري" — skips auto-creation.
+# A manager can still create one manually with create_work_order_manually
+# when an exception is needed.
+COMMERCIAL_GROUP_MARKERS = ("commercial", "تجاري")
 
-def create_work_order(doc, method=None):
-    has_installation_service = any(
-        item.item_code == INSTALLATION_SERVICE_ITEM for item in doc.items
-    )
-    has_installation_bundle = any(
-        row.parent_item in INSTALLATION_BUNDLES for row in doc.get("packed_items", [])
-    )
-    if doc.docstatus != 1 or not (has_installation_service or has_installation_bundle):
-        return
 
-    # Serialize retries for the same source document.
-    frappe.db.get_value("Sales Order", doc.name, "name", for_update=True)
-    if frappe.db.exists("Installation Work Order", {"sales_order": doc.name}):
-        return
+def _is_commercial_customer_group(customer_group):
+    group = (customer_group or "").strip().lower()
+    return any(marker in group for marker in COMMERCIAL_GROUP_MARKERS)
 
+
+def _build_work_order_doc(doc):
+    """The Installation Work Order document for a Sales Order."""
     phone, address, location = _customer_phone_and_address(doc.customer)
-    frappe.get_doc({
+    return {
         "doctype": "Installation Work Order",
         "customer": doc.customer,
         "sales_order": doc.name,
@@ -43,7 +44,54 @@ def create_work_order(doc, method=None):
             }
             for row in doc.get("packed_items", [])
         ],
-    }).insert(ignore_permissions=True)
+    }
+
+
+def create_work_order(doc, method=None):
+    has_installation_service = any(
+        item.item_code == INSTALLATION_SERVICE_ITEM for item in doc.items
+    )
+    has_installation_bundle = any(
+        row.parent_item in INSTALLATION_BUNDLES for row in doc.get("packed_items", [])
+    )
+    if doc.docstatus != 1 or not (has_installation_service or has_installation_bundle):
+        return
+
+    # Commercial customer (Customer Group "Commercial"): no automatic
+    # Work Order. The dealer handles delivery; our team does not install.
+    if _is_commercial_customer_group(doc.get("customer_group")):
+        return
+
+    # Serialize retries for the same source document.
+    frappe.db.get_value("Sales Order", doc.name, "name", for_update=True)
+    if frappe.db.exists("Installation Work Order", {"sales_order": doc.name}):
+        return
+
+    frappe.get_doc(_build_work_order_doc(doc)).insert(ignore_permissions=True)
+
+
+@frappe.whitelist()
+def create_work_order_manually(sales_order):
+    """Manually create a Work Order for a Sales Order.
+
+    Used for commercial-customer exceptions (and any order the automatic
+    trigger skipped): a manager explicitly asks for a Work Order even
+    though no automatic one was created. The Sales Order must be
+    submitted and must not already have a Work Order. Unlike the
+    automatic trigger, this does not require the installation service
+    item or the bundle — the manager's explicit request is the intent.
+    """
+    doc = frappe.get_doc("Sales Order", sales_order)
+    if doc.docstatus != 1:
+        frappe.throw(frappe._("Submit the Sales Order before creating a work order."))
+    frappe.db.get_value("Sales Order", doc.name, "name", for_update=True)
+    if frappe.db.exists("Installation Work Order", {"sales_order": doc.name}):
+        frappe.throw(
+            frappe._("This Sales Order already has a work order.")
+        )
+    work_order = frappe.get_doc(_build_work_order_doc(doc))
+    work_order.insert(ignore_permissions=False)
+    return {"work_order": work_order.name}
 
 
 def cancel_work_orders(doc, method=None):

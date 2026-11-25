@@ -154,6 +154,18 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         frappe.throw(_("Choose an enabled mode of payment."))
     if flt(amount) <= 0:
         frappe.throw(_("Enter a positive collected amount."))
+    # Over-collection: the new receipt must not push the total collected
+    # past the amount to collect (invoice outstanding / collection target
+    # / sales order estimate, whichever the summary uses). When the amount
+    # to collect is unknown (None) or zero, there is no target to check
+    # against, so the receipt is allowed as-is — never clamped silently.
+    summary = visit_summary(work)
+    due = summary["amount_to_collect"]
+    if due:
+        if flt(amount) + flt(summary["amount_received"]) > flt(due):
+            frappe.throw(
+                _("Collected amount cannot exceed the amount due ({0}).").format(due)
+            )
     receipt = frappe.get_doc({
         "doctype": "Installation Field Receipt", "work_order": work.name,
         "collector": collector, "amount": amount, "mode_of_payment": mode_of_payment,

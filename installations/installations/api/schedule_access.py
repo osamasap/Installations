@@ -173,3 +173,52 @@ def order_query(user=None):
 def order_permission(doc, user=None, permission_type=None, **kwargs):
     allowed = get_allowed_work_order_names(user)
     return allowed is None or doc.name in allowed
+
+
+def receipt_query(user=None):
+    """Row-level scoping for Installation Field Receipt, mirroring the
+    Work Order scoping: managers see all; Accounts see receipts of Work
+    Orders in their company scope; team members and area responsibles
+    see receipts of the Work Orders they may see."""
+    user = user or frappe.session.user
+    if _is_manager(user):
+        return ""
+    from installations.installations.api.expense_requests import company_scope, finance
+
+    if finance(user):
+        companies = company_scope(user)
+        if not companies:
+            return "1 = 0"
+        company_list = ", ".join(frappe.db.escape(company) for company in companies)
+        return (
+            "`tabInstallation Field Receipt`.`work_order` in ("
+            "select `name` from `tabInstallation Work Order` "
+            f"where `installation_company` in ({company_list}))"
+        )
+    allowed = get_allowed_work_order_names(user)
+    if allowed is None:
+        return ""
+    if not allowed:
+        return "1 = 0"
+    names = ", ".join(frappe.db.escape(name) for name in allowed)
+    return "`tabInstallation Field Receipt`.`work_order` in (" + names + ")"
+
+
+def receipt_permission(doc, user=None, permission_type=None, **kwargs):
+    """Document-level permission for Installation Field Receipt.
+
+    Same scoping as receipt_query, plus a technician may always see a
+    receipt they created themselves (mirrors the DocType's if_owner).
+    """
+    user = user or frappe.session.user
+    if _is_manager(user):
+        return True
+    from installations.installations.api.expense_requests import company_scope, finance
+
+    if finance(user):
+        company = frappe.db.get_value(
+            "Installation Work Order", doc.work_order, "installation_company"
+        )
+        return company in company_scope(user)
+    allowed = get_allowed_work_order_names(user)
+    return (allowed is not None and doc.work_order in allowed) or doc.owner == user

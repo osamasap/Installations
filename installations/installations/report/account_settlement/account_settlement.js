@@ -1,4 +1,4 @@
-frappe.query_reports["Collector Outstanding"] = {
+frappe.query_reports["Account Settlement"] = {
 	onload: function(report) {
 		report.page.add_inner_button(__("Reconcile Collector"), function() {
 			open_reconcile_dialog(report);

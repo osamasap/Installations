@@ -12,6 +12,6 @@ def get_context(context):
 	if frappe.session.user == "Guest":
 		frappe.redirect("/login?redirect-to=/installations/schedule")
 
-	context.title = "Detailed Map"
+	context.title = "Installation Schedule"
 	context.csrf_token = frappe.sessions.get_csrf_token()
 	return context

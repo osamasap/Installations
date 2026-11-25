@@ -8,17 +8,23 @@ frappe.ui.form.on("Installation Work Order", {
 
 		// Status action buttons FIRST: they must appear even if a summary
 		// panel below fails to render, so they are added before any
-		// rendering that could throw.
+		// rendering that could throw. The status field is read-only: the
+		// Installation Work Order Workflow drives it, so every button
+		// below runs a workflow action (frappe.model.workflow.apply_workflow)
+		// instead of setting the status directly.
+		if (!frm.is_new() && frm.doc.status === "Open" && supervisor) {
+			frm.add_custom_button(__("Assign"), () => {
+				apply_workflow_action(frm, "Assign");
+			});
+		}
 		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Start Work"), () => {
-				frm.set_value("status", "In Progress");
-				frm.save();
+				apply_workflow_action(frm, "Start Work");
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "In Progress") {
 			frm.add_custom_button(__("Finish Work"), () => {
-				frm.set_value("status", "Done - Pending Approval");
-				frm.save();
+				apply_workflow_action(frm, "Finish Work");
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor && !frm.doc.work_approved) {
@@ -28,10 +34,18 @@ frappe.ui.form.on("Installation Work Order", {
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor) {
-			frm.add_custom_button(__("Return Work"), () => {
+			frm.add_custom_button(__("Return Work"), async () => {
+				// apply_workflow reloads the document from the database,
+				// discarding unsaved changes, so the approval reset is
+				// saved first and the workflow action runs after it.
 				frm.set_value("work_approved", 0);
-				frm.set_value("status", "In Progress");
-				frm.save();
+				await frm.save();
+				apply_workflow_action(frm, "Return Work");
+			});
+		}
+		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor && frm.doc.work_approved) {
+			frm.add_custom_button(__("Close"), () => {
+				apply_workflow_action(frm, "Close");
 			});
 		}
 		if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
@@ -136,16 +150,32 @@ function bind_team_queries(frm) {
 	team_field.grid.cannot_add_rows = (frm.doc.team || []).length >= 1;
 }
 
-// The Used Materials picker must only list items that actually exist in
+// Run one Workflow action on this Work Order ("Assign", "Start Work",
+// "Finish Work", "Return Work", "Close"). The Workflow drives the
+// status field, which is read-only in the form. After the action the
+// form reloads; a failed action (wrong state, missing role, or a
+// validate() gate such as an unapproved or uninvoiced close) is shown
+// by frappe.call.
+function apply_workflow_action(frm, action) {
+	frappe.call({
+		method: "frappe.model.workflow.apply_workflow",
+		args: { doc: frm.doc, action },
+		callback() {
+			frm.reload_doc();
+		},
+	});
+}
+
+// The Used Parts picker must only list items that actually exist in
 // the team custody warehouse (stock in parts_custody_warehouse), so the
 // technician cannot pick an item the team does not have. The server-side
 // validate() is the backstop (a typed-in value bypasses the picker), so
 // both layers together make the rule airtight. The query reads the
 // warehouse fresh on every open, so it follows a warehouse change.
 function bind_materials_query(frm) {
-	const field = frm.fields_dict.materials_used;
+	const field = frm.fields_dict.used_parts;
 	if (!field || !field.grid) return;
-	frm.set_query("item_code", "materials_used", function () {
+	frm.set_query("item_code", "used_parts", function () {
 		return {
 			query: "installations.installations.api.warehouse.get_custody_items",
 			filters: { warehouse: frm.doc.parts_custody_warehouse || "" },
@@ -434,7 +464,6 @@ async function render_parts_summary(frm) {
         for (const field of ["parts_source_warehouse", "parts_custody_warehouse"]) {
                 frm.set_query(field, () => ({ filters: { is_group: 0, disabled: 0 } }));
         }
-        frm.set_query("item_code", "used_parts", () => ({ filters: { is_stock_item: 1, disabled: 0 } }));
         if (frm.is_new()) {
                 panel.text(__("Save the work order before requesting spare parts."));
                 return;

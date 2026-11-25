@@ -27,7 +27,7 @@
  "idx": 0,
  "is_standard": "Yes",
  "letter_head": null,
- "modified": "2026-11-21 01:21:10.150200",
+ "modified": "2026-11-25 16:25:27.037934",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installations by Status",
@@ -37,7 +37,14 @@
  "ref_doctype": "Installation Work Order",
  "report_name": "Installations by Status",
  "report_type": "Script Report",
- "roles": [],
+ "roles": [
+  {
+   "role": "Installation Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
  "snapshot_report": 0,
  "timeout": 0
 }

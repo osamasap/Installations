@@ -212,6 +212,7 @@ fixtures = [
 	{"dt": "Dashboard", "filters": [["name", "=", "Installations"]]},
 	{"dt": "Dock", "filters": [["name", "=", "installations"]]},
 	{"dt": "Sidebar", "filters": [["name", "=", "Installations"]]},
+	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
 ]
 
@@ -335,8 +336,10 @@ override_doctype_dashboards = {
 permission_query_conditions = {
     "Installation Expense Request": "installations.installations.api.expense_requests.query_permissions",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
+    "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_query",
 }
 has_permission = {
     "Installation Expense Request": "installations.installations.api.expense_requests.document_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
+    "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_permission",
 }

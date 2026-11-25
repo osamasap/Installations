@@ -51,7 +51,7 @@
  "idx": 0,
  "is_standard": "Yes",
  "letter_head": null,
- "modified": "2026-11-21 01:49:04.692071",
+ "modified": "2026-11-25 16:25:27.135583",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Work Order Report",
@@ -61,7 +61,14 @@
  "ref_doctype": "Installation Work Order",
  "report_name": "Work Order Report",
  "report_type": "Script Report",
- "roles": [],
+ "roles": [
+  {
+   "role": "Installation Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
  "snapshot_report": 0,
  "timeout": 0
 }

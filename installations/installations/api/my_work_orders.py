@@ -167,12 +167,13 @@ def get_work_order_detail(work_order):
 	data["work"] = {
 		"work_done": doc.get("work_done"),
 		# The technician page still shows a free-text materials note; that
-		# note now lives in materials_used_legacy. The item/quantity table
-		# (materials_used) is returned separately as rows.
+		# note lives in materials_used_legacy. The item/quantity table
+		# is the single posting table (used_parts) and is returned
+		# separately as rows.
 		"materials_used": doc.get("materials_used_legacy"),
 		"materials_used_rows": [
 			{"item_code": row.item_code, "qty": row.qty}
-			for row in doc.get("materials_used", [])
+			for row in doc.get("used_parts", [])
 		],
 		"photos": doc.get("photos"),
 		"technician_notes": doc.get("technician_notes"),
@@ -200,8 +201,8 @@ def save_work(
 	``materials_used`` (string) is the free-text materials note from the
 	technician page; it is stored in materials_used_legacy. The
 	item/quantity table is set via ``materials_used_rows`` (a list of
-	{item_code, qty} dicts) and is validated against the custody
-	warehouse on save.
+	{item_code, qty} dicts) and is saved into the single posting table
+	``used_parts`` (validated against the custody warehouse on save).
 	"""
 	_require_access(work_order)
 	doc = frappe.get_doc("Installation Work Order", work_order)
@@ -217,19 +218,42 @@ def save_work(
 		# Free-text note from the technician page -> legacy field.
 		doc.set("materials_used_legacy", materials_used)
 	if materials_used_rows is not None:
-		# Item/quantity table rows (validated against custody on save).
+		# Item/quantity table rows (validated against custody on save)
+		# go into the single posting table, used_parts.
 		if isinstance(materials_used_rows, str):
 			import json
 
 			materials_used_rows = json.loads(materials_used_rows)
-		doc.set("materials_used", [])
+		doc.set("used_parts", [])
 		for row in materials_used_rows or []:
 			doc.append(
-				"materials_used",
+				"used_parts",
 				{"item_code": row.get("item_code"), "qty": row.get("qty")},
 			)
 	doc.save(ignore_permissions=False)
 	return {"name": doc.name}
+
+
+@frappe.whitelist()
+def start_work_order(work_order):
+	"""Start work on a Work Order (technician start).
+
+	Only a team member of the Work Order or a manager may do this.
+	Moves Open/Assigned to In Progress via the workflow.
+	"""
+	_require_access(work_order)
+	doc = frappe.get_doc("Installation Work Order", work_order)
+	if doc.status == "In Progress":
+		return {"name": doc.name, "status": doc.status}
+	if doc.status in ("Done - Pending Approval", "Closed", "Cancelled"):
+		frappe.throw(
+			_("This work order is already {0}.").format(doc.status),
+			frappe.ValidationError,
+		)
+	from frappe.model.workflow import apply_workflow
+
+	apply_workflow(doc, "Start Work")
+	return {"name": doc.name, "status": "In Progress"}
 
 
 @frappe.whitelist()
@@ -249,6 +273,10 @@ def close_work_order(work_order):
 			_("This work order is already {0}.").format(doc.status),
 			frappe.ValidationError,
 		)
-	doc.status = "Done - Pending Approval"
-	doc.save(ignore_permissions=False)
-	return {"name": doc.name, "status": doc.status}
+	# The workflow drives the status: "Finish Work" moves In Progress to
+	# Done - Pending Approval (and throws a clear error from any other
+	# state, e.g. an order that was never started).
+	from frappe.model.workflow import apply_workflow
+
+	apply_workflow(doc, "Finish Work")
+	return {"name": doc.name, "status": "Done - Pending Approval"}
