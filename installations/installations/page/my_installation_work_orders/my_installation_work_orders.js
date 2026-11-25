@@ -1,10 +1,13 @@
-// My Installation Work Orders Desk page: native Frappe page (no
-// iframe). Same data as the phone www page
+// My Installation Work Orders Desk page: rendered exactly like the
+// Installations workspace — a .widget-group with a 3-column grid of
+// .widget links-widget-box groups, one group per status, each a bold
+// heading with plain link rows (no bullets, no descriptions, no
+// search, no date filters — the native Work Order list has its own
+// filters). One row per work order, "WO number — customer", opening
+// the full Work Order form. Same data as the phone www page
 // (/installations/my-work-orders): a technician / driver / assistant
 // sees only the Work Orders they are on the team of, a manager sees
-// every Work Order (Cancelled never shown). Here the orders are
-// grouped under one section per status, soonest first, and clicking
-// an order opens the full Work Order form. Writing work done,
+// every Work Order (Cancelled never shown). Writing work done,
 // materials and photos stays on the phone page.
 frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
@@ -14,85 +17,61 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="my-installation-work-orders-page">').appendTo(page.main);
 
-	const filters = {};
-	filters.from_date = page.add_field({
-		fieldtype: "Date", label: __("From Date"), fieldname: "from_date",
-		change: () => load(),
-	});
-	filters.to_date = page.add_field({
-		fieldtype: "Date", label: __("To Date"), fieldname: "to_date",
-		change: () => load(),
-	});
-	filters.search = page.add_field({
-		fieldtype: "Data", label: __("Search work orders"), fieldname: "search",
-		change: () => render(),
-	});
-
 	const STATUS_ORDER = ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed"];
-	let orders = [];
 
-	function section(title) {
-		return $("<h4>").addClass("mt-4 mb-2").text(title).appendTo(body);
+	// Same markup Frappe's LinksWidget builds (widgets/links_widget.js).
+	function links_widget(title, links) {
+		const widget = $(`<div class="widget links-widget-box">
+			<div class="widget-head"><div class="widget-label"><div class="widget-title"></div><div class="widget-subtitle"></div></div><div class="widget-control"></div></div>
+			<div class="widget-body"></div><div class="widget-footer"></div>
+		</div>`);
+		widget.find(".widget-title").text(__(title));
+		const widget_body = widget.find(".widget-body");
+		links.forEach((link) => {
+			$(`<a href="${link.route}" class="link-item" title="${link.label}"><span class="link-content"><span class="link-text">${link.label}</span></span></a>`).appendTo(widget_body);
+		});
+		return widget;
 	}
 
-	function work_order_link(name) {
-		const link = $("<a>").text(name);
-		link.on("click", (e) => {
-			e.preventDefault();
-			frappe.set_route("Form", "Installation Work Order", name);
+	// Same container Frappe's WidgetGroup builds (widgets/widget_group.js).
+	function widget_group(groups) {
+		const area = $(`<div class="widget-group">
+			<div class="widget-group-head"><div class="widget-group-title"></div><div class="widget-group-control"></div></div>
+			<div class="widget-group-body grid-col-3"></div>
+		</div>`);
+		const group_body = area.find(".widget-group-body");
+		groups.forEach((group) => {
+			if (group.links && group.links.length) links_widget(group.title, group.links).appendTo(group_body);
 		});
-		return link;
-	}
-
-	function render() {
-		const query = (filters.search.get_value() || "").trim().toLowerCase();
-		body.empty();
-		if (!orders.length) {
-			body.append($("<p>").addClass("text-muted").text(__("No work orders in this view.")));
-			return;
-		}
-		let shown = 0;
-		STATUS_ORDER.forEach((status) => {
-			const rows = orders.filter((order) =>
-				order.status === status &&
-				(!query ||
-					(order.name || "").toLowerCase().includes(query) ||
-					(order.customer || "").toLowerCase().includes(query) ||
-					(order.service_area || "").toLowerCase().includes(query) ||
-					(order.service_item_name || "").toLowerCase().includes(query))
-			);
-			if (!rows.length) return;
-			shown += rows.length;
-			section(__(status));
-			const list = $("<ul>");
-			rows.forEach((order) => {
-				const item = $("<li>").appendTo(list);
-				item.append(work_order_link(order.name));
-				const details = [order.customer, order.service_area, order.service_item_name, order.scheduled_date]
-					.filter(Boolean).join(" · ");
-				if (details) item.append(" — " + details);
-			});
-			body.append(list);
-		});
-		if (!shown) {
-			body.append($("<p>").addClass("text-muted").text(__("No work orders match your search.")));
-		}
+		return area;
 	}
 
 	async function load() {
-		const from_date = filters.from_date.get_value();
-		const to_date = filters.to_date.get_value();
 		body.empty().append($("<p>").addClass("text-muted").text(__("Loading work orders…")));
+		let orders = [];
 		try {
 			const response = await frappe.call({
 				method: "installations.installations.api.my_work_orders.get_my_work_orders",
-				args: { from_date, to_date },
 			});
 			orders = response.message || [];
 		} catch (e) {
 			orders = [];
 		}
-		render();
+		body.empty();
+		if (!orders.length) {
+			body.append($("<p>").addClass("text-muted").text(__("No work orders in this view.")));
+			return;
+		}
+		const groups = STATUS_ORDER.map((status) => ({
+			title: status,
+			links: orders
+				.filter((order) => order.status === status)
+				.map((order) => ({
+					label: order.customer ? `${order.name} — ${order.customer}` : order.name,
+					route: `Form/${encodeURIComponent("Installation Work Order")}/${encodeURIComponent(order.name)}`,
+				})),
+		}));
+		widget_group(groups).appendTo(body);
 	}
 
 	load();

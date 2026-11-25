@@ -1,7 +1,11 @@
-// Installation Treasury Desk page: workspace-style groups of simple links,
-// treasury only (no shared shortcuts row). Every link opens the native
-// Frappe form, list or report with its own filters. Roles are unchanged
-// (see installation_treasury.json).
+// Installation Treasury Desk page: rendered exactly like the Installations
+// workspace — a .widget-group with a 3-column grid of .widget
+// links-widget-box groups, each a bold heading with plain link rows
+// (no bullets, no descriptions). Every link opens the native Frappe
+// form, list or report with its own filters. Roles are unchanged
+// (see installation_treasury.json). The per-collector treasury deposit
+// stays as a plain link row inside its group (an action, not a
+// navigation), same as before.
 frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -12,32 +16,62 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 
 	const money = (amount) => format_currency(amount || 0);
 
-	function section(title) {
-		return $("<h4>").addClass("mt-4 mb-2").text(title).appendTo(body);
-	}
-
-	function link_list(items) {
-		const list = $("<ul>");
-		items.forEach(([label, description, on_click]) => {
-			const item = $("<li>").appendTo(list);
-			const link = $("<a>").text(label);
-			link.on("click", (e) => {
-				e.preventDefault();
-				on_click();
-			});
-			item.append(link);
-			if (description) item.append(" — " + description);
+	// Same markup Frappe's LinksWidget builds (widgets/links_widget.js).
+	function links_widget(title, links) {
+		const widget = $(`<div class="widget links-widget-box">
+			<div class="widget-head"><div class="widget-label"><div class="widget-title"></div><div class="widget-subtitle"></div></div><div class="widget-control"></div></div>
+			<div class="widget-body"></div><div class="widget-footer"></div>
+		</div>`);
+		widget.find(".widget-title").text(__(title));
+		const widget_body = widget.find(".widget-body");
+		links.forEach((link) => {
+			const anchor = $(`<a href="${link.route || "#"}" class="link-item" title="${link.label}"><span class="link-content"><span class="link-text">${link.label}</span></span></a>`);
+			if (link.on_click) {
+				anchor.on("click", (e) => {
+					e.preventDefault();
+					link.on_click();
+				});
+			}
+			anchor.appendTo(widget_body);
 		});
-		body.append(list);
-		return list;
+		return widget;
 	}
 
-	function open_report(report) {
-		return () => frappe.set_route("query-report", report);
+	// Same container Frappe's WidgetGroup builds (widgets/widget_group.js).
+	function widget_group(groups) {
+		const area = $(`<div class="widget-group">
+			<div class="widget-group-head"><div class="widget-group-title"></div><div class="widget-group-control"></div></div>
+			<div class="widget-group-body grid-col-3"></div>
+		</div>`);
+		const group_body = area.find(".widget-group-body");
+		groups.forEach((group) => {
+			if (group.links && group.links.length) links_widget(group.title, group.links).appendTo(group_body);
+		});
+		return area;
 	}
 
-	function open_list(doctype, filters) {
-		return () => frappe.set_route("List", doctype, filters);
+	function report_link(label, name) {
+		return {
+			label: __(label),
+			route: frappe.utils.generate_route({ type: "Report", name, is_query_report: 1 }),
+		};
+	}
+
+	// generate_route builds list routes eagerly and sets
+	// frappe.route_options as a side effect, so filtered lists get
+	// their filters applied on click instead (the router reads
+	// frappe.route_options at navigation time).
+	function list_link(label, doctype, filters) {
+		return {
+			label: __(label),
+			route: frappe.utils.generate_route({ type: "DocType", name: doctype, doc_view: "List" }),
+			on_click: () => {
+				// Always reset route_options: a previous filtered click
+				// would otherwise leak its filters into this list.
+				frappe.route_options = filters || {};
+				frappe.set_route("List", doctype);
+			},
+		};
 	}
 
 	async function load() {
@@ -48,58 +82,57 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 		const data = response.message || {};
 		body.empty();
 
-		body.append($("<p>").addClass("text-muted").text(
-			__("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.")));
+		const groups = [
+			{
+				title: "Treasury Reports",
+				links: [
+					report_link("Account Settlement", "Account Settlement"),
+					report_link("Treasury Movement", "Treasury Movement"),
+					report_link("Revenues and Expenses", "Revenues and Expenses"),
+				],
+			},
+			{
+				title: "Field Receipts",
+				links: [
+					list_link("All Field Receipts", "Installation Field Receipt"),
+					list_link("Draft Field Receipts", "Installation Field Receipt", { docstatus: ["=", 0] }),
+					// Cash awaiting deposit is shown per collector in the
+					// Account Settlement report.
+					report_link("Cash Awaiting Deposit", "Account Settlement"),
+				],
+			},
+			{
+				title: "Settlement and Deposit",
+				links: [
+					list_link("Journal Entry", "Journal Entry"),
+					list_link("Payment Entry", "Payment Entry"),
+				],
+			},
+		];
 
-		// Treasury reports, same as the phone page.
-		section(__("Treasury Reports"));
-		link_list([
-			[__("Account Settlement"), __("Per collector: collected, settled into custody, deposited to main cash, outstanding and not yet deposited."), open_report("Account Settlement")],
-			[__("Treasury Movement"), __("Chronological cash movements in the custody and main cash accounts, with running balance."), open_report("Treasury Movement")],
-			[__("Revenues and Expenses"), __("Collections vs expenses per work order and collector."), open_report("Revenues and Expenses")],
-		]);
-
-		// Field receipts: native lists with their own filters.
-		section(__("Field Receipts"));
-		link_list([
-			[__("All Field Receipts"), "", open_list("Installation Field Receipt")],
-			[__("Draft Field Receipts"), __("Receipts not submitted yet."), open_list("Installation Field Receipt", { docstatus: ["=", 0] })],
-			[__("Cash Awaiting Deposit"), __("Collected cash not yet deposited to the main treasury — see the Account Settlement report per collector."), open_report("Account Settlement")],
-		]);
-
-		// Settlement and deposit: native Journal Entry / Payment Entry lists,
-		// plus one deposit button per collector batch (Accounts only).
-		section(__("Settlement and Deposit"));
-		link_list([
-			[__("Journal Entry"), __("Treasury deposits and other journal entries."), open_list("Journal Entry")],
-			[__("Payment Entry"), __("Payments from collectors into custody."), open_list("Payment Entry")],
-		]);
 		if (data.can_prepare) {
 			(data.collectors || []).forEach((group) => {
 				Object.entries(group.batches || {}).forEach(([custody, total]) => {
-					const item = $("<li>");
-					const button = $("<a>", { href: "#" }).text(`${__("Prepare Treasury Deposit")} · ${group.name} · ${money(total)}`);
-					button.on("click", async (e) => {
-						e.preventDefault();
-						button.css("pointer-events", "none");
-						try {
-							const result = await frappe.call({
-								type: "POST",
-								method: "installations.installations.api.installation_treasury.prepare_deposit",
-								args: { collector: group.collector, company: group.company, custody },
-							});
-							if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
-						} catch (err) {
-							frappe.msgprint(__("Could not prepare the treasury deposit. Check the cash account settings."));
-						} finally {
-							button.css("pointer-events", "");
-						}
+					groups[2].links.push({
+						label: `${__("Prepare Treasury Deposit")} · ${group.name} · ${money(total)}`,
+						on_click: async () => {
+							try {
+								const result = await frappe.call({
+									type: "POST",
+									method: "installations.installations.api.installation_treasury.prepare_deposit",
+									args: { collector: group.collector, company: group.company, custody },
+								});
+								if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
+							} catch (err) {
+								frappe.msgprint(__("Could not prepare the treasury deposit. Check the cash account settings."));
+							}
+						},
 					});
-					item.append(button);
-					body.find("ul").last().append(item);
 				});
 			});
 		}
+
+		widget_group(groups).appendTo(body);
 	}
 
 	load();

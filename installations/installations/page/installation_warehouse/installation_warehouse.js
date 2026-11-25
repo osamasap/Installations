@@ -1,11 +1,12 @@
-// Installation Warehouse Desk page: workspace-style groups of simple links,
-// warehouse only (no shared shortcuts row). Every link opens the native
-// Frappe form, list or report with its own filters. Roles are unchanged
-// (see installation_warehouse.json). The phone www page
-// (/installations/warehouse) is kept for mobile.
-// One exception: deliveries waiting for the technician to confirm receipt
-// stay as compact link items here, because confirming receipt is an
-// action, not a navigation — same pattern as the treasury deposit items.
+// Installation Warehouse Desk page: rendered exactly like the Installations
+// workspace — a .widget-group with a 3-column grid of .widget
+// links-widget-box groups, each a bold heading with plain link rows
+// (no bullets, no descriptions). Every link opens the native Frappe
+// form, list or report with its own filters. Roles are unchanged
+// (see installation_warehouse.json). One exception: deliveries waiting
+// for the technician to confirm receipt stay as plain link rows here,
+// because confirming receipt is an action, not a navigation — same
+// pattern as the treasury deposit rows.
 frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -14,51 +15,69 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	});
 	const body = $('<div class="installation-warehouse-page">').appendTo(page.main);
 
-	function section(title) {
-		return $("<h4>").addClass("mt-4 mb-2").text(title).appendTo(body);
-	}
-
-	function link_list(items) {
-		const list = $("<ul>");
-		items.forEach(([label, description, on_click]) => {
-			const item = $("<li>").appendTo(list);
-			const link = $("<a>").text(label);
-			link.on("click", (e) => {
-				e.preventDefault();
-				on_click();
-			});
-			item.append(link);
-			if (description) item.append(" — " + description);
+	// Same markup Frappe's LinksWidget builds (widgets/links_widget.js).
+	function links_widget(title, links) {
+		const widget = $(`<div class="widget links-widget-box">
+			<div class="widget-head"><div class="widget-label"><div class="widget-title"></div><div class="widget-subtitle"></div></div><div class="widget-control"></div></div>
+			<div class="widget-body"></div><div class="widget-footer"></div>
+		</div>`);
+		widget.find(".widget-title").text(__(title));
+		const widget_body = widget.find(".widget-body");
+		links.forEach((link) => {
+			const anchor = $(`<a href="${link.route || "#"}" class="link-item" title="${link.label}"><span class="link-content"><span class="link-text">${link.label}</span></span></a>`);
+			if (link.on_click) {
+				anchor.on("click", (e) => {
+					e.preventDefault();
+					link.on_click();
+				});
+			}
+			anchor.appendTo(widget_body);
 		});
-		body.append(list);
-		return list;
+		return widget;
 	}
 
-	function open_report(report, filters) {
-		return () => frappe.set_route("query-report", report, filters);
-	}
-
-	function open_list(doctype, filters) {
-		return () => frappe.set_route("List", doctype, filters);
-	}
-
-	function stock_entry_link(name) {
-		const link = $("<a>").text(name);
-		link.on("click", (e) => {
-			e.preventDefault();
-			frappe.set_route("Form", "Stock Entry", name);
+	// Same container Frappe's WidgetGroup builds (widgets/widget_group.js).
+	function widget_group(groups) {
+		const area = $(`<div class="widget-group">
+			<div class="widget-group-head"><div class="widget-group-title"></div><div class="widget-group-control"></div></div>
+			<div class="widget-group-body grid-col-3"></div>
+		</div>`);
+		const group_body = area.find(".widget-group-body");
+		groups.forEach((group) => {
+			if (group.links && group.links.length) links_widget(group.title, group.links).appendTo(group_body);
 		});
-		return link;
+		return area;
 	}
 
-	function work_order_link(name, customer) {
-		if (!name) return "";
-		const link = $("<a>").text(customer ? `${name} · ${customer}` : name);
-		link.on("click", (e) => {
-			e.preventDefault();
-			frappe.set_route("Form", "Installation Work Order", name);
-		});
-		return link;
+	function report_link(label, name) {
+		return {
+			label: __(label),
+			route: frappe.utils.generate_route({ type: "Report", name, is_query_report: 1 }),
+		};
+	}
+
+	// generate_route builds list routes eagerly and sets
+	// frappe.route_options as a side effect, so filtered lists get
+	// their filters applied on click instead (the router reads
+	// frappe.route_options at navigation time).
+	function list_link(label, doctype, filters) {
+		return {
+			label: __(label),
+			route: frappe.utils.generate_route({ type: "DocType", name: doctype, doc_view: "List" }),
+			on_click: () => {
+				// Always reset route_options: a previous filtered click
+				// would otherwise leak its filters into this list.
+				frappe.route_options = filters || {};
+				frappe.set_route("List", doctype);
+			},
+		};
+	}
+
+	function form_link(label, doctype, name) {
+		return {
+			label,
+			route: `Form/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`,
+		};
 	}
 
 	// Installation stock movements only: custody issue, consumption,
@@ -81,38 +100,36 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 		}
 		body.empty();
 
-		// Custody balances: the native stock reports and the
-		// installation stock entries (replaces the team custody and
-		// per-work-order balance tables).
-		section(__("Custody Balances"));
-		link_list([
-			[__("Stock Balance"), __("Balances per item in each warehouse — filter by the custody warehouse."), open_report("Stock Balance")],
-			[__("All Stock Entries"), __("Installation stock movements: custody issue, consumption and custody return."), open_list("Stock Entry", { docstatus: ["=", 1], custom_installation_movement: ["in", INSTALLATION_MOVEMENTS] })],
-		]);
+		const groups = [
+			{
+				title: "Custody Balances",
+				links: [
+					report_link("Stock Balance", "Stock Balance"),
+					list_link("All Stock Entries", "Stock Entry", { docstatus: ["=", 1], custom_installation_movement: ["in", INSTALLATION_MOVEMENTS] }),
+				],
+			},
+			{
+				title: "Deliveries Waiting for Receipt Confirmation",
+				links: [],
+			},
+			{
+				title: "All Deliveries",
+				links: [
+					list_link("Stock Entry", "Stock Entry", { docstatus: ["=", 1], custom_installation_movement: "Custody Issue" }),
+				],
+			},
+		];
 
-		// Deliveries still waiting for the technician to confirm
-		// receipt — the action needed first, before the full list.
-		section(__("Deliveries Waiting for Receipt Confirmation"));
+		// Deliveries still waiting for the technician to confirm receipt:
+		// one plain link row opens the Stock Entry form, a second plain
+		// link row confirms receipt (technician only, via can_accept).
 		const waiting = (data.deliveries || []).filter((row) => !row.received_by);
-		if (!waiting.length) {
-			body.append($("<p>").addClass("text-muted").text(__("No deliveries waiting for receipt confirmation.")));
-		} else {
-			const list = $("<ul>");
-			waiting.forEach((row) => {
-				const item = $("<li>").appendTo(list);
-				item.append(stock_entry_link(row.name));
-				const details = [
-					row.work_order,
-					row.customer,
-					row.posting_date,
-					(row.parts || []).map((p) => `${p.item_name || p.item_code} · ${p.transfer_qty} ${p.stock_uom || ""}`).join(", "),
-				].filter(Boolean).join(" · ");
-				if (details) item.append(" — " + details);
-				if (row.can_accept) {
-					const confirm = $("<a>", { href: "#" }).text(__("Confirm Spare Parts Receipt"));
-					confirm.on("click", async (e) => {
-						e.preventDefault();
-						confirm.css("pointer-events", "none");
+		waiting.forEach((row) => {
+			groups[1].links.push(form_link(row.name, "Stock Entry", row.name));
+			if (row.can_accept) {
+				groups[1].links.push({
+					label: `${__("Confirm Spare Parts Receipt")} · ${row.name}`,
+					on_click: async () => {
 						try {
 							await frappe.call({
 								type: "POST",
@@ -121,40 +138,36 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 							});
 							frappe.show_alert({ message: __("Spare parts receipt confirmed."), indicator: "green" });
 							await load();
-						} finally {
-							confirm.css("pointer-events", "");
+						} catch (err) {
+							frappe.msgprint(__("Could not confirm the spare parts receipt."));
 						}
-					});
-					item.append(" — ").append(confirm);
-				}
-			});
-			body.append(list);
-		}
-
-		// All deliveries to the custody warehouse.
-		section(__("All Deliveries"));
-		link_list([
-			[__("Stock Entry"), __("Submitted custody-issue stock entries for installation work orders."), open_list("Stock Entry", { docstatus: ["=", 1], custom_installation_movement: "Custody Issue" })],
-		]);
+					},
+				});
+			}
+		});
 
 		// Material requests not yet dispatched (managers only:
 		// get_warehouse_overview returns requests_waiting for
 		// supervisors only).
 		if (data.requests_waiting !== undefined) {
-			section(__("Requests Waiting"));
-			link_list([
-				[__("Material Request"), __("Material-transfer requests for installation work orders, not yet dispatched."), open_list("Material Request", { docstatus: ["=", 1], material_request_type: "Material Transfer", custom_installation_work_order: ["is", "set"], status: ["!=", "Stopped"] })],
-			]);
+			groups.push({
+				title: "Requests Waiting",
+				links: [
+					list_link("Material Request", "Material Request", { docstatus: ["=", 1], material_request_type: "Material Transfer", custom_installation_work_order: ["is", "set"], status: ["!=", "Stopped"] }),
+				],
+			});
 		}
 
 		// Chronological stock movements (managers only:
 		// get_warehouse_overview returns movements for supervisors only).
 		if (data.movements !== undefined) {
-			section(__("Movements"));
-			link_list([
-				[__("Stock Ledger"), __("Chronological stock movements with running balance — filter by warehouse or item."), open_report("Stock Ledger")],
-			]);
+			groups.push({
+				title: "Movements",
+				links: [report_link("Stock Ledger", "Stock Ledger")],
+			});
 		}
+
+		widget_group(groups).appendTo(body);
 	}
 
 	load();
