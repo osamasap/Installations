@@ -3,11 +3,13 @@ from frappe import _
 from frappe.model.document import Document
 
 
-# The team table is a single row with three columns: one Technician, one
-# Driver and one Assistant. Any one of them is enough; the others are
-# optional. These helpers read the team back in the old per-person shape
-# so the rest of the app (collection, schedule, reports, costing, ...)
-# does not have to know about the columns.
+# The team table is one row per crew: each row has three columns, one
+# Technician, one Driver and one Assistant. A Work Order can have several
+# rows, so it can carry more than one Technician, Driver or Assistant
+# when the job needs it. Any one person on any row is enough; the others
+# are optional. These helpers read the team back in the old per-person
+# shape so the rest of the app (collection, schedule, reports, costing,
+# ...) does not have to know about the columns.
 TEAM_COLUMNS = (
 	("technician", "Technician"),
 	("driver", "Driver"),
@@ -329,8 +331,10 @@ class InstallationWorkOrder(Document):
 			frappe.throw(_("Only installation supervisors can change the assigned team."), frappe.PermissionError)
 
 	def validate_team(self):
-		"""The crew is one row with three columns: Technician, Driver,
-		Assistant. Any one of them is enough — picking a technician does
+		"""The crew is one or more rows, each with three columns:
+		Technician, Driver, Assistant — so a Work Order can carry more
+		than one Technician, Driver or Assistant when the job needs it.
+		Any one person on any row is enough — picking a technician does
 		not require a driver or an assistant, and vice versa. An order
 		fresh from a Sales Order has no crew yet (status Open), so an
 		empty team is allowed while the order is still Open. But an order
@@ -342,14 +346,8 @@ class InstallationWorkOrder(Document):
 			for row in (self.get("team") or [])
 			if row.get("technician") or row.get("driver") or row.get("assistant")
 		]
-		# Drop rows that are entirely empty, so the table holds at most
-		# the one crew row.
+		# Drop rows that are entirely empty.
 		self.set("team", rows)
-		if len(rows) > 1:
-			frappe.throw(
-				_("The team has a single row: one Technician, one Driver and one Assistant."),
-				title=_("Team"),
-			)
 		# Each person may appear only once on the team, and only in the
 		# column matching their own role. This is the backstop for the
 		# form pickers, which filter by role and hide members already

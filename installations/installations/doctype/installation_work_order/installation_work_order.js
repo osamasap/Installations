@@ -116,24 +116,16 @@ frappe.ui.form.on("Installation Work Order", {
 			});
 		}
 	},
-	team_add(frm) {
-		const team_field = frm.fields_dict.team;
-		if (team_field && team_field.grid) team_field.grid.cannot_add_rows = true;
-	},
-	team_remove(frm) {
-		const team_field = frm.fields_dict.team;
-		if (team_field && team_field.grid) {
-			team_field.grid.cannot_add_rows = (frm.doc.team || []).length >= 1;
-		}
-	},
 });
 
-// The team is a single row with three columns: Technician, Driver and
-// Assistant. Each column's picker lists only members with that role, and
-// a person picked in one column is hidden from the other two, so the same
-// person cannot be added twice. Any one column is enough. The server-side
-// validate() is the backstop (a typed-in value bypasses the pickers), so
-// both layers together make the rule airtight.
+// The team is one or more rows, each with three columns: Technician,
+// Driver and Assistant — so a Work Order can carry more than one
+// Technician, Driver or Assistant when the job needs it. Each column's
+// picker lists only members with that role, and a person picked anywhere
+// on the team (any row, any column) is hidden from every other picker,
+// so the same person cannot be added twice. Any one person on any row is
+// enough. The server-side validate() is the backstop (a typed-in value
+// bypasses the pickers), so both layers together make the rule airtight.
 const TEAM_COLUMNS = [
 	["technician", "Technician"],
 	["driver", "Driver"],
@@ -145,13 +137,18 @@ function bind_team_queries(frm) {
 	if (!team_field || !team_field.grid) return;
 	for (const [field, role] of TEAM_COLUMNS) {
 		frm.set_query(field, "team", function (doc, cdt, cdn) {
-			// Members picked in the other two columns of this row.
+			// Everyone already picked anywhere on this team (any row,
+			// any column), except this row's own current value for this
+			// column — so a picked person never appears twice, and the
+			// value already in this slot stays selectable.
+			const current =
+				cdn && locals[cdt] && locals[cdt][cdn] ? locals[cdt][cdn][field] : null;
 			let exclude = [];
-			if (cdn && locals[cdt] && locals[cdt][cdn]) {
-				const row = locals[cdt][cdn];
-				exclude = TEAM_COLUMNS.filter(([f]) => f !== field)
-					.map(([f]) => row[f])
-					.filter(Boolean);
+			for (const row of doc.team || []) {
+				for (const [f] of TEAM_COLUMNS) {
+					const member = row[f];
+					if (member && member !== current) exclude.push(member);
+				}
 			}
 			const filters = [["Installation Team Member", "role", "=", role]];
 			if (exclude.length) {
@@ -160,8 +157,6 @@ function bind_team_queries(frm) {
 			return { filters };
 		});
 	}
-	// One crew row at most: hide the Add Row button once a row exists.
-	team_field.grid.cannot_add_rows = (frm.doc.team || []).length >= 1;
 }
 
 // Run one Workflow action on this Work Order ("Assign", "Start Work",

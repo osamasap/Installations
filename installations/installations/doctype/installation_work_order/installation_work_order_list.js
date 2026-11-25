@@ -6,10 +6,10 @@
 // member in any of the three columns (Technician, Driver or Assistant);
 // clearing it removes the filter again.
 //
-// The team is a single row with three Link columns, so the filter cannot
-// be a single child-table field filter (that would only match one column).
-// Instead the picker asks the server for the matching Work Order names
-// and filters the list by name.
+// The team is one or more rows with three Link columns, so the filter
+// cannot be a single child-table field filter (that would only match one
+// column). Instead the picker asks the server for the matching Work Order
+// names and filters the list by name.
 frappe.listview_settings["Installation Work Order"] = {
 	onload: function (listview) {
 		listview.page.add_field({
