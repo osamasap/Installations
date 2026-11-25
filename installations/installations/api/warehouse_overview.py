@@ -109,3 +109,20 @@ def supervisor_overview(start,end):
         row.customer=orders.get(row.work_order)
     return {"deliveries":deliveries,"orders":summarize_balances(lines,orders,start),
             "requests_waiting":requests,"movements":movements,"supervisor":True}
+
+
+@frappe.whitelist()
+def get_warehouse_overview(from_date=None, to_date=None):
+    """Desk Installation Warehouse page data.
+
+    Managers see every movement, delivery, waiting request and balance;
+    technicians see only their own deliveries and the balances of the
+    orders they work on (get_my_warehouse).
+    """
+    from installations.installations.api.schedule_access import _is_manager
+
+    if _is_manager(frappe.session.user):
+        return supervisor_overview(from_date, to_date)
+    from installations.installations.api.parts_handover import get_my_warehouse
+
+    return get_my_warehouse()

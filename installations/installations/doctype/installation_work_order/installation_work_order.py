@@ -128,13 +128,17 @@ class InstallationWorkOrder(Document):
 		self.set_onload("collection_options", collection_options(self))
 
 	def validate_close_requirements(self):
-		"""Extra gates for closing (on top of approval, custody-zero and
-		posted used parts, checked by the caller).
+		"""Extra gates for closing (on top of approval and posted used
+		parts, checked by the caller).
 
 		- A submitted Sales Invoice must exist for the Work Order, unless
 		  a manager explicitly ticked Close Without Invoice.
 		- No unsettled draft Field Receipt may remain: money the collector
 		  still holds must be settled before the order closes.
+
+		There is deliberately no custody gate: custody is shared by the
+		team, so leftover parts stay in the custody warehouse for the
+		next order.
 		"""
 		if not self.get("close_without_invoice"):
 			has_invoice = frappe.db.exists(

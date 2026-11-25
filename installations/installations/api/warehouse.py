@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, today
 
-from installations.installations.api.custody import get_balance
+from installations.installations.api.custody import get_team_custody_balance
 
 
 def work_for(source_name, target):
@@ -75,7 +75,10 @@ def make_consumption(source_name):
         if not work.used_parts:
             frappe.throw(_("Add the parts actually used to Parts Used During Work and save before preparing consumption."))
         frappe.throw(_("There are no new used parts to post."))
-    balance = get_balance(work.name)
+    # Shared team custody: the parts may have been received for any
+    # work order. The Stock Entry keeps custom_installation_work_order
+    # = this order, so job costing charges the consumption to it.
+    balance = get_team_custody_balance()
     doc = stock_draft(work, "Material Issue", "Consumption", company, custody)
     for row in pending:
         key = (row.item_code, custody)
@@ -94,12 +97,42 @@ def make_return(source_name):
     if any(row.name not in complete for row in work.used_parts):
         frappe.throw(_("Post the recorded used parts before returning the remainder."))
     doc = stock_draft(work, "Material Transfer", "Custody Return", company, custody, source)
-    for (item, warehouse), qty in get_balance(work.name).items():
+    # Shared team custody: return whatever is left in the custody
+    # warehouse, whichever order it was received for. The entry stays
+    # tagged to the work order it is prepared from.
+    for (item, warehouse), qty in get_team_custody_balance().items():
         if warehouse == custody and flt(qty, 6) > 0:
             append_stock_item(doc, item, qty)
     if not doc.items:
         frappe.throw(_("No remaining parts to return from the selected custody warehouse."))
     return doc
+
+
+@frappe.whitelist()
+def get_team_custody():
+    """Parts currently in the shared team custody warehouse.
+
+    [{item_code, item_name, qty, uom}] — received Custody Issues for
+    any work order, minus consumption and returns. Used by the Spare
+    Parts tab and the Desk warehouse page so the manager sees what is
+    already in custody before requesting more.
+    """
+    settings = frappe.get_cached_doc("Installation Settings")
+    custody = settings.custody_warehouse if settings else None
+    if not custody:
+        return []
+    rows = []
+    for (item_code, warehouse), qty in get_team_custody_balance().items():
+        if warehouse != custody or flt(qty, 6) <= 0:
+            continue
+        item = frappe.db.get_value("Item", item_code, ["item_name", "stock_uom"], as_dict=True) or {}
+        rows.append({
+            "item_code": item_code,
+            "item_name": item.get("item_name") or item_code,
+            "qty": flt(qty, 6),
+            "uom": item.get("stock_uom") or "",
+        })
+    return sorted(rows, key=lambda row: row["item_code"])
 
 
 def attach_request(doc, method=None):
