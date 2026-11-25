@@ -51,13 +51,46 @@
   .wo-popup .wo-name { font-weight: 700; }
   .wo-popup a { color: #7e22ce; }
   #error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
+  .search-row { padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
+  .search-row label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .search-row input[type="search"] { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; }
+  /* Press feedback: buttons and list rows must visibly react to a tap/click. */
+  button, #order_list li { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #order_list li { transition: border-color .15s, box-shadow .15s, transform .08s; }
+  #order_list li:active { transform: scale(.98); background: #faf5ff; }
+  .leaflet-control-zoom a { transition: background .15s; }
+  .leaflet-control-zoom a:active { background: #e5e7eb; }
+  /* Chip on the map: work orders without a location (link to the list). */
+  .unlocated-chip { background: #fff; border: 1px solid #f59e0b; border-radius: 999px; padding: 6px 12px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  .unlocated-chip a { color: #92400e; text-decoration: none; font-weight: 600; }
+  .unlocated-chip a:hover { text-decoration: underline; }
+  .unlocated-chip a:active { color: #78350f; }
+  /* Embedded in the schedule page: the parent owns the filter bar, so the
+     panel shows only search + legend + list (no date/member/status filters). */
+  body.embedded .filters, body.embedded #panel h1 { display: none; }
+  /* Collapse toggle for the bottom sheet (embedded on phones only). */
+  .sheet-toggle { display: none; width: 100%; padding: 10px 12px; margin-bottom: 8px; border: 1px solid #d1d5db; border-radius: 8px; background: #f9fafb; color: #1f2937; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, transform .08s; }
+  .sheet-toggle:hover { background: #f3f4f6; }
+  .sheet-toggle:active { transform: scale(.98); background: #e5e7eb; }
   /* Mobile: stack the panel below the map (map first), bigger tap targets.
-     Embedded in the schedule page the panel is hidden, so the map keeps
-     filling the iframe and these rules do not apply there. */
+     Standalone map only — the embedded map uses the bottom sheet below. */
   @media(max-width:768px){
     body:not(.embedded) #app { flex-direction: column; height: auto; min-height: 100dvh; }
     body:not(.embedded) #panel { width: 100%; min-width: 0; border-right: 0; border-bottom: 1px solid #e5e7eb; overflow-y: visible; }
     body:not(.embedded) #map { order: -1; flex: none; height: 60dvh; min-height: 400px; margin: 8px; }
+    /* Embedded on a phone: the panel becomes a bottom sheet over the map,
+       so the order list stays beside (under) the map without resizing the
+       iframe. The toggle collapses it to a single bar. */
+    body.embedded #app { position: relative; height: 100dvh; }
+    body.embedded #panel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1000; width: auto; min-width: 0; max-height: 55%; overflow-y: auto; border-right: 0; border-top: 1px solid #e5e7eb; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px rgba(15,23,42,.25); padding: 10px 14px 16px; }
+    body.embedded .sheet-toggle { display: block; }
+    body.embedded #panel.collapsed { max-height: none; overflow: hidden; padding-bottom: 10px; }
+    body.embedded #panel.collapsed .search-row,
+    body.embedded #panel.collapsed .legend,
+    body.embedded #panel.collapsed #count,
+    body.embedded #panel.collapsed #order_list,
+    body.embedded #panel.collapsed #error { display: none; }
+    body.embedded #panel.collapsed .sheet-toggle { margin-bottom: 0; }
     .wo-pin { width: 24px; height: 24px; }
     .wo-pin.selected { width: 34px; height: 34px; margin-left: -5px; margin-top: -5px; }
     #order_list li { padding: 12px; }
@@ -68,13 +101,16 @@
 <div id="app">
   <aside id="panel">
     <h1>{{ _("Detailed Map") }}</h1>
+    <button type="button" class="sheet-toggle" id="sheet_toggle"></button>
     <div class="filters">
       <label>{{ _("From") }} <input type="date" id="from_date" /></label>
       <label>{{ _("To") }} <input type="date" id="to_date" /></label>
       <label><input type="checkbox" id="include_open" checked /> {{ _("Open Work Orders") }}</label>
-      <label><input type="checkbox" id="include_completed" /> {{ _("Completed Work Orders") }}</label>
+      <label><input type="checkbox" id="include_completed" checked /> {{ _("Completed Work Orders") }}</label>
       <label>{{ _("Team Member") }} <select id="member_filter"><option value="">{{ _("All") }}</option></select></label>
       <label>{{ _("Status") }} <select id="status_filter"><option value="">{{ _("All") }}</option></select></label>
+    </div>
+    <div class="search-row">
       <label>{{ _("Search work orders") }} <input type="search" id="search" /></label>
     </div>
     <div class="legend" id="legend"></div>
@@ -130,10 +166,12 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   // options are built from the loaded orders (see rebuildMemberFilter).
   var pageQuery = new URLSearchParams(location.search);
   // Embedded in the schedule page (parent passes embedded=1): the parent
-  // owns the filter bar, so this page hides its own side panel and the map
-  // takes the full width. Direct opens keep the panel exactly as today.
-  // This runs before L.map() is created, so no invalidateSize() is needed.
-  if (pageQuery.get("embedded") === "1") { document.getElementById("panel").style.display = "none"; document.body.classList.add("embedded"); }
+  // owns the filter bar, so this page shows only search + legend + the
+  // order list beside the map (CSS hides .filters and the title). The
+  // panel is NOT hidden any more — tapping a list order flies the map
+  // to it. This runs before L.map() is created, so no invalidateSize()
+  // is needed for the initial layout.
+  if (pageQuery.get("embedded") === "1") { document.body.classList.add("embedded"); }
   var qFrom = pageQuery.get("from_date"), qTo = pageQuery.get("to_date");
   var qOpen = pageQuery.get("include_open"), qCompleted = pageQuery.get("include_completed");
   var pendingMember = pageQuery.get("member") || "";
@@ -228,6 +266,45 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     attribution: "&copy; OpenStreetMap contributors",
   }).addTo(map);
 
+  // Chip on the map: how many visible work orders in the current range
+  // have no Location set. It links to the native Work Order list filtered
+  // to "Location is not set" (same definition, so the numbers match).
+  var unlocatedControl = L.control({ position: "topright" });
+  var unlocatedEl = null;
+  unlocatedControl.onAdd = function () {
+    unlocatedEl = L.DomUtil.create("div", "unlocated-chip");
+    unlocatedEl.style.display = "none";
+    return unlocatedEl;
+  };
+  unlocatedControl.addTo(map);
+
+  function updateUnlocatedChip(count) {
+    if (!unlocatedEl) return;
+    if (!count) { unlocatedEl.style.display = "none"; return; }
+    unlocatedEl.style.display = "";
+    var listUrl = "/app/installation-work-order?location=" + encodeURIComponent(JSON.stringify(["is", "not set"]));
+    unlocatedEl.innerHTML =
+      '<a href="' + listUrl + '" target="_top" title="' + escapeHtml({{ _("Show work orders without a location") | tojson }}) + '">' +
+      count + " " + {{ _("work order(s) without location") | tojson }} + "</a>";
+  }
+
+  function fetchUnlocatedCount() {
+    var params = new URLSearchParams({
+      from_date: fromEl.value || "",
+      to_date: toEl.value || "",
+      include_open: openEl.checked ? "1" : "0",
+      include_completed: completedEl.checked ? "1" : "0",
+    });
+    var url = "/api/method/installations.installations.api.work_order.get_unlocated_work_order_count?" + params.toString();
+    fetch(url, { headers: { Accept: "application/json", "X-Frappe-CSRF-Token": CSRF_TOKEN }, credentials: "include" })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("count");
+        return resp.json();
+      })
+      .then(function (json) { updateUnlocatedChip(json.message || 0); })
+      .catch(function () { if (unlocatedEl) unlocatedEl.style.display = "none"; });
+  }
+
   var markers = {}; // work order name -> marker
   var markerLayer = L.layerGroup().addTo(map);
   var selectedName = null;
@@ -283,12 +360,30 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   // Bigger pins on phones so they are easy to tap (CSS sizes .wo-pin to match).
   var pinSize = window.matchMedia("(max-width: 768px)").matches ? 24 : 16;
 
+  // Bottom-sheet toggle (embedded on phones): collapses the list to one bar.
+  var sheetToggleEl = document.getElementById("sheet_toggle");
+  var panelEl = document.getElementById("panel");
+  var sheetCollapsed = false;
+  function updateSheetToggle(count) {
+    if (!sheetToggleEl) return;
+    sheetToggleEl.textContent = count + " " + {{ _("work order(s)") | tojson }} + " — " +
+      (sheetCollapsed ? {{ _("Show the list") | tojson }} : {{ _("Hide the list") | tojson }});
+  }
+  if (sheetToggleEl) {
+    sheetToggleEl.addEventListener("click", function () {
+      sheetCollapsed = !sheetCollapsed;
+      panelEl.classList.toggle("collapsed", sheetCollapsed);
+      updateSheetToggle(visibleOrders().length);
+    });
+  }
+
   function render() {
     var orders = visibleOrders();
     markerLayer.clearLayers();
     markers = {};
     listEl.innerHTML = "";
     countEl.textContent = orders.length + {{ _(" work order(s)") | tojson }};
+    updateSheetToggle(orders.length);
     orders.forEach(function (o) {
       var icon = L.divIcon({ className: "", html: '<div class="wo-pin ' + (STATUS_PIN_CLASS[o.status] || "") + '"></div>', iconSize: [pinSize, pinSize], iconAnchor: [pinSize / 2, pinSize / 2] });
       var marker = L.marker([o.lat, o.lng], { icon: icon }).bindPopup(popupHtml(o));
@@ -308,7 +403,13 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
       li.addEventListener("click", function () { selectOrder(o.name); });
       listEl.appendChild(li);
     });
+    // Re-read the container size (the iframe may have become visible after
+    // the map was created) before fitting, or the fit computes a stale zoom.
+    map.invalidateSize();
     fitToMarkers(orders);
+    // TEMPORARY diagnostic (remove after the fit is verified): expose the
+    // zoom + order count in the page title so a read-only check can see it.
+    document.title = "map z" + map.getZoom() + " n" + orders.length;
   }
 
   function fetchOrders() {
@@ -327,6 +428,8 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
       })
       .then(function (json) { allOrders = json.message || []; rebuildMemberFilter(); render(); })
       .catch(function (err) { errorEl.textContent = err.message; });
+    // The unlocated count follows the same range/status filters.
+    fetchUnlocatedCount();
   }
 
   [fromEl, toEl, openEl, completedEl].forEach(function (el) {

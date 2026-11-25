@@ -14,23 +14,19 @@ OPEN_WORK_ORDER_STATUSES = ["Open", "Assigned", "In Progress", "Done - Pending A
 COMPLETED_WORK_ORDER_STATUSES = ["Closed"]
 
 
-def _work_orders_for_map(statuses, from_date=None, to_date=None):
-	"""Core for the schedule-map work order endpoint.
+def _candidate_orders(statuses, from_date=None, to_date=None):
+	"""Work Orders in the range that the current user may see.
 
-	Returns Installation Work Orders whose status is in `statuses` (and
-	whose scheduled_date falls in the optional from/to range) that resolve
-	to map coordinates. Location is resolved from the work order's own
-	Location (Geolocation) field first, then from its linked Service
-	Area's location. Only work orders that resolve to coordinates are
-	returned.
+	A work order counts for the range when its scheduled date is inside
+	it — or, when it has no scheduled date yet, when it was created
+	inside it, so unscheduled orders are not invisible. (There is no
+	posting_date field on the Work Order.) Scope: managers see all,
+	team members see their assigned orders, area responsibles see
+	their area's orders, anyone else sees nothing.
 	"""
 	filters = {"status": ["in", statuses]}
 	or_filters = None
 	if from_date or to_date:
-		# A work order counts for the range when its scheduled date is
-		# inside it — or, when it has no scheduled date yet, when it was
-		# created inside it, so unscheduled orders are not invisible on
-		# the map. (There is no posting_date field on the Work Order.)
 		lo = getdate(from_date) if from_date else getdate("2000-01-01")
 		hi = getdate(to_date) if to_date else getdate("2999-12-31")
 		or_filters = [
@@ -41,16 +37,13 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 			},
 		]
 
-	# Scope: only the work orders this user is allowed to see on the
-	# schedule page (manager = all, technician = assigned, area
-	# responsible = their area).
 	allowed = get_allowed_work_order_names()
 	if allowed is not None:
 		if not allowed:
 			return []
 		filters["name"] = ["in", allowed]
 
-	orders = frappe.get_all(
+	return frappe.get_all(
 		"Installation Work Order",
 		filters=filters,
 		or_filters=or_filters,
@@ -66,6 +59,19 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 		order_by="scheduled_date desc",
 		limit_page_length=200,
 	)
+
+
+def _work_orders_for_map(statuses, from_date=None, to_date=None):
+	"""Core for the schedule-map work order endpoint.
+
+	Returns Installation Work Orders whose status is in `statuses` (and
+	whose scheduled_date falls in the optional from/to range) that resolve
+	to map coordinates. Location is resolved from the work order's own
+	Location (Geolocation) field first, then from its linked Service
+	Area's location. Only work orders that resolve to coordinates are
+	returned.
+	"""
+	orders = _candidate_orders(statuses, from_date, to_date)
 
 	result = []
 	for order in orders:
@@ -146,6 +152,38 @@ def get_work_orders_for_map(from_date=None, to_date=None, include_open=1, includ
 	if not statuses:
 		return []
 	return _work_orders_for_map(statuses, from_date, to_date)
+
+
+@frappe.whitelist()
+def get_unlocated_work_order_count(from_date=None, to_date=None, include_open=1, include_completed=0):
+	"""Number of visible Work Orders in the range with no Location set.
+
+	Counts by the Work Order's OWN Location field only (not the Service
+	Area fallback the map uses), so the count matches exactly the native
+	Work Order list filtered by "Location is not set" — which is where
+	the count links to. Same date range, statuses and scoping as
+	get_work_orders_for_map. When neither box is checked, returns 0.
+	"""
+	statuses = []
+	if cint(include_open):
+		statuses += OPEN_WORK_ORDER_STATUSES
+	if cint(include_completed):
+		statuses += COMPLETED_WORK_ORDER_STATUSES
+	if not statuses:
+		return 0
+	count = 0
+	for order in _candidate_orders(statuses, from_date, to_date):
+		try:
+			doc = frappe.get_doc("Installation Work Order", order.name)
+		except Exception:
+			continue
+		try:
+			coords = parse_geolocation_value(getattr(doc, "location", None))
+		except Exception:
+			coords = None
+		if not coords:
+			count += 1
+	return count
 
 
 @frappe.whitelist()
