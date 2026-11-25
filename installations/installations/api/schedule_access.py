@@ -126,38 +126,34 @@ def date_conditions(field, from_date=None, to_date=None):
 
 @frappe.whitelist()
 def calendar_events(from_date, to_date):
-    dates = date_conditions("scheduled_date", from_date, to_date)
-    if len(dates) != 2:
-        frappe.throw(frappe._("Select a calendar date range."))
-    allowed = get_allowed_work_order_names()
-    if allowed == []:
-        return []
-    filters = dates + [("status", "!=", "Cancelled")]
-    if allowed is not None:
-        filters.append(("name", "in", allowed))
-    orders = frappe.get_all("Installation Work Order", filters=filters,
-        fields=["name", "customer", "scheduled_date", "scheduled_start_time", "scheduled_end_time", "status"],
-        order_by="scheduled_date asc, scheduled_start_time asc, name asc")
-    if orders:
-        team = frappe.get_all("Installation Work Order Team", filters={
-            "parenttype":"Installation Work Order", "parentfield":"team",
-            "parent":["in", [row.name for row in orders]],
-        }, fields=["parent","technician","technician_name","driver","driver_name","assistant","assistant_name"], order_by="idx asc")
-        assignments = {}
-        for row in team:
-            for field, role in (("technician", "Technician"), ("driver", "Driver"), ("assistant", "Assistant")):
-                if not row.get(field):
-                    continue
-                assignments.setdefault(row.parent, []).append(
-                    {"id": row[field], "name": row.get(field + "_name") or row[field], "role": role}
-                )
-        for order in orders:
-            order.team = assignments.get(order.name, [])
-            for key in ("scheduled_start_time","scheduled_end_time"):
-                if order[key] is not None:
-                    hours, minutes, *_ = str(order[key]).split(":")
-                    order[key] = f"{int(hours):02d}:{minutes}"
-    return orders
+    """Appointments in the range, one row per appointment.
+
+    The Calendar, Grid and Team Timeline views read appointments (not Work
+    Orders): each row carries its Work Order's customer and status plus the
+    appointment's own status and team. The Map view still reads Work
+    Orders via get_work_orders_for_map.
+    """
+    from installations.installations.api.appointments import get_appointments
+
+    return get_appointments(from_date, to_date)
+
+
+def appointment_query(user=None):
+    """Row-level scoping for Installation Appointment, mirroring the Work
+    Order scoping: managers see all; everyone else sees only appointments
+    of the Work Orders they may see."""
+    allowed = get_allowed_work_order_names(user)
+    if allowed is None:
+        return ""
+    if not allowed:
+        return "1 = 0"
+    names = ", ".join(frappe.db.escape(name) for name in allowed)
+    return "`tabInstallation Appointment`.`work_order` in (" + names + ")"
+
+
+def appointment_permission(doc, user=None, permission_type=None, **kwargs):
+    allowed = get_allowed_work_order_names(user)
+    return allowed is None or doc.work_order in allowed
 
 
 def order_query(user=None):

@@ -4,11 +4,17 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:1300px;margin:auto;padding:18px}h1{margin:0}
 nav,.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}button,select{font:inherit;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144}button[aria-selected=true],button[aria-pressed=true]{background:#126b5d;color:#fff}
 a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;max-width:840px;margin-bottom:15px}.calendar button{min-height:49px;padding:3px}.calendar small{display:block}.list{display:grid;gap:6px}
-.card{background:#fff;border:1px solid #cadbe0;padding:9px 13px;border-radius:8px;overflow-wrap:anywhere}.card a{font-weight:700}.card small{display:block;color:#486475}
+.card{background:#fff;border:1px solid #cadbe0;padding:9px 13px;border-radius:8px;overflow-wrap:anywhere;transition:transform .08s ease,box-shadow .15s ease}.card a{font-weight:700}.card small{display:block;color:#486475}
+.card:active{transform:scale(.99);box-shadow:0 1px 4px rgba(24,49,68,.18)}
+.grid-table tbody tr:hover{background:#f2f7fa}
+button{transition:transform .08s ease,filter .15s ease;touch-action:manipulation}
+button:hover{filter:brightness(.96)}
+button:active{transform:scale(.96);filter:brightness(.88)}
 iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;background:white}.timeline{display:grid;gap:10px}.lane{border-inline-start:4px solid #468d89;padding-inline-start:9px}
 .grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
 .grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
 .track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
+.can-drag .track>span{cursor:ew-resize;touch-action:none}
 .empty{padding:10px;color:#486475}
 @media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}
 .controls{gap:6px}.controls button,.controls select,.controls input{min-height:44px}
@@ -45,6 +51,9 @@ iframe{height:calc(100dvh - 360px);min-height:400px}}
 </div></main>
 <script>
 const language=document.documentElement.lang;
+const isManager={{ is_manager | tojson }};
+const CSRF_TOKEN={{ csrf_token | tojson }};
+if(isManager)document.body.classList.add("can-drag");
 const labels={
   noDay:{{ _("No appointments scheduled for this day") | tojson }},
   noPeriod:{{ _("No appointments available in this period") | tojson }},
@@ -55,7 +64,15 @@ const labels={
   Open:{{ _("Open") | tojson }}, Assigned:{{ _("Assigned") | tojson }},
   "In Progress":{{ _("In Progress") | tojson }},
   "Done - Pending Approval":{{ _("Done - Pending Approval") | tojson }},
-  Closed:{{ _("Closed") | tojson }}
+  Closed:{{ _("Closed") | tojson }},
+  Scheduled:{{ _("Scheduled") | tojson }}, "En Route":{{ _("En Route") | tojson }},
+  Completed:{{ _("Completed") | tojson }}, Cancelled:{{ _("Cancelled") | tojson }},
+  Technician:{{ _("Technician") | tojson }}, Driver:{{ _("Driver") | tojson }},
+  Assistant:{{ _("Assistant") | tojson }},
+  moved:{{ _("Appointment moved") | tojson }},
+  booked:{{ _("is already booked at this time") | tojson }},
+  moveAnyway:{{ _("Move anyway?") | tojson }},
+  moveFailed:{{ _("Could not move the appointment") | tojson }}
 };
 const selectors=Array.from(document.querySelectorAll("[data-view]"));
 const modeButtons=Array.from(document.querySelectorAll("[data-mode]"));
@@ -170,10 +187,10 @@ function syncMap(){
 function syncMapSoon(){clearTimeout(mapTimer);mapTimer=setTimeout(syncMap,400);}
 
 function card(order){
-  const box=element("div",null,"card"), link=element("a",order.customer||order.name);
-  link.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.name);
+  const box=element("div",null,"card"), link=element("a",order.customer||order.work_order);
+  link.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.work_order);
   const time=[order.scheduled_start_time,order.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime;
-  box.append(link,element("small",[order.name,time,labels[order.status]||order.status].join(" · ")));
+  box.append(link,element("small",[order.work_order,time,labels[order.status]||order.status,labels[order.appointment_status]||order.appointment_status].join(" · ")));
   if(order.team.length)box.append(element("small",order.team.map(p=>p.name).filter(Boolean).join(", ")));
   return box;
 }
@@ -193,7 +210,7 @@ function visible(){
   const term=search.value.trim().toLocaleLowerCase(language);
   return records.filter(o=>(!memberFilter.value||(o.team||[]).some(person=>person.name===memberFilter.value)) &&
     (!status.value||(status.value==="active"?o.status!=="Closed":o.status===status.value)) &&
-    (!term||[o.name,o.customer,...o.team.map(person=>person.name)].some(v=>(v||"").toLocaleLowerCase(language).includes(term))));
+    (!term||[o.name,o.work_order,o.customer,...o.team.map(person=>person.name)].some(v=>(v||"").toLocaleLowerCase(language).includes(term))));
 }
 function drawGrid(data){
   const panel=element("div",null,"grid-table"), table=element("table");
@@ -201,15 +218,16 @@ function drawGrid(data){
   for(const title of columns){const cell=element("th",title);cell.scope="col";header.append(cell);}
   for(const item of data){
     const row=body.insertRow();
-    const link=element("a",item.name);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(item.name);
+    const link=element("a",item.work_order);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(item.work_order);
     const values=[dayFormat.format(new Date(item.scheduled_date+"T12:00")),link,item.customer,
       [item.scheduled_start_time,item.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime,
-      labels[item.status]||item.status,item.team.map(p=>p.name).filter(Boolean).join(", ")];
+      (labels[item.status]||item.status)+" · "+(labels[item.appointment_status]||item.appointment_status),item.team.map(p=>p.name).filter(Boolean).join(", ")];
     for(const value of values){const cell=row.insertCell();if(value instanceof Node)cell.append(value);else cell.textContent=value||"";}
   }
   panel.append(table);content.append(panel);
 }
 function timeMinutes(value){const [h,m]=value.split(":").map(Number);return 60*h+m;}
+function minutesToTime(minutes){return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");}
 function addDuration(item,order){
   if(!order.scheduled_start_time||!order.scheduled_end_time)return;
   const start=timeMinutes(order.scheduled_start_time), end=timeMinutes(order.scheduled_end_time);
@@ -218,6 +236,63 @@ function addDuration(item,order){
   track.setAttribute("aria-hidden","true");
   bar.style.insetInlineStart=start/14.4+"%";bar.style.width=(end-start)/14.4+"%";
   track.append(bar);item.append(track);
+  if(isManager)bindTimeDrag(track,bar,order,start,end-start);
+}
+// Managers drag the duration bar sideways on the Team Timeline to move an
+// appointment to another time the same day (snapped to 15 minutes). The
+// server checks for double-bookings and the move is confirmed first when
+// a team member is already booked at the new time.
+function bindTimeDrag(track,bar,order,startMin,duration){
+  let dragging=false, dragX=0, dragStart=startMin, moved=0;
+  bar.addEventListener("pointerdown",e=>{
+    e.preventDefault();bar.setPointerCapture(e.pointerId);
+    dragging=true;dragX=e.clientX;dragStart=startMin;moved=startMin;
+  });
+  bar.addEventListener("pointermove",e=>{
+    if(!dragging)return;
+    const width=track.getBoundingClientRect().width||1;
+    const next=Math.round((dragStart+(e.clientX-dragX)/width*1440)/15)*15;
+    moved=Math.max(0,Math.min(1440-duration,next));
+    bar.style.insetInlineStart=moved/14.4+"%";
+  });
+  bar.addEventListener("pointerup",()=>{
+    if(!dragging)return;
+    dragging=false;
+    if(moved===startMin){bar.style.insetInlineStart=startMin/14.4+"%";return;}
+    rescheduleAppointment(order,moved,duration,false);
+  });
+  bar.addEventListener("pointercancel",()=>{
+    dragging=false;bar.style.insetInlineStart=startMin/14.4+"%";
+  });
+}
+async function rescheduleAppointment(order,newStart,duration,allowConflict){
+  const note=document.getElementById("load-status");
+  const startsOn=order.scheduled_date+" "+minutesToTime(newStart)+":00";
+  const endsOn=order.scheduled_date+" "+minutesToTime(newStart+duration)+":00";
+  try{
+    const response=await fetch("/api/method/installations.installations.api.appointments.update_appointment_schedule",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Frappe-CSRF-Token":CSRF_TOKEN},
+      body:JSON.stringify({appointment:order.name,starts_on:startsOn,ends_on:endsOn,allow_conflict:allowConflict?1:0})
+    });
+    if(!response.ok)throw new Error();
+    const result=(await response.json()).message||{};
+    if(!result.ok&&result.conflicts&&result.conflicts.length){
+      const lines=result.conflicts.map(c=>{
+        const who=c.members.map(m=>m.member_name+" ("+(labels[m.role]||m.role)+")").join(", ");
+        return who+" "+labels.booked+": "+c.work_order+" "+String(c.starts_on).slice(11,16)+" – "+String(c.ends_on).slice(11,16);
+      });
+      if(confirm(lines.join("\n")+"\n"+labels.moveAnyway)){
+        return rescheduleAppointment(order,newStart,duration,true);
+      }
+      draw();return;
+    }
+    if(!result.ok)throw new Error();
+    note.textContent=labels.moved;
+    load();
+  }catch{
+    note.textContent=labels.moveFailed;draw();
+  }
 }
 function draw(){
   content.replaceChildren();
