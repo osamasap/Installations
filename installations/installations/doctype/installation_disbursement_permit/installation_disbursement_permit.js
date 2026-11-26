@@ -12,6 +12,18 @@ frappe.ui.form.on("Installation Disbursement Permit", {
 		frm.set_query("expense_request", "requests", () => ({
 			filters: { status: "Approved", journal_entry: ["is", "not set"] },
 		}));
+		// Company is read-only and derived from the requests, so it is
+		// empty (and hidden) on a new form until a request is picked.
+		// Default it from Installation Settings so it is always visible.
+		if (!frm.doc.company) {
+			frappe.db
+				.get_single_value("Installation Settings", "company")
+				.then((company) => {
+					if (company && !frm.doc.company) {
+						frm.set_value("company", company);
+					}
+				});
+		}
 		refresh_total(frm);
 	},
 });
