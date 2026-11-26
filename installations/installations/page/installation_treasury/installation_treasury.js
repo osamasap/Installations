@@ -126,10 +126,45 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 		];
 
 		if (data.can_prepare) {
+			// Funding transfer: a company-level action (no collector
+			// name — a person's name is never shown on a treasury
+			// movement in this page; filtering by person lives in
+			// the reports). Prompts for the amount, prepares a draft
+			// Contra Entry (main treasury -> installation treasury)
+			// and opens it in the standard Journal Entry form.
+			groups[2].links.push({
+				label: __("Fund Installation Treasury"),
+				on_click: () => {
+					frappe.prompt(
+						{
+							label: __("Amount"),
+							fieldname: "amount",
+							fieldtype: "Currency",
+							reqd: 1,
+						},
+						(values) => {
+							frappe
+								.call({
+									type: "POST",
+									method: "installations.installations.api.installation_treasury.prepare_funding_transfer",
+									args: { amount: values.amount },
+								})
+								.then((result) => {
+									if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
+								})
+								.catch(() => {
+									frappe.msgprint(__("Could not prepare the funding transfer. Check the cash account settings."));
+								});
+						},
+						__("Fund Installation Treasury"),
+						__("Prepare")
+					);
+				},
+			});
 			(data.collectors || []).forEach((group) => {
 				Object.entries(group.batches || {}).forEach(([custody, total]) => {
 					groups[2].links.push({
-						label: `${__("Prepare Treasury Deposit")} · ${group.name} · ${money(total)}`,
+						label: `${__("Prepare Treasury Deposit")} · ${money(total)}`,
 						on_click: async () => {
 							try {
 								const result = await frappe.call({
@@ -145,6 +180,18 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 					});
 				});
 			});
+		}
+
+		// Current treasury balances (no person names — just the
+		// two accounts), so Accounts can see at a glance when the
+		// installation treasury needs funding from the main treasury.
+		if (data.installation_balance !== undefined || data.main_balance !== undefined) {
+			$("<p>")
+				.addClass("text-muted")
+				.text(
+					`${__("Installation Treasury")}: ${money(data.installation_balance)} · ${__("Main Treasury")}: ${money(data.main_balance)}`
+				)
+				.appendTo(body);
 		}
 
 		widget_group(groups).appendTo(body);

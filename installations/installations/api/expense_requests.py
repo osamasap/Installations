@@ -75,7 +75,10 @@ def posting_accounts(request):
     center = center or settings.installation_cost_center
     if not center:
         frappe.throw(_("Set the installation cost center before disbursement."))
-    return expense, center
+    cash = settings.installation_cash_account if settings else None
+    if not cash:
+        frappe.throw(_("Set the installation cash account in Installation Settings."))
+    return expense, center, cash
 
 
 @frappe.whitelist(methods=["POST"])
@@ -87,8 +90,7 @@ def make_disbursement(source_name):
     frappe.has_permission("Journal Entry","create",throw=True)
     if request.status!="Approved" or request.journal_entry:
         frappe.throw(_("Approve the expense request before disbursement."))
-    expense,center=posting_accounts(request)
-    cash=frappe.db.get_value("Company",request.company,"default_cash_account")
+    expense,center,cash=posting_accounts(request)
     entry=frappe.get_doc(dict(doctype="Journal Entry",voucher_type="Cash Entry",company=request.company,
         posting_date=frappe.utils.today(),custom_installation_expense_request=request.name,
         user_remark=f"{request.name} - {request.category}"))
@@ -108,14 +110,14 @@ def validate_disbursement(doc, method=None):
     request.check_permission("read")
     if request.status!="Approved" or request.journal_entry or doc.company!=request.company:
         frappe.throw(_("Disbursement requires an approved unpaid request for the same company."))
-    expense,center=posting_accounts(request)
+    expense,center,cash=posting_accounts(request)
     debits=[row for row in doc.accounts if flt(row.debit)>0]
     credits=[row for row in doc.accounts if flt(row.credit)>0]
     if (len(doc.accounts)!=2 or len(debits)!=1 or len(credits)!=1
             or debits[0].account!=expense or debits[0].cost_center!=center
             or flt(debits[0].debit,2)!=flt(request.amount,2) or flt(credits[0].credit,2)!=flt(request.amount,2)
-            or frappe.db.get_value("Account",credits[0].account,"account_type")!="Cash"):
-        frappe.throw(_("The entry must debit the configured expense and credit cash for the approved amount."))
+            or credits[0].account!=cash):
+        frappe.throw(_("The entry must debit the configured expense and credit the installation cash account for the approved amount."))
 
 
 def sync_disbursement(doc, method=None):

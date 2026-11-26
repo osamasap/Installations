@@ -58,7 +58,18 @@ def get_treasury():
             group["previous"]+=amount
         group["receipts"].append(dict(name=row.name,work_order=row.work_order,date=row.receipt_date,
             amount=amount,state=state))
-    return {"collectors":list(groups.values()),"can_prepare":accounts}
+    return {"collectors":list(groups.values()),"can_prepare":accounts,
+        "installation_balance":account_balance(frappe.db.get_single_value("Installation Settings","installation_cash_account")),
+        "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account"))}
+
+
+def account_balance(account):
+    if not account:
+        return 0
+    return flt(frappe.db.sql(
+        "SELECT COALESCE(SUM(debit - credit), 0) FROM `tabGL Entry` WHERE account = %s AND docstatus = 1",
+        account,
+    )[0][0], 2)
 
 
 def cash_settings(company):
@@ -124,6 +135,40 @@ def prepare_deposit(collector,company,custody):
     entry.append("accounts",dict(account=source,credit_in_account_currency=total))
     for row in rows:
         entry.append("custom_installation_treasury_receipts",{"receipt":row.name})
+    return entry.insert().name
+
+
+@frappe.whitelist(methods=["POST"])
+def prepare_funding_transfer(amount, company=None):
+    """Fund the installation treasury from the main treasury.
+
+    Creates a draft Contra Entry Journal Entry: debit the installation
+    cash account, credit the main cash account. The caller reviews and
+    submits it in the standard Journal Entry form. Once submitted it
+    shows in the Treasury Movement report as money in to the
+    installation treasury (and out of the main treasury), so the
+    treasury can then disburse expense requests from its own balance.
+    """
+    company = company or frappe.db.get_single_value("Installation Settings", "company")
+    if not company:
+        frappe.throw(_("Set the company in Installation Settings."))
+    require_finance(company)
+    frappe.has_permission("Journal Entry", "create", throw=True)
+    amount = flt(amount)
+    if amount <= 0:
+        frappe.throw(_("Enter an amount greater than zero."))
+    settings = cash_settings(company)
+    target = settings.installation_cash_account
+    source = settings.main_cash_account
+    if not target:
+        frappe.throw(_("Set the installation cash account in Installation Settings."))
+    if source == target:
+        frappe.throw(_("The main treasury and installation cash accounts must be different."))
+    entry = frappe.get_doc(dict(doctype="Journal Entry", company=company, posting_date=today(),
+        voucher_type="Contra Entry",
+        user_remark=_("Installation treasury funding transfer from main treasury")))
+    entry.append("accounts", dict(account=target, debit_in_account_currency=amount))
+    entry.append("accounts", dict(account=source, credit_in_account_currency=amount))
     return entry.insert().name
 
 
