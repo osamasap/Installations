@@ -831,3 +831,5 @@ Installation treasury funding transfer from main treasury,تحويل تمويل 
 Could not prepare the funding transfer. Check the cash account settings.,تعذر تجهيز تحويل التمويل. تحقق من إعدادات حسابات النقدية.,
 The entry must debit the configured expense and credit the installation cash account for the approved amount.,القيد لازم يحمّل حساب المصروف المحدد ويخصم من حساب نقدية التركيبات بالمبلغ المعتمد.,
 Set the company in Installation Settings.,حدد الشركة في إعدادات التركيبات.,
+Disbursement Permit,إذن صرف,
+Could not prepare the disbursement. Check the expense request.,تعذر تجهيز إذن الصرف. تحقق من طلب الصرف.,

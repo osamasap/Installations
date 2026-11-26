@@ -99,6 +99,26 @@ def make_disbursement(source_name):
     return entry
 
 
+@frappe.whitelist(methods=["POST"])
+def prepare_disbursement(request_name):
+    """Prepare a disbursement permit (Journal Entry) for an approved
+    expense request and return its name. The caller opens it in the
+    standard Journal Entry form for review and submit. The entry
+    debits the configured expense and credits the installation cash
+    account (see make_disbursement). If a draft permit already exists
+    for this request it is returned instead of creating a duplicate."""
+    existing = frappe.get_all("Journal Entry", filters={
+        "custom_installation_expense_request": request_name,
+        "docstatus": 0,
+    }, pluck="name", limit_page_length=1)
+    if existing:
+        entry = frappe.get_doc("Journal Entry", existing[0])
+        entry.check_permission("read")
+        return entry.name
+    entry = make_disbursement(request_name)
+    return entry.insert().name
+
+
 def validate_disbursement(doc, method=None):
     name=doc.get("custom_installation_expense_request")
     if not name:

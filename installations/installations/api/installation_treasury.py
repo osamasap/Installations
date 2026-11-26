@@ -60,7 +60,37 @@ def get_treasury():
             amount=amount,state=state))
     return {"collectors":list(groups.values()),"can_prepare":accounts,
         "installation_balance":account_balance(frappe.db.get_single_value("Installation Settings","installation_cash_account")),
-        "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account"))}
+        "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account")),
+        "pending_disbursements":pending_disbursements(accounts, manager, readable, default_company)}
+
+
+def pending_disbursements(accounts, manager, readable, default_company):
+    """Approved expense requests awaiting a disbursement permit.
+
+    Only for Accounts / managers (the Treasury page shows the rows
+    only when can_prepare is true). No team-member name is returned —
+    a person's name is never shown on a treasury movement in the
+    Treasury page; the request is identified by its number, category
+    and amount. Filtering by person lives in the reports.
+    """
+    if not (accounts or manager):
+        return []
+    rows = frappe.get_all("Installation Expense Request",
+        filters={"status": "Approved", "journal_entry": ["is", "not set"]},
+        fields=["name", "category", "amount", "request_date", "company"],
+        order_by="request_date, name")
+    out = []
+    for row in rows:
+        company = row.company or default_company
+        if readable is not None and company not in readable:
+            continue
+        out.append({
+            "name": row.name,
+            "category": row.category,
+            "amount": flt(row.amount, 2),
+            "request_date": str(row.request_date),
+        })
+    return out
 
 
 def account_balance(account):

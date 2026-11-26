@@ -3,9 +3,13 @@
 // links-widget-box groups, each a bold heading with plain link rows
 // (no bullets, no descriptions). Every link opens the native Frappe
 // form, list or report with its own filters. Roles are unchanged
-// (see installation_treasury.json). The per-collector treasury deposit
-// stays as a plain link row inside its group (an action, not a
-// navigation), same as before.
+// (see installation_treasury.json). Treasury actions (funding the
+// installation treasury, preparing a disbursement permit) are plain
+// link rows inside their group (an action, not a navigation), same
+// as before. No person's name is ever shown on a treasury movement
+// in this page — a disbursement row is identified by its request
+// number, category and amount; filtering by person lives in the
+// reports.
 frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -161,23 +165,21 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 					);
 				},
 			});
-			(data.collectors || []).forEach((group) => {
-				Object.entries(group.batches || {}).forEach(([custody, total]) => {
-					groups[2].links.push({
-						label: `${__("Prepare Treasury Deposit")} · ${money(total)}`,
-						on_click: async () => {
-							try {
-								const result = await frappe.call({
-									type: "POST",
-									method: "installations.installations.api.installation_treasury.prepare_deposit",
-									args: { collector: group.collector, company: group.company, custody },
-								});
-								if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
-							} catch (err) {
-								frappe.msgprint(__("Could not prepare the treasury deposit. Check the cash account settings."));
-							}
-						},
-					});
+			(data.pending_disbursements || []).forEach((req) => {
+				groups[2].links.push({
+					label: `${__("Disbursement Permit")} · ${req.name} · ${__(req.category)} · ${money(req.amount)}`,
+					on_click: async () => {
+						try {
+							const result = await frappe.call({
+								type: "POST",
+								method: "installations.installations.api.expense_requests.prepare_disbursement",
+								args: { request_name: req.name },
+							});
+							if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
+						} catch (err) {
+							frappe.msgprint(__("Could not prepare the disbursement. Check the expense request."));
+						}
+					},
 				});
 			});
 		}
