@@ -7,9 +7,9 @@
 // installation treasury, preparing a disbursement permit) are plain
 // link rows inside their group (an action, not a navigation), same
 // as before. No person's name is ever shown on a treasury movement
-// in this page — a disbursement row is identified by its request
-// number, category and amount; filtering by person lives in the
-// reports.
+// in this page — the disbursement permit is a single general link
+// with nothing next to it; picking the requests happens inside the
+// permit form. Filtering by person lives in the reports.
 frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -165,22 +165,15 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 					);
 				},
 			});
-			(data.pending_disbursements || []).forEach((req) => {
-				groups[2].links.push({
-					label: `${__("Disbursement Permit")} · ${req.name} · ${__(req.category)} · ${money(req.amount)}`,
-					on_click: async () => {
-						try {
-							const result = await frappe.call({
-								type: "POST",
-								method: "installations.installations.api.expense_requests.prepare_disbursement",
-								args: { request_name: req.name },
-							});
-							if (result.message) frappe.set_route("Form", "Journal Entry", result.message);
-						} catch (err) {
-							frappe.msgprint(__("Could not prepare the disbursement. Check the expense request."));
-						}
-					},
-				});
+			// A single general disbursement permit: nothing next to the label.
+			// It opens a new permit form where the treasurer picks one or
+			// more approved expense requests, saves, then submits (posts);
+			// submitting creates the Journal Entries automatically.
+			groups[2].links.push({
+				label: __("Disbursement Permit"),
+				on_click: () => {
+					frappe.new_doc("Installation Disbursement Permit");
+				},
 			});
 		}
 
