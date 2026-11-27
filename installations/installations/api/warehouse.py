@@ -39,12 +39,67 @@ def make_request(source_name):
 
 
 def posted_rows(work_order):
+    # Used-parts rows already posted as consumption. The normal path is a
+    # consumption entry created by make_consumption, which links each line
+    # to its used-parts row via custom_installation_usage_row. A consumption
+    # entry created manually (not from the Prepare button) has no such
+    # link, but it is still tagged to this work order — so match its
+    # quantities to the used-parts rows by item, in order, and treat a row
+    # as posted when the consumed quantity covers it. Without this, a
+    # correctly consumed row looks "pending", the close validation throws
+    # "Not in custody" (custody is 0 precisely because the part was
+    # consumed), and the summary shows a phantom "Pending usage".
     entry = frappe.qb.DocType("Stock Entry")
     item = frappe.qb.DocType("Stock Entry Detail")
-    return set(frappe.qb.from_(entry).join(item).on(item.parent == entry.name)
+    linked = set(
+        frappe.qb.from_(entry)
+        .join(item)
+        .on(item.parent == entry.name)
         .select(item.custom_installation_usage_row)
-        .where((entry.docstatus == 1) & (entry.custom_installation_work_order == work_order)
-               & item.custom_installation_usage_row.isnotnull()).run(pluck=True))
+        .where(
+            (entry.docstatus == 1)
+            & (entry.custom_installation_work_order == work_order)
+            & item.custom_installation_usage_row.isnotnull()
+        )
+        .run(pluck=True)
+    )
+    work = frappe.get_doc("Installation Work Order", work_order)
+    if not work.used_parts:
+        return linked
+    # Total consumed qty per item, from every submitted consumption entry
+    # for this order (linked or manual).
+    consumed = {}
+    for code, qty in (
+        frappe.qb.from_(entry)
+        .join(item)
+        .on(item.parent == entry.name)
+        .select(item.item_code, item.transfer_qty)
+        .where(
+            (entry.docstatus == 1)
+            & (entry.custom_installation_work_order == work_order)
+            & (entry.custom_installation_movement == "Consumption")
+        )
+        .run()
+    ):
+        consumed[code] = consumed.get(code, 0) + flt(qty)
+    # Qty already claimed by linked rows, per item — the rest of the
+    # consumed qty is what can cover the unlinked rows.
+    claimed = {}
+    for row in work.used_parts:
+        if row.name in linked:
+            claimed[row.item_code] = claimed.get(row.item_code, 0) + flt(row.qty)
+    remaining = {
+        code: consumed.get(code, 0) - claimed.get(code, 0) for code in consumed
+    }
+    posted = set(linked)
+    for row in work.used_parts:
+        if row.name in posted:
+            continue
+        avail = remaining.get(row.item_code, 0)
+        if flt(row.qty) > 0 and avail >= flt(row.qty):
+            posted.add(row.name)
+            remaining[row.item_code] = avail - flt(row.qty)
+    return posted
 
 
 def stock_draft(work, purpose, movement, company, source, target=None):

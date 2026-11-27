@@ -605,10 +605,20 @@ async function render_parts_summary(frm) {
         const open = !["Closed", "Cancelled"].includes(frm.doc.status);
         const actions = $("<div>").addClass("mb-2");
         const add = (label, method) => $("<button>", { type: "button", text: __(label) })
-                .addClass("btn btn-default btn-sm me-2").appendTo(actions).on("click", () => {
-                        frappe.model.open_mapped_doc({
-                                method: "installations.installations.api.warehouse." + method, frm,
+                .addClass("btn btn-default btn-sm me-2").appendTo(actions).on("click", async () => {
+                        // The entry is prepared fully from the recorded used
+                        // parts, so the warehouse person only reviews and
+                        // submits it (approve-only, no data entry). We call
+                        // the method directly and open the returned draft
+                        // with frappe.new_doc: frappe.model.open_mapped_doc
+                        // only opened the Stock Entry list instead of the
+                        // prepared entry.
+                        const response = await frappe.call({
+                                method: "installations.installations.api.warehouse." + method,
+                                args: { source_name: name },
                         });
+                        const doc = response.message;
+                        if (doc && doc.doctype) frappe.new_doc(doc.doctype, doc);
                 });
         const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
         frm.set_df_property("requested_parts", "read_only", !supervisor || !open);
