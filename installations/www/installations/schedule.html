@@ -510,7 +510,7 @@ function refreshMapSoon(){clearTimeout(mapTimer);mapTimer=setTimeout(refreshMap,
 
 function card(order){
   const box=element("div",null,"card"), link=element("a",order.customer||order.work_order);
-  link.href="/installations/my-work-orders?work_order="+encodeURIComponent(order.work_order);
+  link.href="/app/installation-work-order/"+encodeURIComponent(order.work_order);
   const time=[order.scheduled_start_time,order.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime;
   box.append(link,element("small",[order.work_order,time,labels[order.status]||order.status].join(" · ")));
   if(order.team.length)box.append(element("small",order.team.map(p=>p.name).filter(Boolean).join(", ")));
@@ -540,7 +540,7 @@ function drawGrid(data){
   for(const title of columns){const cell=element("th",title);cell.scope="col";header.append(cell);}
   for(const item of data){
     const row=body.insertRow();
-    const link=element("a",item.work_order);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(item.work_order);
+    const link=element("a",item.work_order);link.href="/app/installation-work-order/"+encodeURIComponent(item.work_order);
     const values=[dayFormat.format(new Date(item.scheduled_date+"T12:00")),link,item.customer,
       [item.scheduled_start_time,item.scheduled_end_time].filter(Boolean).join(" – ")||labels.noTime,
       (labels[item.status]||item.status),item.team.map(p=>p.name).filter(Boolean).join(", ")];

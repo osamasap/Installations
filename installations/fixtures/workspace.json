@@ -443,20 +443,6 @@
     "url": null
    },
    {
-    "color": "Grey",
-    "doc_view": "List",
-    "format": null,
-    "icon": null,
-    "kanban_board": null,
-    "label": "My Work Orders",
-    "link_to": null,
-    "report_ref_doctype": null,
-    "restrict_to_domain": null,
-    "stats_filter": null,
-    "type": "URL",
-    "url": "/installations/my-work-orders"
-   },
-   {
     "color": null,
     "doc_view": "",
     "format": null,

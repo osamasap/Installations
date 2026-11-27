@@ -27,28 +27,21 @@ NAV_ITEMS = [
 		"key": "schedule",
 		"label": "Map",
 		"url": "/installations/schedule",
-		"roles": {"System Manager", "Installation Manager", "Installation Technician"},
+		"roles": {"System Manager", "Installation Manager"},
 		"icon": '<path d="M12 21s-7-5.5-7-11a7 7 0 1 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
-	},
-	{
-		"key": "my-work-orders",
-		"label": "My Work Orders",
-		"url": "/installations/my-work-orders",
-		"roles": {"System Manager", "Installation Manager", "Installation Technician"},
-		"icon": '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 10h6M9 14h6"/>',
 	},
 	{
 		"key": "warehouse",
 		"label": "Warehouse",
 		"url": "/installations/warehouse",
-		"roles": {"System Manager", "Installation Manager", "Installation Technician"},
+		"roles": {"System Manager", "Installation Manager"},
 		"icon": '<path d="M3 8l9-4 9 4v8l-9 4-9-4V8z"/><path d="M3 8l9 4 9-4M12 12v8"/>',
 	},
 	{
 		"key": "treasury",
 		"label": "Treasury",
 		"url": "/installations/treasury",
-		"roles": {"System Manager", "Installation Manager", "Installation Technician", "Accounts User", "Accounts Manager"},
+		"roles": {"System Manager", "Installation Manager", "Accounts User", "Accounts Manager"},
 		"icon": '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
 	},
 	{
@@ -69,10 +62,6 @@ NAV_ITEMS = [
 
 
 def _can_see(item):
-	# Technicians see ONLY their work orders — nothing else in the system.
-	roles = set(frappe.get_roles())
-	if "Installation Technician" in roles and not roles & {"System Manager", "Installation Manager"}:
-		return item.get("key") == "my-work-orders"
 	roles = item.get("roles")
 	if roles:
 		return bool(set(frappe.get_roles()) & roles)

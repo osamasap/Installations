@@ -10,7 +10,6 @@ section{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px
 @media(max-width:600px){main{padding:12px}}
 </style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Treasury") }}</h1>
-<a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a>
 <p>{{ _("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.") }}</p>
 <section id="treasury-reports"><h2>{{ _("Treasury Reports") }}</h2><ul>
 <li><a href="/app/query-report/Account%20Settlement" target="_top">{{ _("Account Settlement") }}</a> <span>— {{ _("Per collector: collected, settled into custody, deposited to main cash, outstanding and not yet deposited.") }}</span></li>
@@ -36,7 +35,7 @@ const labels={
 const money=new Intl.NumberFormat(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:2});
 const content=document.getElementById("content"),message=document.getElementById("message");
 function el(tag,text){const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;}
-function orderLink(name){const link=el("a",name);link.href="/installations/my-work-orders?work_order="+encodeURIComponent(name);return link;}
+function orderLink(name){const link=el("a",name);link.href="/app/installation-work-order/"+encodeURIComponent(name);link.target="_top";return link;}
 function receiptLink(name){const link=el("a",name);link.href="/app/installation-field-receipt/"+encodeURIComponent(name);link.target="_top";return link;}
 function details(group){
   const pane=el("details");pane.append(el("summary",labels.details));

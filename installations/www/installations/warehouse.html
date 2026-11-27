@@ -9,7 +9,6 @@ ul{padding-inline-start:23px;margin:10px 0}.scroll{overflow:auto}table{border-co
 @media(max-width:600px){main{padding:12px}}
 </style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Warehouse") }}</h1>
-<a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a>
 <nav>
 <button type="button" data-view="pending">{{ _("Awaiting Technician Receipt") }}</button>
 <button type="button" data-view="received">{{ _("Received Deliveries") }}</button>
@@ -32,7 +31,7 @@ let data={deliveries:[],orders:[]},view="pending";
 function el(tag,text){const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;}
 function workLink(row){
   const link=el("a",[row.work_order,row.customer].filter(Boolean).join(" · "));
-  link.href="/installations/my-work-orders?work_order="+encodeURIComponent(row.work_order);
+  link.href="/app/installation-work-order/"+encodeURIComponent(row.work_order);
   return link;
 }
 function deliveryCard(row){
