@@ -123,6 +123,10 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 			{
 				title: "Settlement and Deposit",
 				links: [
+					// Expense requests live here (not on the sidebar):
+					// the manager reviews/approves them, then pays the
+					// approved ones through the Disbursement Permit.
+					list_link("Expense Requests", "Installation Expense Request"),
 					list_link("Journal Entry", "Journal Entry"),
 					list_link("Payment Entry", "Payment Entry"),
 				],
