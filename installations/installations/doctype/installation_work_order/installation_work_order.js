@@ -58,9 +58,14 @@ frappe.ui.form.on("Installation Work Order", {
 		}
 		if (!frm.is_new() && frappe.model.can_create("Installation Expense Request")) {
 			frm.add_custom_button(__("Request Expense"), () => {
-				frappe.new_doc("Installation Expense Request", {
-					work_order: frm.doc.name,
-				});
+				// Pre-fill the team member and the work order (Osama,
+				// 2026-11-27: approve-only) — the requester only enters
+				// the amount and the category. The first technician on
+				// the team is the one who spent the money.
+				const defaults = { work_order: frm.doc.name };
+				const team = (frm.doc.team || []).find((row) => row.technician);
+				if (team && team.technician) defaults.team_member = team.technician;
+				frappe.new_doc("Installation Expense Request", defaults);
 			});
 		}
 		if (!frm.is_new() && frappe.model.can_create("Installation Appointment")) {
@@ -635,7 +640,7 @@ async function render_parts_summary(frm) {
                                         method: "installations.installations.api.parts_handover.approve_parts",
                                         args: { work_order: name },
                                 });
-                                frappe.show_alert({message: __("Material Request {0} submitted", [result.message]), indicator: "green"});
+                                frappe.show_alert({message: __("Material Request {0} created — waiting for the storekeeper's approval", [result.message]), indicator: "green"});
                                 await frm.reload_doc();
                         } finally {
                                 approve.prop("disabled", false);

@@ -79,14 +79,30 @@ def approve_parts(work_order):
         frappe.throw(_("Your role needs read permission for the requested items."),frappe.PermissionError)
     request.flags.installation_parts_approval=True
     request.insert()
-    request.submit()
+    # The Material Request stays a DRAFT (Osama, 2026-11-27): the
+    # manager's approval creates the request, and the storekeeper
+    # opens it and presses approve (submit). Only then does the
+    # cycle continue (transfer, receipt, consumption). The request
+    # is NOT submitted here — the storekeeper's submit is the
+    # approval step.
     for row in waiting:
         frappe.db.set_value("Installation Requested Part",row.name,"material_request",request.name)
     return request.name
 
 
 def validate_managed_request(doc, method=None):
-    if doc.get("custom_installation_technician_ids") and not doc.flags.installation_parts_approval:
+    # A Material Request carrying installation technician IDs must
+    # come from the Work Order approval flow. It may be submitted
+    # either by that flow (flag set) or by the storekeeper opening
+    # the draft the flow created (the Work Order link is set) —
+    # the storekeeper's submit IS the approval step (Osama,
+    # 2026-11-27). A request with technician IDs but no Work Order
+    # link and no approval flag was made by hand: block it.
+    if (
+        doc.get("custom_installation_technician_ids")
+        and not doc.get("custom_installation_work_order")
+        and not doc.flags.installation_parts_approval
+    ):
         frappe.throw(_("Approve the spare parts from the installation work order."))
 
 

@@ -119,6 +119,14 @@ def _build_work_order_doc(doc):
             }
             for row in doc.get("packed_items", [])
         ],
+        # The spare-parts request fills itself from the bundle components
+        # (Osama, 2026-11-27: approve-only — the storekeeper just presses
+        # "Approve and Post Parts Request", no typing). The parts the team
+        # needs to install are exactly the bundle's components.
+        "requested_parts": [
+            {"item_code": row.item_code, "qty": row.qty}
+            for row in doc.get("packed_items", [])
+        ],
     }
 
 

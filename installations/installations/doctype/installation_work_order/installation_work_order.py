@@ -90,6 +90,7 @@ class InstallationWorkOrder(Document):
 
 		update_service_prices(self)
 		self.set_service_item_name()
+		self.apply_technician_defaults()
 		self.validate_team_edit_permission()
 		self.set_team_member_names()
 		self.validate_team()
@@ -116,6 +117,9 @@ class InstallationWorkOrder(Document):
 		if self.status == "Done - Pending Approval" and self.has_value_changed("status"):
 			# The technician must describe the work done (in the Work Done
 			# field on this Work Order) before marking the order done.
+			# apply_technician_defaults (above) already filled a ready
+			# description and the executed quantities, so the technician
+			# only edits them when the actual work differed.
 			from frappe.utils import strip_html
 
 			if not (strip_html(self.get("work_done") or "") or "").strip():
@@ -324,6 +328,84 @@ class InstallationWorkOrder(Document):
 			name = frappe.db.get_value("Item", self.service_item, "item_name")
 			if name:
 				self.service_item_name = name
+
+	def apply_technician_defaults(self):
+		"""Fill the technician's fields with defaults so he only edits
+		when something differs (Osama, 2026-11-27: approve-only).
+
+		When the work has started (In Progress or Done - Pending
+		Approval) and the fields are still empty:
+		- work_done gets a ready description built from the installed
+		  items (the bundle names) — the technician edits it only if
+		  the actual work differed.
+		- execution_quantities gets one row per technician on the team,
+		  role Technician, qty = the planned installation count.
+		"""
+		if self.status not in ("In Progress", "Done - Pending Approval"):
+			return
+		from frappe.utils import flt, strip_html
+
+		if not (strip_html(self.get("work_done") or "") or "").strip():
+			from installations.installations.api.sales_order import (
+				INSTALLATION_BUNDLES,
+			)
+
+			bundle_items = {
+				row.bundle_item for row in (self.get("bundle_components") or [])
+			}
+			bundle_items |= set(INSTALLATION_BUNDLES)
+			names = [
+				row.item_code
+				for row in (self.get("sales_items") or [])
+				if row.item_code in bundle_items
+			]
+			if names:
+				self.work_done = _(
+					"Installed {0} and verified proper operation."
+				).format(", ".join(names))
+			elif self.get("service_item_name"):
+				self.work_done = _(
+					"Completed {0} and verified proper operation."
+				).format(self.service_item_name)
+		if not self.get("execution_quantities"):
+			from installations.installations.api.sales_order import (
+				INSTALLATION_BUNDLES,
+				INSTALLATION_SERVICE_ITEM,
+			)
+
+			count = self.get("installation_count_override")
+			if not count:
+				lines = self.get("sales_items", [])
+				bundle_items = {
+					row.bundle_item
+					for row in (self.get("bundle_components") or [])
+				}
+				bundle_items |= set(INSTALLATION_BUNDLES)
+				count = sum(
+					flt(row.qty)
+					for row in lines
+					if row.item_code in bundle_items
+				) or sum(
+					flt(row.qty)
+					for row in lines
+					if row.item_code == INSTALLATION_SERVICE_ITEM
+				)
+				if not count and self.installation_job_type == "External Installation":
+					count = 1
+			technicians = [
+				row.technician
+				for row in (self.get("team") or [])
+				if row.technician
+			]
+			for member in technicians:
+				self.append(
+					"execution_quantities",
+					{
+						"team_member": member,
+						"role": "Technician",
+						"qty": int(count or 1),
+					},
+				)
 
 	def set_team_member_names(self):
 		# Show each team member by name, not by code. fetch_from covers
