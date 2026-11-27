@@ -82,6 +82,7 @@ frappe.ui.form.on("Installation Work Order", {
 		});
 
 		bind_location_link(frm);
+		bind_location_pin_navigation(frm);
 		bind_team_queries(frm);
 		bind_12h_time_fields(frm);
 		// A fresh Work Order starts with its one crew row ready to fill.
@@ -116,6 +117,11 @@ frappe.ui.form.on("Installation Work Order", {
 				render_visit_summary(frm);
 			});
 		}
+	},
+	// Re-bind the pin navigation when the location changes (the control
+	// may re-render the map, dropping the marker listener).
+	location(frm) {
+		bind_location_pin_navigation(frm);
 	},
 });
 
@@ -402,6 +408,46 @@ function bind_location_link(frm) {
 		}
 	});
 	field.$input.on("change", () => apply_location_link(frm, field.$input.val()));
+}
+
+/* Tapping the pin on the Location field's map opens Google Maps
+   navigation straight to that point (Osama, 2026-11-27). The tap must
+   NOT move the pin: the marker click is stopped before it reaches the
+   map, or the Geolocation control would treat it as "set a new
+   location" at the tapped point. The control recreates the pin when
+   the location changes, so new pins are bound through the map's
+   layeradd event, and the binding is retried while the map is still
+   rendering. */
+function bind_location_pin_navigation(frm, attempts) {
+	const ctrl = frm.fields_dict.location;
+	if (!ctrl || !ctrl.map) {
+		if ((attempts || 0) < 5) {
+			setTimeout(() => bind_location_pin_navigation(frm, (attempts || 0) + 1), 400);
+		}
+		return;
+	}
+	const map = ctrl.map;
+	const bindMarker = (layer) => {
+		if (!layer || typeof layer.getLatLng !== "function" || layer.__inst_nav_bound) return;
+		layer.__inst_nav_bound = true;
+		layer.on("click", (e) => {
+			if (e && e.originalEvent && e.originalEvent.stopPropagation) {
+				e.originalEvent.stopPropagation();
+			}
+			const ll = layer.getLatLng();
+			if (!ll) return;
+			window.open(
+				"https://www.google.com/maps/dir/?api=1&destination=" + ll.lat + "," + ll.lng,
+				"_blank",
+				"noopener"
+			);
+		});
+	};
+	map.eachLayer((layer) => bindMarker(layer));
+	if (!map.__inst_nav_layeradd_bound) {
+		map.__inst_nav_layeradd_bound = true;
+		map.on("layeradd", (e) => bindMarker(e.layer));
+	}
 }
 
 
