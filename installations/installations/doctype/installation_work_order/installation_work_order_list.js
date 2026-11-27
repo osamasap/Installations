@@ -15,10 +15,18 @@ frappe.listview_settings["Installation Work Order"] = {
 		// The sidebar link must open the list WITHOUT a filter (Osama,
 		// 2026-11-27: it kept opening filtered on customer Gereral
 		// Customer2). The link itself is clean (no URL, no saved List
-		// Filter) — the filter was restored from the browser's stored
-		// list state. Drop any customer filter on load so the list
-		// always opens unfiltered; the user can re-apply one by hand.
-		listview.filter_area.remove("customer");
+		// Filter) — the filter is restored from the browser's saved
+		// list layout AFTER onload (before_refresh restores it), so
+		// removing it in onload is too early and it comes back. Clear
+		// it after the restore has run, then refresh the list.
+		setTimeout(() => {
+			if (!listview.filter_area) return;
+			const filters = listview.filter_area.get() || [];
+			const has_customer = filters.some((f) => f[1] === "customer");
+			if (!has_customer) return;
+			listview.filter_area.remove("customer");
+			listview.refresh();
+		}, 800);
 		listview.page.add_field({
 			fieldtype: "Link",
 			fieldname: "team_member",
