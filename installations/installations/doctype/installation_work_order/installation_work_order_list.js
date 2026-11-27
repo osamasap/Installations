@@ -12,6 +12,13 @@
 // names and filters the list by name.
 frappe.listview_settings["Installation Work Order"] = {
 	onload: function (listview) {
+		// The sidebar link must open the list WITHOUT a filter (Osama,
+		// 2026-11-27: it kept opening filtered on customer Gereral
+		// Customer2). The link itself is clean (no URL, no saved List
+		// Filter) — the filter was restored from the browser's stored
+		// list state. Drop any customer filter on load so the list
+		// always opens unfiltered; the user can re-apply one by hand.
+		listview.filter_area.remove("customer");
 		listview.page.add_field({
 			fieldtype: "Link",
 			fieldname: "team_member",
