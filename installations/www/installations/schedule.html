@@ -17,6 +17,8 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
 .can-drag .track>span{cursor:ew-resize;touch-action:none}
 .empty{padding:10px;color:#486475}
+#load-status{margin:0}
+#load-status:empty{display:none}
 /* Unified map view: the map lives in this same page (no iframe). One
    frame: the shared filter bar above + the four view tabs + this content
    area. The panel (legend + list) sits beside the map; on phones the
@@ -37,6 +39,14 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 #map-order-list .wo-meta{font-size:12px;color:#6b7280;margin-top:2px}
 #map-order-list .wo-status{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;background:#f3e8ff;color:#7e22ce;margin-top:4px}
 #map-error{color:#b91c1c;font-size:13px;margin-top:8px}
+/* Calendar view uses the same frame as the map: the calendar takes the
+   map's place (flex-1) and the selected day's orders sit in a right-side
+   panel the same width as the map panel (Osama, 2026-11-27). */
+#calendar-wrap{display:flex;gap:12px;align-items:stretch;height:calc(100dvh - 260px);min-height:420px}
+#calendar-main{flex:1;min-width:0;overflow-y:auto}
+#calendar-main .calendar{max-width:none;margin-bottom:0}
+#calendar-panel{width:340px;min-width:280px;flex:none;background:#fff;border:1px solid #cadbe0;border-radius:8px;padding:14px 16px;overflow-y:auto;max-height:calc(100dvh - 260px)}
+#calendar-panel h2{font-size:1.05rem;margin:0 0 10px}
 /* Work-orders dropdown over the map (mobile only). On desktop the side
    panel (#map-panel) is used and this sheet stays hidden. */
 #map-wo-sheet{display:none}
@@ -104,6 +114,11 @@ h1{display:none}
 #map-wrap{flex:1;min-height:0;display:block;position:relative}
 #map{height:100%;min-height:60dvh}
 #map-panel{display:none}
+/* Mobile: the calendar panel stacks below the calendar (no dropdown
+   sheet for the calendar, unlike the map). */
+#calendar-wrap{display:block;height:auto;min-height:0}
+#calendar-main{overflow:visible}
+#calendar-panel{width:auto;max-height:none;margin-top:12px}
 /* Mobile: work-orders dropdown (bottom sheet) over the map. */
 #map-wo-sheet{display:block;position:absolute;left:8px;right:8px;bottom:8px;z-index:1000}
 #map-wo-toggle{display:block;width:100%;background:#fff;border:1px solid #cadbe0;border-radius:10px;padding:12px 14px;font-size:15px;font-weight:700;text-align:start;box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer}
@@ -608,7 +623,13 @@ function draw(){
   if(view==="map")return;
   if(view==="calendar"){
     const month=displayMonth();
-    content.append(element("h2",format.format(month)));
+    // Same frame as the map: the calendar takes the map's place
+    // (flex-1) and the selected day's orders sit in a right-side
+    // panel the same width as the map panel. Nothing in the map
+    // view itself changes (Osama, 2026-11-27).
+    const wrap=element("div");wrap.id="calendar-wrap";
+    const main=element("div");main.id="calendar-main";
+    main.append(element("h2",format.format(month)));
     const grid=element("div",null,"calendar");
     for(let i=0;i<7;i++)grid.append(element("span",weekday.format(new Date(2026,0,3+i))));
     for(let i=0;i<(month.getDay()+1)%7;i++)grid.append(element("span"));
@@ -619,14 +640,21 @@ function draw(){
       const count=data.filter(o=>o.scheduled_date===key).length;
       if(count){button.classList.add("has-work");button.append(element("small",new Intl.NumberFormat(language).format(count)));}
       // Clicking a day only selects it (highlights it and lists its
-      // orders below the grid). It never switches the mode: in Month
+      // orders in the side panel). It never switches the mode: in Month
       // view the whole month stays on screen (Osama, 2026-11-27).
       button.onclick=()=>{state.day=when;applyRangeChange();};grid.append(button);
     }
-    content.append(grid,element("h2",dayFormat.format(state.day)));
+    main.append(grid);
+    const panel=element("div");panel.id="calendar-panel";
+    panel.append(element("h2",dayFormat.format(state.day)));
     const list=element("div",null,"list"), selected=data.filter(o=>o.scheduled_date===iso(state.day));
     selected.forEach(o=>list.append(card(o)));if(!selected.length)list.append(element("p",labels.noDay,"empty"));
-    content.append(list);return;
+    panel.append(list);
+    // Panel first, calendar second — same DOM order as the map
+    // (panel, then map), so in the RTL layout the panel sits on the
+    // right and the calendar on the left, exactly like the map view.
+    wrap.append(panel,main);
+    content.append(wrap);return;
   }
   if(view==="timeline"&&state.mode==="day"){
     data=data.filter(order=>order.scheduled_date===iso(state.day));
