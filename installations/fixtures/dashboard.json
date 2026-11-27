@@ -23,10 +23,6 @@
    {
     "chart": "Installation Work Orders by Month",
     "width": "Half"
-   },
-   {
-    "chart": "Completed Installation Devices by Role",
-    "width": "Full"
    }
   ],
   "dashboard_name": "Installations",
