@@ -69,6 +69,10 @@ NAV_ITEMS = [
 
 
 def _can_see(item):
+	# Technicians see ONLY their work orders — nothing else in the system.
+	roles = set(frappe.get_roles())
+	if "Installation Technician" in roles and not roles & {"System Manager", "Installation Manager"}:
+		return item.get("key") == "my-work-orders"
 	roles = item.get("roles")
 	if roles:
 		return bool(set(frappe.get_roles()) & roles)

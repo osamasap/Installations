@@ -55,7 +55,8 @@
    "fieldname": "tab_supervisor",
    "fieldtype": "Tab Break",
    "label": "Supervisor",
-   "idx": 1
+   "idx": 1,
+   "depends_on": "eval:!frappe.user.has_role('Installation Technician')"
   },
   {
    "fieldname": "naming_series",
@@ -248,7 +249,8 @@
    "label": "Additional Services",
    "fieldtype": "Table",
    "options": "Installation Additional Service",
-   "idx": 29
+   "idx": 29,
+   "permlevel": 1
   },
   {
    "fieldname": "tab_technicians_work",
@@ -377,7 +379,8 @@
    "fieldname": "tab_close",
    "fieldtype": "Tab Break",
    "label": "Close",
-   "idx": 49
+   "idx": 49,
+   "depends_on": "eval:!frappe.user.has_role('Installation Technician')"
   },
   {
    "fieldname": "installation_count_override",
