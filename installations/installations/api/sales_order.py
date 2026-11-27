@@ -44,19 +44,50 @@ def _service_item_for(doc):
     return INSTALLATION_SERVICE_ITEM
 
 
+def _so_location(doc):
+    """The Work Order location from the Sales Order's Installation Location.
+
+    The Sales Order field is a plain text field (Osama, 2026-11-27): the
+    salesperson pastes the Google Maps link the customer sent (copy/paste,
+    no map on the form). Parse it into coordinates and build the GeoJSON
+    the Work Order's Location (Geolocation) field stores. Returns
+    (geojson_or_None, raw_link). An unparseable link returns (None, raw)
+    so the caller falls back to the customer address location.
+    """
+    raw = (doc.get("installation_location") or "").strip()
+    if not raw:
+        return None, ""
+    try:
+        from installations.installations.api.geocoding import (
+            geolocation_geojson,
+            parse_location_link,
+        )
+    except Exception:
+        return None, raw
+    coords = parse_location_link(raw)
+    if not coords:
+        return None, raw
+    lat, lng = coords
+    return geolocation_geojson(lat, lng), raw
+
+
 def _build_work_order_doc(doc):
     """The Installation Work Order document for a Sales Order.
 
     Location (Osama, 2026-11-27): the Work Order takes its location from
-    the Sales Order's Installation Location field (one Geolocation field
-    under the Customer, not mandatory) when it is set; otherwise it falls
-    back to the customer's primary-address location (usually None, since
-    a standard Address carries no Geolocation). A manually created Work
-    Order (no Sales Order) gets its location typed on the Work Order form
-    itself (Location / Location link fields).
+    the Sales Order's Installation Location field (one text field under
+    the Customer, not mandatory — the pasted Google Maps link the customer
+    sent) when it parses to coordinates; otherwise it falls back to the
+    customer's primary-address location (usually None, since a standard
+    Address carries no Geolocation). The raw pasted link is also copied
+    to the Work Order's Location link field, so the Work Order's own
+    validate can re-resolve it and the technician can see it. A manually
+    created Work Order (no Sales Order) gets its location typed on the
+    Work Order form itself (Location / Location link fields).
     """
     phone, address, location = _customer_phone_and_address(doc.customer)
-    location = doc.get("installation_location") or location
+    so_location, so_link = _so_location(doc)
+    location = so_location or location
     return {
         "doctype": "Installation Work Order",
         "customer": doc.customer,
@@ -66,6 +97,7 @@ def _build_work_order_doc(doc):
         "customer_phone": doc.contact_mobile or phone,
         "customer_address": doc.shipping_address or doc.address_display or address,
         "location": location,
+        "location_link": so_link,
         "sales_items": sales_items(doc),
         "bundle_components": [
             {
