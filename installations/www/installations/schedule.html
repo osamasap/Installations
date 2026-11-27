@@ -40,6 +40,10 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 /* Work-orders dropdown over the map (mobile only). On desktop the side
    panel (#map-panel) is used and this sheet stays hidden. */
 #map-wo-sheet{display:none}
+/* Filters button + overlay panel: on desktop the filter bar is always
+   visible in the page, so the button and the panel chrome stay hidden. */
+#filters-btn{display:none}
+.panel-head,.panel-done{display:none}
 .wo-pin{background:#9333ea;border:2px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 .wo-pin.status-open,.wo-pin.status-assigned{background:#2563eb}
 .wo-pin.status-in-progress{background:#ea580c}
@@ -66,8 +70,18 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .controls>span,.controls>label{flex:1 1 100%;display:flex;align-items:center;gap:6px}
 .controls label{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
 .controls label input,.controls label select{flex:1;min-width:0}
-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-nav button{min-height:44px}
+nav{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px}
+nav button{flex:none;white-space:nowrap;min-height:44px}
+/* Mobile: filters are a translucent overlay (bottom sheet) over the map,
+   opened by the Filters button and closed after a choice is made. */
+#filters-btn{display:block;width:100%;background:#fff;border:1px solid #cadbe0;border-radius:10px;padding:12px;font-size:16px;font-weight:700;margin:0 0 8px;cursor:pointer}
+#mobile-panel{display:none;position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,.45)}
+#mobile-panel.open{display:block}
+#mobile-panel .panel-card{position:absolute;left:0;right:0;bottom:0;max-height:78dvh;overflow-y:auto;background:#fff;border-radius:16px 16px 0 0;padding:12px 16px 20px;box-shadow:0 -4px 24px rgba(0,0,0,.25)}
+#mobile-panel .panel-head{display:flex;align-items:center;justify-content:space-between;font-size:17px;font-weight:700;margin-bottom:8px}
+#mobile-panel .panel-head button{background:none;border:none;font-size:26px;line-height:1;cursor:pointer;padding:4px 10px;min-height:44px;min-width:44px}
+#mobile-panel .panel-done{display:block;width:100%;background:#126b5d;color:#fff;border:none;border-radius:10px;padding:12px;font-size:16px;font-weight:700;margin-top:12px;cursor:pointer}
+#mobile-panel .controls{margin:0}
 /* Mobile: full-screen map. The page is a column; the map fills the
    remaining viewport height. The side panel is replaced by the
    work-orders dropdown, so the map is never squeezed. */
@@ -80,7 +94,7 @@ h1{display:none}
 #map-view[hidden],#schedule-view[hidden]{display:none}
 #schedule-view{flex:1;min-height:0;overflow:auto}
 #map-wrap{flex:1;min-height:0;display:block;position:relative}
-#map{height:100%;min-height:0}
+#map{height:100%;min-height:60dvh}
 #map-panel{display:none}
 /* Mobile: work-orders dropdown (bottom sheet) over the map. */
 #map-wo-sheet{display:block;position:absolute;left:8px;right:8px;bottom:8px;z-index:1000}
@@ -96,6 +110,10 @@ h1{display:none}
 #map-order-list li{padding:12px}}
 </style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Schedule") }}</h1>
+<button type="button" id="filters-btn">{{ _("Filters") }}</button>
+<div id="mobile-panel">
+<div class="panel-card">
+<div class="panel-head"><span>{{ _("Filters") }}</span><button type="button" data-close-panel aria-label="{{ _('Close') }}">×</button></div>
 <div class="controls" id="filters">
 <div class="mode" role="group">
 <button type="button" data-mode="day">{{ _("Day") }}</button><button type="button" data-mode="month">{{ _("Month") }}</button><button type="button" data-mode="range">{{ _("Date Range") }}</button>
@@ -107,6 +125,9 @@ h1{display:none}
 <label>{{ _("Search") }} <input id="search" type="search"></label>
 <label>{{ _("Status") }} <select id="status"><option value="">{{ _("All") }}</option><option value="active">{{ _("In Progress and Scheduled") }}</option><option value="Closed">{{ _("Closed") }}</option></select></label>
 <label>{{ _("Team Member") }} <select id="member"><option value="">{{ _("All") }}</option></select></label>
+</div>
+<button type="button" data-close-panel class="panel-done">{{ _("Done") }}</button>
+</div>
 </div>
 <nav aria-label="{{ _('Schedule views') | e }}">
 <button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
@@ -375,6 +396,30 @@ if(mapWoToggle){
     if(!mapWoListEl.hidden&&!mapWoListEl.contains(e.target)&&e.target!==mapWoToggle)closeWoDropdown();
   });
   document.addEventListener("keydown",function(e){if(e.key==="Escape")closeWoDropdown();});
+}
+/* Mobile filters overlay: the filter bar is a translucent layer over the
+   map. It opens from the Filters button and closes after a choice is
+   made (mode / date / status / member / prev / today / next), and on
+   Done, backdrop tap, or Escape. Search text stays open while typing. */
+const filtersBtn=document.getElementById("filters-btn"),
+  mobilePanel=document.getElementById("mobile-panel");
+function openMobilePanel(){if(mobilePanel)mobilePanel.classList.add("open");}
+function closeMobilePanel(){if(mobilePanel)mobilePanel.classList.remove("open");}
+if(filtersBtn)filtersBtn.addEventListener("click",function(e){
+  e.stopPropagation();
+  if(mobilePanel)mobilePanel.classList.toggle("open");
+});
+if(mobilePanel){
+  mobilePanel.addEventListener("click",function(e){
+    if(e.target===mobilePanel||e.target.closest("[data-close-panel]"))closeMobilePanel();
+  });
+  mobilePanel.addEventListener("change",function(e){
+    if(e.target&&e.target.id!=="search")closeMobilePanel();
+  });
+  mobilePanel.addEventListener("click",function(e){
+    if(e.target.closest("button[data-mode],#prev,#today,#next"))closeMobilePanel();
+  });
+  document.addEventListener("keydown",function(e){if(e.key==="Escape")closeMobilePanel();});
 }
 function woListItem(o,onClick){
   const li=document.createElement("li");li.dataset.name=o.name;
