@@ -91,6 +91,7 @@ class InstallationWorkOrder(Document):
 		update_service_prices(self)
 		self.set_service_item_name()
 		self.apply_technician_defaults()
+		self.auto_schedule_end_time()
 		self.validate_team_edit_permission()
 		self.set_team_member_names()
 		self.validate_team()
@@ -328,6 +329,31 @@ class InstallationWorkOrder(Document):
 			name = frappe.db.get_value("Item", self.service_item, "item_name")
 			if name:
 				self.service_item_name = name
+
+	def auto_schedule_end_time(self):
+		"""One AC takes 30 minutes (Osama, 2026-11-27): when the work
+		start time is (re)written, set the end time to start + AC count
+		x 30 minutes. It only recalculates when the start time changed
+		in this save, so an end time the manager edited by hand stays
+		as it is until the start time is written again."""
+		if not self.get("scheduled_start_time"):
+			return
+		if not self.has_value_changed("scheduled_start_time"):
+			return
+		from installations.installations.api.visit_summary import installation_count_for
+
+		count = int(installation_count_for(self) or 1)
+		start = self.get("scheduled_start_time")
+		# A Time field arrives as "HH:MM:SS", "HH:MM" or a timedelta.
+		if hasattr(start, "total_seconds"):
+			start_minutes = int(start.total_seconds() // 60)
+		else:
+			parts = str(start).split(":")
+			start_minutes = int(parts[0]) * 60 + int(parts[1])
+		end_minutes = (start_minutes + count * 30) % (24 * 60)
+		self.scheduled_end_time = "{:02d}:{:02d}:00".format(
+			end_minutes // 60, end_minutes % 60
+		)
 
 	def apply_technician_defaults(self):
 		"""Fill the technician's fields with defaults so he only edits

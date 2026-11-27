@@ -51,24 +51,40 @@ def update_service_prices(work):
         row.line_amount = flt(flt(row.unit_rate) * flt(row.qty), row.precision("line_amount"))
 
 
-def visit_summary(work):
-    from installations.installations.api.sales_order import INSTALLATION_BUNDLES, INSTALLATION_SERVICE_ITEM
+def installation_count_for(work):
+    """Number of AC units to install on a Work Order (the same count the
+    banner and the map show). Override wins; else the qty of sales items
+    that are bundles (any item with components on this order, plus the
+    known bundle names); else the service-item qty; else 1 for an
+    external installation."""
+    from installations.installations.api.sales_order import (
+        INSTALLATION_BUNDLES,
+        INSTALLATION_SERVICE_ITEM,
+    )
 
-    installation_count = work.get("installation_count_override")
-    if not installation_count:
-        lines = work.get("sales_items", [])
-        # A bundle is any sales item that has components on this Work
-        # Order (dynamic — a new bundle is counted without updating a
-        # name list), plus the known bundle names for work orders
-        # created before the components were recorded. (WO-2026-00043:
-        # 1 Haier + 1 Carrier showed 1 because Carrier was not in the
-        # name list; the components list both bundles, so it is 2.)
-        bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
-        bundle_items |= set(INSTALLATION_BUNDLES)
-        bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
-        installation_count = bundle_count or sum(flt(row.qty) for row in lines if row.item_code == INSTALLATION_SERVICE_ITEM)
-        if not installation_count and work.installation_job_type == "External Installation":
-            installation_count = 1
+    count = work.get("installation_count_override")
+    if count:
+        return count
+    lines = work.get("sales_items", [])
+    # A bundle is any sales item that has components on this Work
+    # Order (dynamic — a new bundle is counted without updating a
+    # name list), plus the known bundle names for work orders
+    # created before the components were recorded. (WO-2026-00043:
+    # 1 Haier + 1 Carrier showed 1 because Carrier was not in the
+    # name list; the components list both bundles, so it is 2.)
+    bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
+    bundle_items |= set(INSTALLATION_BUNDLES)
+    bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
+    count = bundle_count or sum(
+        flt(row.qty) for row in lines if row.item_code == INSTALLATION_SERVICE_ITEM
+    )
+    if not count and work.installation_job_type == "External Installation":
+        count = 1
+    return count or 0
+
+
+def visit_summary(work):
+    installation_count = installation_count_for(work)
 
     receipts = frappe.get_all("Installation Field Receipt",
         filters={"work_order": work.name, "docstatus": ["<", 2]},
