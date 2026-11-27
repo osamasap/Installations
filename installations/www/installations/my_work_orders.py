@@ -13,6 +13,10 @@ def get_context(context):
 	if frappe.session.user == "Guest":
 		frappe.redirect("/login?redirect-to=/installations/my-work-orders")
 
+	# Technicians never enter the Desk: they live on this page only,
+	# so the "Open in Desk" button is hidden from them.
+	roles = set(frappe.get_roles())
+	context.is_technician = "Installation Technician" in roles and not roles & {"System Manager", "Installation Manager"}
 	context.csrf_token = frappe.local.session.data.csrf_token
 	context.mobile_nav = mobile_nav_html("my-work-orders")
 	return context

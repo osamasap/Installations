@@ -94,7 +94,9 @@
     <div id="d_collection"></div>
     <div id="d_parts_handover"></div>
     <a class="btn btn-nav hidden" id="d_navigate" target="_blank" rel="noopener">{{ _("Navigate (Google Maps)") }}</a>
+    {% if not is_technician %}
     <a class="btn btn-ghost" id="d_desk" target="_blank" rel="noopener">{{ _("Open in Desk") }}</a>
+    {% endif %}
 
     <div class="section-title">{{ _("Work Done") }}</div>
     <div id="d_work_status" class="hint"></div>
@@ -346,7 +348,8 @@ function renderDetail(d) {
   var navEl = document.getElementById("d_navigate");
   if (nav) { navEl.href = nav; navEl.classList.remove("hidden"); }
   else { navEl.classList.add("hidden"); }
-  document.getElementById("d_desk").href = "/app/installation-work-order/" + encodeURIComponent(d.name);
+  var deskEl = document.getElementById("d_desk");
+  if (deskEl) { deskEl.href = "/app/installation-work-order/" + encodeURIComponent(d.name); }
 
   document.getElementById("d_work_status").textContent = d.work_documented
     ? {{ _("Work documented — you can close the work order.") | tojson }}
