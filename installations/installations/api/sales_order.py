@@ -4,7 +4,7 @@ from installations.installations.api.invoice import _customer_phone_and_address
 
 
 INSTALLATION_SERVICE_ITEM = "Ser_001"
-INSTALLATION_BUNDLES = {"\u062a\u0643\u064a\u064a\u0641 \u0647\u0627\u064a\u0631 1.5 \u062d\u0635\u0627\u0646"}
+INSTALLATION_BUNDLES = {"تكييف هاير 1.5 حصان", "تكييف كاريير 2 ونصف حصان"}
 
 # Automatic Work Order rule (Osama, 2026-11-25): a Sales Order creates a
 # Work Order automatically ONLY when it contains a product bundle (one or

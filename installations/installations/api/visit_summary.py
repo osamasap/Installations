@@ -57,7 +57,15 @@ def visit_summary(work):
     installation_count = work.get("installation_count_override")
     if not installation_count:
         lines = work.get("sales_items", [])
-        bundle_count = sum(flt(row.qty) for row in lines if row.item_code in INSTALLATION_BUNDLES)
+        # A bundle is any sales item that has components on this Work
+        # Order (dynamic — a new bundle is counted without updating a
+        # name list), plus the known bundle names for work orders
+        # created before the components were recorded. (WO-2026-00043:
+        # 1 Haier + 1 Carrier showed 1 because Carrier was not in the
+        # name list; the components list both bundles, so it is 2.)
+        bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
+        bundle_items |= set(INSTALLATION_BUNDLES)
+        bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
         installation_count = bundle_count or sum(flt(row.qty) for row in lines if row.item_code == INSTALLATION_SERVICE_ITEM)
         if not installation_count and work.installation_job_type == "External Installation":
             installation_count = 1
