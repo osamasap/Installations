@@ -45,8 +45,18 @@ def _service_item_for(doc):
 
 
 def _build_work_order_doc(doc):
-    """The Installation Work Order document for a Sales Order."""
+    """The Installation Work Order document for a Sales Order.
+
+    Location (Osama, 2026-11-27): the Work Order takes its location from
+    the Sales Order's Installation Location field (one Geolocation field
+    under the Customer, not mandatory) when it is set; otherwise it falls
+    back to the customer's primary-address location (usually None, since
+    a standard Address carries no Geolocation). A manually created Work
+    Order (no Sales Order) gets its location typed on the Work Order form
+    itself (Location / Location link fields).
+    """
     phone, address, location = _customer_phone_and_address(doc.customer)
+    location = doc.get("installation_location") or location
     return {
         "doctype": "Installation Work Order",
         "customer": doc.customer,

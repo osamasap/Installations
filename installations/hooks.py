@@ -215,6 +215,11 @@ fixtures = [
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
+	# The Installation Location field on Sales Order (Osama, 2026-11-27):
+	# one Geolocation field under the Customer, not mandatory. The Work
+	# Order takes its location from it when a Work Order is created from
+	# the Sales Order.
+	{"dt": "Custom Field", "filters": [["dt", "=", "Sales Order"], ["module", "=", "Installations"]]},
 ]
 
 # Scheduled Tasks

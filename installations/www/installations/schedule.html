@@ -67,9 +67,6 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .map-legend .dot.status-cancelled{background:#9ca3af}
 .leaflet-div-icon.selected .wo-pin{width:28px;height:28px;margin-left:-6px;margin-top:-6px;animation:wo-pin-pulse 1.2s ease-out infinite}
 @keyframes wo-pin-pulse{0%{box-shadow:0 0 0 0 rgba(147,51,234,.5)}100%{box-shadow:0 0 0 14px rgba(147,51,234,0)}}
-.wo-popup{font-size:13px}
-.wo-popup .wo-name{font-weight:700}
-.wo-popup a{color:#7e22ce}
 .unlocated-chip{background:#fff;border:1px solid #f59e0b;border-radius:999px;padding:6px 12px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 .unlocated-chip a{color:#92400e;text-decoration:none;font-weight:600}
 .unlocated-chip a:hover{text-decoration:underline}
@@ -188,8 +185,7 @@ const labels={
   workOrders:{{ _("work order(s)") | tojson }},
   showUnlocated:{{ _("Show work orders without a location") | tojson }},
   unlocatedSuffix:{{ _("work order(s) without location") | tojson }},
-  mapLoadFailed:{{ _("Failed to load work orders") | tojson }},
-  navigate:{{ _("Navigate") | tojson }}
+  mapLoadFailed:{{ _("Failed to load work orders") | tojson }}
 };
 const selectors=Array.from(document.querySelectorAll("[data-view]"));
 const modeButtons=Array.from(document.querySelectorAll("[data-mode]"));
@@ -368,17 +364,12 @@ function visibleMapOrders(){
     return true;
   });
 }
-function popupHtml(o){
-  const nav="https://www.google.com/maps/dir/?api=1&destination="+o.lat+","+o.lng;
-  return '<div class="wo-popup">'+
-    '<div class="wo-name">'+escapeHtml(o.name)+"</div>"+
-    "<div>"+escapeHtml(o.customer||"")+"</div>"+
-    (o.service_item_name?"<div>"+escapeHtml(o.service_item_name)+"</div>":"")+
-    "<div>"+escapeHtml(labels[o.status]||o.status)+(o.scheduled_date?" &middot; "+escapeHtml(o.scheduled_date):"")+"</div>"+
-    (o.service_area?"<div>"+escapeHtml(o.service_area)+"</div>":"")+
-    (o.team&&o.team.length?"<div>"+escapeHtml(o.team.map(function(t){return t.member+" ("+(labels[t.role]||t.role)+")";}).join(", "))+"</div>":"")+
-    '<div><a href="'+nav+'" target="_blank" rel="noopener">'+escapeHtml(labels.navigate)+"</a></div>"+
-    "</div>";
+/* Tapping a pin opens Google Maps navigation straight to that work
+   order (Osama, 2026-11-27) — no popup step. The pin label already
+   shows the work order name + customer, so the technician knows which
+   job he is navigating to. */
+function navUrl(o){
+  return "https://www.google.com/maps/dir/?api=1&destination="+o.lat+","+o.lng;
 }
 function selectMapOrder(name){
   selectedName=name;
@@ -389,7 +380,7 @@ function selectMapOrder(name){
   });
   mapListEl.querySelectorAll("li").forEach(function(li){li.classList.toggle("selected",li.dataset.name===name);});
   if(mapWoListEl)mapWoListEl.querySelectorAll("li").forEach(function(li){li.classList.toggle("selected",li.dataset.name===name);});
-  if(marker){map.flyTo(marker.getLatLng(),14,{duration:0.8});marker.openPopup();}
+  if(marker){map.flyTo(marker.getLatLng(),14,{duration:0.8});}
 }
 /* Mobile work-orders dropdown (bottom sheet over the map). Tapping a
    task focuses it on the map and closes the sheet again, so the map is
@@ -463,8 +454,8 @@ function renderMap(){
   const pinSize=window.matchMedia("(max-width: 640px)").matches?24:16;
   orders.forEach(function(o){
     const icon=L.divIcon({className:"",html:'<div class="wo-pin-wrap"><div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div><div class="wo-pin-label"><b>'+escapeHtml(o.name)+'</b><span>'+escapeHtml(o.customer||"")+'</span></div></div>',iconSize:[180,pinSize+35],iconAnchor:[90,pinSize/2]});
-    const marker=L.marker([o.lat,o.lng],{icon:icon}).bindPopup(popupHtml(o));
-    marker.on("click",function(){selectMapOrder(o.name);});
+    const marker=L.marker([o.lat,o.lng],{icon:icon});
+    marker.on("click",function(){window.open(navUrl(o),"_blank","noopener");});
     marker.addTo(markerLayer);markers[o.name]=marker;
     mapListEl.appendChild(woListItem(o,function(){selectMapOrder(o.name);}));
     if(mapWoListEl)mapWoListEl.appendChild(woListItem(o,function(){selectMapOrder(o.name);closeWoDropdown();}));

@@ -57,9 +57,6 @@
     0% { box-shadow: 0 0 0 0 rgba(147, 51, 234, .5); }
     100% { box-shadow: 0 0 0 14px rgba(147, 51, 234, 0); }
   }
-  .wo-popup { font-size: 13px; }
-  .wo-popup .wo-name { font-weight: 700; }
-  .wo-popup a { color: #7e22ce; }
   #error { color: #b91c1c; font-size: 13px; margin-top: 8px; }
   .search-row { padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
   .search-row label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
@@ -330,19 +327,12 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   var markerLayer = L.layerGroup().addTo(map);
   var selectedName = null;
 
-  function popupHtml(o) {
-    var nav = "https://www.google.com/maps/dir/?api=1&destination=" + o.lat + "," + o.lng;
-    return (
-      '<div class="wo-popup">' +
-      '<div class="wo-name">' + escapeHtml(o.name) + "</div>" +
-      "<div>" + escapeHtml(o.customer || "") + "</div>" +
-      (o.service_item_name ? "<div>" + escapeHtml(o.service_item_name) + "</div>" : "") +
-      "<div>" + escapeHtml(localLabel(o.status)) + (o.scheduled_date ? " &middot; " + escapeHtml(o.scheduled_date) : "") + "</div>" +
-      (o.service_area ? "<div>" + escapeHtml(o.service_area) + "</div>" : "") +
-      (o.team && o.team.length ? "<div>" + escapeHtml(o.team.map(function (t) { return t.member + " (" + localLabel(t.role) + ")"; }).join(", ")) + "</div>" : "") +
-      '<div><a href="' + nav + '" target="_blank" rel="noopener">{{ _("Navigate") }}</a></div>' +
-      "</div>"
-    );
+  /* Tapping a pin opens Google Maps navigation straight to that work
+     order (Osama, 2026-11-27) — no popup step. The pin label already
+     shows the work order name + customer, so the technician knows which
+     job he is navigating to. */
+  function navUrl(o) {
+    return "https://www.google.com/maps/dir/?api=1&destination=" + o.lat + "," + o.lng;
   }
 
   function escapeHtml(s) {
@@ -365,7 +355,6 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     });
     if (marker) {
       map.flyTo(marker.getLatLng(), 14, { duration: 0.8 });
-      marker.openPopup();
     }
   }
 
@@ -423,8 +412,8 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
     updateSheetToggle(orders.length);
     orders.forEach(function (o) {
       var icon = L.divIcon({ className: "", html: '<div class="wo-pin-wrap"><div class="wo-pin ' + (STATUS_PIN_CLASS[o.status] || "") + '"></div><div class="wo-pin-label"><b>' + escapeHtml(o.name) + '</b><span>' + escapeHtml(o.customer || "") + '</span></div></div>', iconSize: [180, pinSize + 35], iconAnchor: [90, pinSize / 2] });
-      var marker = L.marker([o.lat, o.lng], { icon: icon }).bindPopup(popupHtml(o));
-      marker.on("click", function () { selectOrder(o.name); });
+      var marker = L.marker([o.lat, o.lng], { icon: icon });
+      marker.on("click", function () { window.open(navUrl(o), "_blank", "noopener"); });
       marker.addTo(markerLayer);
       markers[o.name] = marker;
 
