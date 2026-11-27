@@ -213,27 +213,76 @@ def update_appointment_schedule(
 	doc.driver = drv
 	doc.assistant = asst
 	doc.save(ignore_permissions=True)
+	# Keep the Work Order in step with the appointment it was dragged to:
+	# the Map reads the Work Order's scheduled date, so if the appointment
+	# moves and the Work Order does not, the Calendar and the Map disagree
+	# about which day the job is on (WO-2026-00009 was scheduled 25 Nov
+	# while its appointment sat on 21 Nov). set_value does not trigger
+	# the Work Order's on_update, so the appointment is not moved back.
+	frappe.db.set_value(
+		"Installation Work Order",
+		doc.work_order,
+		{
+			"scheduled_date": new_start.date(),
+			"scheduled_start_time": new_start.strftime("%H:%M:%S"),
+			"scheduled_end_time": new_end.strftime("%H:%M:%S"),
+		},
+	)
 	return {"ok": True, "conflicts": conflicts}
 
 
 def ensure_appointment_for_work_order(order):
-	"""Create the Work Order's appointment if it has none.
+	"""Create the Work Order's appointment if it has none, or move it to
+	the Work Order's scheduled date/times when those changed in this save.
 
 	Called from the Work Order's on_update, so a Work Order that is
 	created (or given a scheduled date) always shows in the Calendar,
 	Grid and Team Timeline, which read appointments, not Work Orders.
-	Idempotent: a Work Order that already has an appointment is left
-	alone, so an appointment the manager moved is never dragged back.
-	Scheduled Work Orders keep their scheduled date and times (an
-	end time that is missing or not after the start becomes start + 1
-	hour). Unscheduled Work Orders get an appointment on their
-	creation date, 09:00-10:00, so they show in their creation month
-	and the manager can drag them to the real date. Returns the
-	appointment name, or None when nothing was created.
+	Idempotent: a Work Order that already has an appointment whose date
+	did not change is left alone, so an appointment the manager moved
+	is never dragged back by a plain re-save. Scheduled Work Orders
+	keep their scheduled date and times (an end time that is missing or
+	not after the start becomes start + 1 hour). Unscheduled Work Orders
+	get an appointment on their creation date, 09:00-10:00, so they show
+	in their creation month and the manager can drag them to the real
+	date. Returns the appointment name, or None when nothing was
+	created or moved.
 	"""
 	from datetime import timedelta
 
-	if frappe.db.exists("Installation Appointment", {"work_order": order.name}):
+	existing = frappe.get_all(
+		"Installation Appointment",
+		filters={"work_order": order.name, "status": ["!=", "Cancelled"]},
+		fields=["name", "starts_on", "ends_on"],
+		order_by="starts_on asc",
+		limit=1,
+	)
+	if existing:
+		# Move the appointment only when the Work Order's scheduled
+		# date/times changed in THIS save (has_value_changed). A plain
+		# re-save leaves it alone, so a manager's drag is never undone.
+		if order.scheduled_date and (
+			order.has_value_changed("scheduled_date")
+			or order.has_value_changed("scheduled_start_time")
+			or order.has_value_changed("scheduled_end_time")
+		):
+			start_time = _time_str(order.scheduled_start_time) or "09:00:00"
+			start = get_datetime(f"{order.scheduled_date} {start_time}")
+			end_time = _time_str(order.scheduled_end_time)
+			end = (
+				get_datetime(f"{order.scheduled_date} {end_time}")
+				if end_time
+				else start + timedelta(hours=1)
+			)
+			if end <= start:
+				end = start + timedelta(hours=1)
+			if get_datetime(existing[0].starts_on) != start or get_datetime(existing[0].ends_on) != end:
+				frappe.db.set_value(
+					"Installation Appointment",
+					existing[0].name,
+					{"starts_on": start, "ends_on": end},
+				)
+				return existing[0].name
 		return None
 	if order.scheduled_date:
 		start_time = _time_str(order.scheduled_start_time) or "09:00:00"
