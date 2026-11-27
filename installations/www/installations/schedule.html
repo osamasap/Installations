@@ -57,6 +57,7 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .wo-pin-label{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:11px;line-height:1.35;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;max-width:170px;margin-top:3px}
 .wo-pin-label b{display:block;font-size:11px}
 .wo-pin-label span{display:block;font-size:10px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:158px}
+.wo-pin-label .wo-ac{color:#7e22ce;font-weight:700}
 /* NOTE: .selected is toggled on the marker's root element (getElement()),
    not on the pin itself, so the selected rules are descendants. */
 .leaflet-div-icon.selected .wo-pin-label{border-color:#7e22ce;box-shadow:0 0 0 2px rgba(126,34,206,.35)}
@@ -183,6 +184,7 @@ const labels={
   moveAnyway:{{ _("Move anyway?") | tojson }},
   moveFailed:{{ _("Could not move the appointment") | tojson }},
   workOrders:{{ _("work order(s)") | tojson }},
+  acUnits:{{ _("air conditioners") | tojson }},
   showUnlocated:{{ _("Show work orders without a location") | tojson }},
   unlocatedSuffix:{{ _("work order(s) without location") | tojson }},
   mapLoadFailed:{{ _("Failed to load work orders") | tojson }}
@@ -429,6 +431,9 @@ function woListItem(o,onClick){
   const li=document.createElement("li");li.dataset.name=o.name;
   li.innerHTML='<div class="wo-name">'+escapeHtml(o.name)+"</div>"+
     '<div class="wo-meta">'+escapeHtml(o.customer||"")+(o.scheduled_date?" &middot; "+escapeHtml(o.scheduled_date):"")+"</div>"+
+    (o.phone?'<div class="wo-meta">'+escapeHtml(o.phone)+"</div>":"")+
+    (o.address?'<div class="wo-meta">'+escapeHtml(o.address)+"</div>":"")+
+    (o.installation_count?'<div class="wo-meta">'+escapeHtml(String(o.installation_count))+" "+escapeHtml(labels.acUnits)+"</div>":"")+
     (o.service_item_name?'<div class="wo-meta">'+escapeHtml(o.service_item_name)+"</div>":"")+
     (o.service_area?'<div class="wo-meta">'+escapeHtml(o.service_area)+"</div>":"")+
     '<span class="wo-status">'+escapeHtml(labels[o.status]||o.status)+"</span>";
@@ -453,7 +458,7 @@ function renderMap(){
   if(mapWoToggle)mapWoToggle.textContent=orders.length+" "+labels.workOrders+" \u25BE";
   const pinSize=window.matchMedia("(max-width: 640px)").matches?24:16;
   orders.forEach(function(o){
-    const icon=L.divIcon({className:"",html:'<div class="wo-pin-wrap"><div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div><div class="wo-pin-label"><b>'+escapeHtml(o.name)+'</b><span>'+escapeHtml(o.customer||"")+'</span></div></div>',iconSize:[180,pinSize+35],iconAnchor:[90,pinSize/2]});
+    const icon=L.divIcon({className:"",html:'<div class="wo-pin-wrap"><div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div><div class="wo-pin-label"><b>'+escapeHtml(o.name)+'</b><span>'+escapeHtml(o.customer||"")+'</span>'+(o.installation_count?'<span class="wo-ac">'+escapeHtml(String(o.installation_count))+" "+escapeHtml(labels.acUnits)+'</span>':"")+'</div></div>',iconSize:[180,pinSize+48],iconAnchor:[90,pinSize/2]});
     const marker=L.marker([o.lat,o.lng],{icon:icon});
     marker.on("click",function(){window.open(navUrl(o),"_blank","noopener");});
     marker.addTo(markerLayer);markers[o.name]=marker;

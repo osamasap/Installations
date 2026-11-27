@@ -1,9 +1,14 @@
 """API endpoints for Installation Work Order (schedule map + list)."""
 
 import frappe
-from frappe.utils import cint, getdate
+from frappe.utils import cint, flt, getdate
 
 from installations.installations.api.geocoding import parse_geolocation_value
+from installations.installations.api.invoice import _customer_phone_and_address
+from installations.installations.api.sales_order import (
+	INSTALLATION_BUNDLES,
+	INSTALLATION_SERVICE_ITEM,
+)
 from installations.installations.api.schedule_access import (
 	get_allowed_work_order_names,
 )
@@ -93,6 +98,10 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 	"""
 	orders = _candidate_orders(statuses, from_date, to_date)
 
+	# Customer phone/address are looked up once per customer (several
+	# work orders usually share one customer).
+	contact_cache = {}
+
 	result = []
 	for order in orders:
 		try:
@@ -105,10 +114,34 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 			continue
 
 		lat, lng = coords
+		if order.customer not in contact_cache:
+			phone, address_text, _loc = _customer_phone_and_address(order.customer)
+			contact_cache[order.customer] = (phone, address_text)
+		phone, address_text = contact_cache[order.customer]
+		# Number of AC units to install (same count as the Work Order
+		# banner's "Planned installations": bundles by their components,
+		# else the service item, else 1 for an external job; override
+		# wins when set).
+		bundle_items = {row.bundle_item for row in (doc.bundle_components or [])}
+		bundle_items |= set(INSTALLATION_BUNDLES)
+		installation_count = doc.installation_count_override or sum(
+			flt(row.qty) for row in (doc.sales_items or []) if row.item_code in bundle_items
+		)
+		if not installation_count:
+			installation_count = sum(
+				flt(row.qty)
+				for row in (doc.sales_items or [])
+				if row.item_code == INSTALLATION_SERVICE_ITEM
+			)
+		if not installation_count and doc.installation_job_type == "External Installation":
+			installation_count = 1
 		result.append(
 			{
 				"name": order.name,
 				"customer": order.customer,
+				"phone": phone,
+				"address": address_text,
+				"installation_count": installation_count or 0,
 				"status": order.status,
 				"service_area": order.service_area,
 				"service_item": order.service_item,
