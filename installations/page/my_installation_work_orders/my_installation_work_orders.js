@@ -76,18 +76,16 @@ frappe.pages["my-installation-work-orders"].on_page_load = function (wrapper) {
 				(!query ||
 					(order.name || "").toLowerCase().includes(query) ||
 					(order.customer || "").toLowerCase().includes(query) ||
-					(order.service_area || "").toLowerCase().includes(query) ||
 					(order.service_item_name || "").toLowerCase().includes(query))
 			);
 			if (!rows.length) return;
 			shown += rows.length;
 			section(__(status));
 			body.append(table(
-				["Work Order", "Customer", "Service Area", "Service Item", "Scheduled Date"],
+				["Work Order", "Customer", "Service Item", "Scheduled Date"],
 				rows.map((order) => [
 					work_order_link(order.name),
 					order.customer,
-					order.service_area,
 					order.service_item_name,
 					order.scheduled_date,
 				]),

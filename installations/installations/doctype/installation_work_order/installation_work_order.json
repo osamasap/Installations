@@ -14,7 +14,6 @@
   "installation_job_type",
   "sales_order",
   "status",
-  "service_area",
   "team",
   "location",
   "location_link",
@@ -135,14 +134,6 @@
    "fieldtype": "Select",
    "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
    "idx": 11
-  },
-  {
-   "fieldname": "service_area",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Service Area",
-   "options": "Installation Service Area",
-   "idx": 12
   },
   {
    "default": "Open",
@@ -451,13 +442,7 @@
   }
  ],
  "index_web_pages_for_search": 1,
- "links": [
-  {
-   "group": "Appointments",
-   "link_doctype": "Installation Appointment",
-   "link_fieldname": "work_order"
-  }
- ],
+ "links": [],
  "modified": "2026-11-24 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Installations",

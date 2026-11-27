@@ -255,7 +255,7 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
       if (memberEl.value && !(o.team || []).some(function (t) { return t.member === memberEl.value; })) return false;
       if (statusEl.value && o.status !== statusEl.value) return false;
       if (term) {
-        var haystack = [o.name, o.customer, o.service_area, o.service_item_name]
+        var haystack = [o.name, o.customer, o.service_item_name]
           .concat((o.team || []).map(function (t) { return t.member; }))
           .join(" ").toLowerCase();
         if (haystack.indexOf(term) === -1) return false;
@@ -282,8 +282,8 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
   }).addTo(map);
 
   // Chip on the map: how many visible work orders in the current range
-  // do NOT appear on the map at all (no Work Order Location and no
-  // Service Area location — the same resolution the map uses). It links
+  // do NOT appear on the map at all (no Work Order Location — the same
+  // resolution the map uses). It links
   // to the native Work Order list filtered to exactly those orders
   // (name "in" the returned list), so the chip count + the map's order
   // count always add up to the total visible Work Orders in the range.
@@ -429,7 +429,6 @@ function localLabel(key) { return localizedLabels[key] || key || ""; }
         (o.address ? '<div class="wo-meta">' + escapeHtml(o.address) + "</div>" : "") +
         (o.installation_count ? '<div class="wo-meta">' + escapeHtml(String(o.installation_count)) + " " + escapeHtml(AC_UNITS) + "</div>" : "") +
         (o.service_item_name ? '<div class="wo-meta">' + escapeHtml(o.service_item_name) + "</div>" : "") +
-        (o.service_area ? '<div class="wo-meta">' + escapeHtml(o.service_area) + "</div>" : "") +
         '<span class="wo-status">' + escapeHtml(localLabel(o.status)) + "</span>";
       li.addEventListener("click", function () { selectOrder(o.name); });
       listEl.appendChild(li);

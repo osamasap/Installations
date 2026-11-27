@@ -14,6 +14,22 @@ from installations.installations.api.expense_requests import (
 from installations.installations.api.schedule_access import _is_manager
 
 
+def installation_treasury_balance():
+    """Current GL balance of the cash account a disbursement is paid
+    from: the installation cash account in Separate mode, the main
+    treasury cash account in Linked mode. Deferred imports."""
+    from installations.installations.api.expense_requests import disbursement_cash_account
+    from installations.installations.api.installation_treasury import account_balance
+
+    settings = frappe.get_cached_doc("Installation Settings")
+    return account_balance(disbursement_cash_account(settings))
+
+
+def treasury_mode_is_linked():
+    settings = frappe.get_cached_doc("Installation Settings")
+    return bool(settings) and (settings.get("treasury_mode") or "Separate") == "Linked"
+
+
 def query_permissions(user=None):
     """List scoping: the manager sees every permit, finance sees the
     permits of their companies, everyone else sees nothing."""
@@ -74,7 +90,11 @@ class InstallationDisbursementPermit(Document):
                 )
             row.category = req.category
             row.amount = flt(req.amount, 2)
-            row.team_member = req.team_member
+            # Show the technician's name, not the member number.
+            row.team_member = (
+                frappe.db.get_value("Installation Team Member", req.team_member, "member_name")
+                or req.team_member
+            )
             total += flt(req.amount, 2)
             req_company = req.company or frappe.db.get_single_value(
                 "Installation Settings", "company"
@@ -86,6 +106,36 @@ class InstallationDisbursementPermit(Document):
         if not self.company:
             frappe.throw(_("Could not determine the company for this permit."))
         self.total_amount = flt(total, 2)
+        # Snapshot the live balance of the cash account the permit
+        # will disburse from (installation cash in Separate mode,
+        # main treasury in Linked mode) so the treasurer sees it next
+        # to the total (refreshed on every save).
+        self.treasury_balance = installation_treasury_balance()
+
+    def before_submit(self):
+        # Do not disburse more than the funding cash account holds
+        # (installation cash in Separate mode, main treasury in
+        # Linked mode). The balance is read fresh here, so a funding
+        # transfer posted after the draft was made is honoured, and a
+        # second permit submitted in the meantime is already reflected.
+        balance = installation_treasury_balance()
+        self.treasury_balance = balance
+        if flt(balance, 2) < flt(self.total_amount, 2):
+            if treasury_mode_is_linked():
+                frappe.throw(
+                    _(
+                        "Main treasury balance ({0}) is less than this permit total ({1}). Fund the main treasury before submitting."
+                    ).format(
+                        frappe.utils.fmt_money(balance), frappe.utils.fmt_money(self.total_amount)
+                    )
+                )
+            frappe.throw(
+                _(
+                    "Installation treasury balance ({0}) is less than this permit total ({1}). Fund the installation treasury before submitting."
+                ).format(
+                    frappe.utils.fmt_money(balance), frappe.utils.fmt_money(self.total_amount)
+                )
+            )
 
     def on_submit(self):
         # One Journal Entry per selected request, created and submitted

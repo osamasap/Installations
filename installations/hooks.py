@@ -344,12 +344,10 @@ permission_query_conditions = {
     "Installation Disbursement Permit": "installations.installations.doctype.installation_disbursement_permit.installation_disbursement_permit.query_permissions",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_query",
-    "Installation Appointment": "installations.installations.api.schedule_access.appointment_query",
 }
 has_permission = {
     "Installation Expense Request": "installations.installations.api.expense_requests.document_permission",
     "Installation Disbursement Permit": "installations.installations.doctype.installation_disbursement_permit.installation_disbursement_permit.document_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_permission",
-    "Installation Appointment": "installations.installations.api.schedule_access.appointment_permission",
 }

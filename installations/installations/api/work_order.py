@@ -56,7 +56,6 @@ def _candidate_orders(statuses, from_date=None, to_date=None):
 			"name",
 			"customer",
 			"status",
-			"service_area",
 			"service_item",
 			"service_item_name",
 			"scheduled_date",
@@ -68,22 +67,16 @@ def _candidate_orders(statuses, from_date=None, to_date=None):
 
 def _resolve_work_order_coords(doc):
 	"""Coordinates for a Work Order: its own Location (Geolocation)
-	field first, then its linked Service Area's location. Returns
-	(lat, lng) or None. This is the map's definition of "located" —
-	shared by _work_orders_for_map and get_unlocated_work_order_count
-	so the two always partition the visible Work Orders exactly.
+	field. Returns (lat, lng) or None. This is the map's definition
+	of "located" — shared by _work_orders_for_map and
+	get_unlocated_work_order_count so the two always partition the
+	visible Work Orders exactly. (There is no Service Area fallback
+	any more — Osama, 2026-11-27: Service Areas were deleted.)
 	"""
 	try:
-		coords = parse_geolocation_value(getattr(doc, "location", None))
+		return parse_geolocation_value(getattr(doc, "location", None))
 	except Exception:
-		coords = None
-	if not coords and doc.service_area:
-		try:
-			area = frappe.get_doc("Installation Service Area", doc.service_area)
-			coords = parse_geolocation_value(getattr(area, "location", None))
-		except Exception:
-			coords = None
-	return coords
+		return None
 
 
 def _work_orders_for_map(statuses, from_date=None, to_date=None):
@@ -92,9 +85,8 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 	Returns Installation Work Orders whose status is in `statuses` (and
 	whose scheduled_date falls in the optional from/to range) that resolve
 	to map coordinates. Location is resolved from the work order's own
-	Location (Geolocation) field first, then from its linked Service
-	Area's location. Only work orders that resolve to coordinates are
-	returned.
+	Location (Geolocation) field. Only work orders that resolve to
+	coordinates are returned.
 	"""
 	orders = _candidate_orders(statuses, from_date, to_date)
 
@@ -143,7 +135,6 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 				"address": address_text,
 				"installation_count": installation_count or 0,
 				"status": order.status,
-				"service_area": order.service_area,
 				"service_item": order.service_item,
 				"service_item_name": order.service_item_name,
 				"team": _team_summary(doc),
@@ -198,14 +189,13 @@ def get_unlocated_work_order_count(from_date=None, to_date=None, include_open=1,
 	"""Work Orders in the range that do NOT appear on the map.
 
 	A Work Order counts as located when it resolves to coordinates
-	(its own Location field, or its Service Area's location — the
-	same resolution the map uses, via _resolve_work_order_coords).
-	So this count + the map's order count always add up to the total
-	visible Work Orders in the range. Returns {"count": n, "names":
-	[work order names]} so the chip can link to exactly those orders
-	in the native list. Same date range, statuses and scoping as
-	get_work_orders_for_map. When neither box is checked, returns
-	{"count": 0, "names": []}.
+	(its own Location field — the same resolution the map uses, via
+	_resolve_work_order_coords). So this count + the map's order count
+	always add up to the total visible Work Orders in the range.
+	Returns {"count": n, "names": [work order names]} so the chip can
+	link to exactly those orders in the native list. Same date range,
+	statuses and scoping as get_work_orders_for_map. When neither box
+	is checked, returns {"count": 0, "names": []}.
 	"""
 	statuses = []
 	if cint(include_open):
@@ -263,7 +253,6 @@ def get_work_orders_for_schedule(limit_page_length=50):
 			"name",
 			"customer",
 			"status",
-			"service_area",
 			"service_item",
 			"service_item_name",
 			"scheduled_date",

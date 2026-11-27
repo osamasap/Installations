@@ -13,6 +13,14 @@ frappe.ui.form.on("Installation Settings", {
                                 },
                         });
                 });
+                // Manage Team: the Installation Team Member list opens
+                // from here (Osama, 2026-11-27) — the team is no longer
+                // on the sidebar. The Team Member DocType itself is
+                // untouched: Work Orders, expense requests, field
+                // receipts and reports all still link to it.
+                frm.add_custom_button(__("Manage Team"), () => {
+                        frappe.set_route("List", "Installation Team Member");
+                });
         },
         setup(frm) {
                 for (const [field, root_type] of Object.entries({

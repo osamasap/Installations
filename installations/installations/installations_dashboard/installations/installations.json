@@ -1,0 +1,38 @@
+{
+ "cards": [
+  {
+   "card": "Open Installation Work Orders"
+  },
+  {
+   "card": "Completed Installation Work Orders"
+  },
+  {
+   "card": "Work Orders Due Today"
+  },
+  {
+   "card": "Work Orders In Progress"
+  }
+ ],
+ "charts": [
+  {
+   "chart": "Installation Work Order by Status",
+   "width": "Full"
+  },
+  {
+   "chart": "Installation Work Orders by Month",
+   "width": "Half"
+  }
+ ],
+ "creation": "2026-11-27 14:24:03.045303",
+ "dashboard_name": "Installations",
+ "docstatus": 0,
+ "doctype": "Dashboard",
+ "idx": 0,
+ "is_default": 0,
+ "is_standard": 1,
+ "modified": "2026-11-27 14:58:53.661729",
+ "modified_by": "Administrator",
+ "module": "Installations",
+ "name": "Installations",
+ "owner": "Administrator"
+}

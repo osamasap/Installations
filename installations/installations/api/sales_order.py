@@ -88,12 +88,11 @@ def _build_work_order_doc(doc):
     phone, address, location = _customer_phone_and_address(doc.customer)
     so_location, so_link = _so_location(doc)
     location = so_location or location
-    # The appointment date comes from the Sales Order (Osama, 2026-11-27):
+    # The scheduled date comes from the Sales Order (Osama, 2026-11-27):
     # the Work Order takes the Sales Order's delivery date as its
-    # scheduled date, so the appointment follows it. If the date is later
-    # changed on the Work Order itself, the Work Order's date wins (the
-    # two-way appointment sync moves the appointment to it) — the Sales
-    # Order date is only the starting point, never an override.
+    # scheduled date. If the date is later changed on the Work Order
+    # itself, the Work Order's date wins — the Sales Order date is only
+    # the starting point, never an override.
     scheduled_date = doc.delivery_date or (
         doc.items[0].delivery_date if doc.items else None
     )

@@ -43,13 +43,6 @@ def execute(filters=None):
 			"width": 180,
 		},
 		{"label": "Service Item", "fieldname": "service_item", "fieldtype": "Data", "width": 200},
-		{
-			"label": "Service Area",
-			"fieldname": "service_area",
-			"fieldtype": "Link",
-			"options": "Installation Service Area",
-			"width": 180,
-		},
 		{"label": "Scheduled Date", "fieldname": "scheduled_date", "fieldtype": "Date", "width": 120},
 		{"label": "Status", "fieldname": "status", "fieldtype": "Data", "width": 130},
 		{"label": "Role", "fieldname": "role", "fieldtype": "Data", "width": 120},
@@ -61,7 +54,6 @@ def execute(filters=None):
 			wo.name AS work_order,
 			wo.customer AS customer,
 			wo.service_item_name AS service_item,
-			wo.service_area AS service_area,
 			wo.scheduled_date AS scheduled_date,
 			wo.status AS status,
 			CASE WHEN t.technician = %(team_member)s THEN 'Technician' WHEN t.driver = %(team_member)s THEN 'Driver' ELSE 'Assistant' END AS role

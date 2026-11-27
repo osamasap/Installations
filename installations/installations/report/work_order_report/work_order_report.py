@@ -23,10 +23,6 @@ def execute(filters=None):
 		conditions.append("wo.status = %(status)s")
 		params["status"] = filters.get("status")
 
-	if filters.get("service_area"):
-		conditions.append("wo.service_area = %(service_area)s")
-		params["service_area"] = filters.get("service_area")
-
 	if filters.get("team_member"):
 		conditions.append(
 			"""EXISTS (
@@ -65,13 +61,6 @@ def execute(filters=None):
 			"width": 180,
 		},
 		{"label": "Service Item", "fieldname": "service_item", "fieldtype": "Data", "width": 200},
-		{
-			"label": "Service Area",
-			"fieldname": "service_area",
-			"fieldtype": "Link",
-			"options": "Installation Service Area",
-			"width": 180,
-		},
 		{"label": "Scheduled Date", "fieldname": "scheduled_date", "fieldtype": "Date", "width": 120},
 		{"label": "Status", "fieldname": "status", "fieldtype": "Data", "width": 130},
 		{"label": "Team Members", "fieldname": "team_members", "fieldtype": "Data", "width": 250},
@@ -83,7 +72,6 @@ def execute(filters=None):
 			wo.name AS work_order,
 			wo.customer AS customer,
 			wo.service_item_name AS service_item,
-			wo.service_area AS service_area,
 			wo.scheduled_date AS scheduled_date,
 			wo.status AS status,
 			GROUP_CONCAT(CONCAT_WS(', ', t.technician_name, t.driver_name, t.assistant_name) SEPARATOR ', ') AS team_members
@@ -91,7 +79,7 @@ def execute(filters=None):
 		LEFT JOIN `tabInstallation Work Order Team` t
 			ON t.parent = wo.name AND t.parenttype = 'Installation Work Order' AND t.parentfield = 'team'
 		WHERE {where}
-		GROUP BY wo.name, wo.customer, wo.service_item_name, wo.service_area, wo.scheduled_date, wo.status
+		GROUP BY wo.name, wo.customer, wo.service_item_name, wo.scheduled_date, wo.status
 		ORDER BY wo.scheduled_date DESC, wo.name DESC
 		""".format(where=where),
 		params,

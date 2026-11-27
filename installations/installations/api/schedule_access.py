@@ -6,9 +6,6 @@
   the Installation Work Orders where they are in the Work Order's team
   table (their Installation Team Member is linked to their Employee,
   which ties to their User).
-- A user responsible for an Installation Service Area
-  (Installation Service Area.responsible_user) sees only the Work Orders
-  of that area.
 - Anyone else sees nothing.
 - Within the scope, open AND closed orders are both visible.
 """
@@ -42,13 +39,6 @@ def team_members_for_user(user):
         return list(set(direct) | {row.name for row in inherited if not row.login_user})
 
 
-def _areas_for_user(user):
-	"""Installation Service Areas this user is responsible for."""
-	return frappe.get_all(
-		"Installation Service Area", filters={"responsible_user": user}, pluck="name"
-	)
-
-
 def get_allowed_work_order_names(user=None):
 	"""Installation Work Order names the user may see on the schedule page.
 
@@ -75,15 +65,6 @@ def get_allowed_work_order_names(user=None):
 			pluck=True,
 		)
 		allowed.update(team_orders)
-
-	areas = _areas_for_user(user)
-	if areas:
-		area_orders = frappe.get_all(
-			"Installation Work Order",
-			filters={"service_area": ["in", areas], "docstatus": ["!=", 2]},
-			pluck="name",
-		)
-		allowed.update(area_orders)
 
 	return sorted(allowed)
 
@@ -126,34 +107,232 @@ def date_conditions(field, from_date=None, to_date=None):
 
 @frappe.whitelist()
 def calendar_events(from_date, to_date):
-    """Appointments in the range, one row per appointment.
+    """Work Orders in the range, one row per Work Order.
 
-    The Calendar, Grid and Team Timeline views read appointments (not Work
-    Orders): each row carries its Work Order's customer and status plus the
-    appointment's own status and team. The Map view still reads Work
-    Orders via get_work_orders_for_map.
+    The Calendar, Grid and Team Timeline views read Work Orders
+    directly (no Appointment DocType any more — Osama, 2026-11-27):
+    each row carries the Work Order's customer, status, scheduled
+    date/times and team. An unscheduled Work Order shows on its
+    creation date, 09:00-10:00, the same default the Map uses.
     """
-    from installations.installations.api.appointments import get_appointments
+    from frappe.utils import add_days, get_datetime, getdate
 
-    return get_appointments(from_date, to_date)
+    start = getdate(from_date) if from_date else None
+    end = getdate(to_date) if to_date else None
+    if not start or not end or start > end:
+        frappe.throw(frappe._("Select a calendar date range."))
+    allowed = get_allowed_work_order_names()
+    if allowed == []:
+        return []
+    filters = {"status": ["!=", "Cancelled"]}
+    if allowed is not None:
+        filters["name"] = ["in", allowed]
+    rows = frappe.get_all(
+        "Installation Work Order",
+        filters=filters,
+        fields=["name", "customer", "status", "scheduled_date", "scheduled_start_time", "scheduled_end_time", "creation"],
+        order_by="scheduled_date asc, name asc",
+    )
+    if not rows:
+        return []
+    # Team members per Work Order (all team rows, all three columns).
+    team_rows = frappe.db.sql(
+        """
+        SELECT parent, technician, driver, assistant FROM `tabInstallation Work Order Team`
+        WHERE parenttype = 'Installation Work Order' AND parentfield = 'team'
+            AND parent IN %(names)s ORDER BY parent, idx
+        """,
+        {"names": [row.name for row in rows]},
+        as_dict=True,
+    )
+    member_ids = {
+        member
+        for row in team_rows
+        for member in (row.technician, row.driver, row.assistant)
+        if member
+    }
+    member_names = {
+        row.name: row.member_name
+        for row in frappe.get_all(
+            "Installation Team Member",
+            filters={"name": ["in", sorted(member_ids)]} if member_ids else {"name": ["=", ""]},
+            fields=["name", "member_name"],
+        )
+    }
+    team_by_order = {}
+    for row in team_rows:
+        team = team_by_order.setdefault(row.parent, [])
+        for field, role in (
+            ("technician", "Technician"),
+            ("driver", "Driver"),
+            ("assistant", "Assistant"),
+        ):
+            member = row.get(field)
+            if member:
+                team.append({"id": member, "name": member_names.get(member) or member, "role": role})
+    out = []
+    for row in rows:
+        if row.scheduled_date:
+            day = getdate(row.scheduled_date)
+            start_time = _time_str(row.scheduled_start_time) or "09:00"
+            end_time = _time_str(row.scheduled_end_time) or "10:00"
+        else:
+            # Unscheduled: show on the creation date, 09:00-10:00.
+            day = getdate(row.creation)
+            start_time, end_time = "09:00", "10:00"
+        if not (start <= day <= end):
+            continue
+        out.append(
+            {
+                "name": row.name,
+                "work_order": row.name,
+                "customer": row.customer,
+                "scheduled_date": str(day),
+                "scheduled_start_time": start_time,
+                "scheduled_end_time": end_time,
+                "status": row.status,
+                "team": team_by_order.get(row.name, []),
+            }
+        )
+    return out
 
 
-def appointment_query(user=None):
-    """Row-level scoping for Installation Appointment, mirroring the Work
-    Order scoping: managers see all; everyone else sees only appointments
-    of the Work Orders they may see."""
-    allowed = get_allowed_work_order_names(user)
-    if allowed is None:
-        return ""
-    if not allowed:
-        return "1 = 0"
-    names = ", ".join(frappe.db.escape(name) for name in allowed)
-    return "`tabInstallation Appointment`.`work_order` in (" + names + ")"
+def _time_str(value):
+    """A Time field value (time, timedelta or string) as "HH:MM"."""
+    if value is None:
+        return None
+    if hasattr(value, "strftime"):
+        return value.strftime("%H:%M")
+    if hasattr(value, "total_seconds"):
+        seconds = int(value.total_seconds())
+        return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
+    text = str(value).strip()
+    parts = text.split(":")
+    if len(parts) == 2:
+        return text
+    return text
 
 
-def appointment_permission(doc, user=None, permission_type=None, **kwargs):
-    allowed = get_allowed_work_order_names(user)
-    return allowed is None or doc.work_order in allowed
+def find_work_order_conflicts(exclude, starts_on, ends_on, members):
+    """Other (non-cancelled) Work Orders overlapping [starts_on, ends_on)
+    for any of the given team members.
+
+    Returns [{work_order, starts_on, ends_on,
+    members: [{member, member_name, role}]}].
+    """
+    from frappe.utils import get_datetime
+
+    members = [member for member in members if member]
+    if not members:
+        return []
+    day = get_datetime(starts_on).date()
+    others = frappe.get_all(
+        "Installation Work Order",
+        filters={
+            "name": ["!=", exclude],
+            "status": ["!=", "Cancelled"],
+            "scheduled_date": day,
+        },
+        fields=["name", "scheduled_date", "scheduled_start_time", "scheduled_end_time"],
+    )
+    if not others:
+        return []
+    team_rows = frappe.db.sql(
+        """
+        SELECT parent, technician, driver, assistant FROM `tabInstallation Work Order Team`
+        WHERE parenttype = 'Installation Work Order' AND parentfield = 'team'
+            AND parent IN %(names)s
+        """,
+        {"names": [row.name for row in others]},
+        as_dict=True,
+    )
+    member_ids = {
+        member
+        for row in team_rows
+        for member in (row.technician, row.driver, row.assistant)
+        if member
+    }
+    member_names = {
+        row.name: row.member_name
+        for row in frappe.get_all(
+            "Installation Team Member",
+            filters={"name": ["in", sorted(member_ids)]} if member_ids else {"name": ["=", ""]},
+            fields=["name", "member_name"],
+        )
+    }
+    team_by_order = {}
+    for row in team_rows:
+        team = team_by_order.setdefault(row.parent, [])
+        for field, role in (
+            ("technician", "Technician"),
+            ("driver", "Driver"),
+            ("assistant", "Assistant"),
+        ):
+            member = row.get(field)
+            if member:
+                team.append({"member": member, "member_name": member_names.get(member) or member, "role": role})
+    conflicts = []
+    for row in others:
+        other_start = get_datetime(f"{row.scheduled_date} {_time_str(row.scheduled_start_time) or '09:00'}:00")
+        other_end = get_datetime(f"{row.scheduled_date} {_time_str(row.scheduled_end_time) or '10:00'}:00")
+        if other_end <= other_start:
+            from datetime import timedelta
+
+            other_end = other_start + timedelta(hours=1)
+        if not (other_start < get_datetime(ends_on) and get_datetime(starts_on) < other_end):
+            continue
+        clash = [person for person in team_by_order.get(row.name, []) if person["member"] in members]
+        if clash:
+            conflicts.append(
+                {
+                    "work_order": row.name,
+                    "starts_on": str(other_start),
+                    "ends_on": str(other_end),
+                    "members": clash,
+                }
+            )
+    return conflicts
+
+
+@frappe.whitelist()
+def update_work_order_schedule(work_order, starts_on, ends_on, allow_conflict=0):
+    """Move a Work Order to a new scheduled date/time. Managers only.
+
+    This is the drag-to-reschedule endpoint (the Team Timeline drags
+    the Work Order itself now — there is no Appointment any more).
+    When the new time overlaps another Work Order of the same team
+    member and allow_conflict is not set, nothing is saved and the
+    conflicts are returned so the caller can warn and ask for
+    confirmation first.
+    """
+    from frappe.utils import cint, get_datetime
+
+    if not _is_manager(frappe.session.user):
+        frappe.throw(frappe._("Only an Installation Manager can reschedule work orders."))
+    doc = frappe.get_doc("Installation Work Order", work_order)
+    new_start = get_datetime(starts_on)
+    new_end = get_datetime(ends_on)
+    if not new_start or not new_end or new_end <= new_start:
+        frappe.throw(frappe._("End must be after Start."))
+    members = {
+        member
+        for row in doc.get("team") or []
+        for member in (row.get("technician"), row.get("driver"), row.get("assistant"))
+        if member
+    }
+    conflicts = find_work_order_conflicts(doc.name, new_start, new_end, sorted(members))
+    if conflicts and not cint(allow_conflict):
+        return {"ok": False, "conflicts": conflicts}
+    frappe.db.set_value(
+        "Installation Work Order",
+        doc.name,
+        {
+            "scheduled_date": new_start.date(),
+            "scheduled_start_time": new_start.strftime("%H:%M:%S"),
+            "scheduled_end_time": new_end.strftime("%H:%M:%S"),
+        },
+    )
+    return {"ok": True, "conflicts": conflicts}
 
 
 def order_query(user=None):

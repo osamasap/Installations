@@ -40,6 +40,69 @@ def document_permission(doc, user=None, **kwargs):
 
 
 @frappe.whitelist()
+def get_expense_request_details(request_name):
+    """Details of one expense request for the Disbursement Permit
+    form, including the technician NAME (not the member number).
+    The name is resolved server-side so Accounts users see it even
+    though they cannot read Installation Team Member directly.
+    (The client-side get_value returns an object here, which is why
+    the row used to show the literal text "[object Object]".)"""
+    req = frappe.get_doc("Installation Expense Request", request_name)
+    req.check_permission("read")
+    member_name = (
+        frappe.db.get_value("Installation Team Member", req.team_member, "member_name")
+        if req.team_member
+        else None
+    )
+    return {
+        "name": req.name,
+        "category": req.category,
+        "amount": req.amount,
+        "company": req.company,
+        "team_member": req.team_member,
+        "team_member_name": member_name or req.team_member,
+    }
+
+
+@frappe.whitelist()
+def get_approved_unpaid_requests(exclude=None):
+    """Approved expense requests that have not been paid yet, for the
+    picker on a Disbursement Permit. Returns the technician NAME
+    (not the member number) so the treasurer can tell the requests
+    apart at a glance. Managers see every company; finance sees
+    their companies only."""
+    exclude = frappe.parse_json(exclude) if isinstance(exclude, str) else (exclude or [])
+    if not _is_manager(frappe.session.user) and not finance():
+        return []
+    filters = {"status": "Approved", "journal_entry": ["is", "not set"]}
+    if exclude:
+        filters["name"] = ["not in", list(exclude)]
+    if not _is_manager(frappe.session.user):
+        companies = company_scope()
+        if not companies:
+            return []
+        filters["company"] = ["in", companies]
+    rows = frappe.get_all(
+        "Installation Expense Request",
+        filters=filters,
+        fields=["name", "request_date", "team_member", "category", "amount", "company"],
+        order_by="request_date asc, name asc",
+    )
+    names = {r.team_member for r in rows if r.team_member}
+    member_names = {}
+    if names:
+        for m in frappe.get_all(
+            "Installation Team Member",
+            filters={"name": ["in", sorted(names)]},
+            fields=["name", "member_name"],
+        ):
+            member_names[m.name] = m.member_name
+    for r in rows:
+        r["team_member_name"] = member_names.get(r.team_member) or r.team_member
+    return rows
+
+
+@frappe.whitelist()
 def requester_options():
     from installations.installations.api.schedule_access import team_members_for_user
 
@@ -65,6 +128,19 @@ def review(request_name, decision, notes=None):
     return decision
 
 
+def disbursement_cash_account(settings=None):
+    """Cash account a disbursement is paid from. Separate mode pays
+    from the installation cash account; Linked mode pays straight
+    from the main treasury cash account. Defaults to Separate when
+    the setting is not set (older settings rows)."""
+    settings = settings or frappe.get_cached_doc("Installation Settings")
+    if not settings:
+        return None
+    if (settings.get("treasury_mode") or "Separate") == "Linked":
+        return settings.main_cash_account
+    return settings.installation_cash_account
+
+
 def posting_accounts(request):
     settings = get_installation_settings(request.company)
     field = "transport_expense_account" if request.category in TRANSPORT else "other_expense_account"
@@ -75,8 +151,10 @@ def posting_accounts(request):
     center = center or settings.installation_cost_center
     if not center:
         frappe.throw(_("Set the installation cost center before disbursement."))
-    cash = settings.installation_cash_account if settings else None
+    cash = disbursement_cash_account(settings)
     if not cash:
+        if settings and (settings.get("treasury_mode") or "Separate") == "Linked":
+            frappe.throw(_("Set the main treasury cash account in Installation Settings."))
         frappe.throw(_("Set the installation cash account in Installation Settings."))
     return expense, center, cash
 

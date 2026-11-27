@@ -209,7 +209,6 @@ function renderList(orders) {
       (o.service_item_name ? '<div class="wo-service">' + escapeHtml(o.service_item_name) + '</div>' : "") +
       '<div class="wo-meta">' +
         (o.scheduled_date ? escapeHtml(o.scheduled_date) : {{ _("No date") | tojson }}) +
-        (o.service_area ? " &middot; " + escapeHtml(o.service_area) : "") +
       '</div>' +
       (o.team && o.team.length ? '<div class="wo-team">' + o.team.map(function (t) { return escapeHtml(t.member) + " (" + escapeHtml(localLabel(t.role)) + ")"; }).join(", ") + '</div>' : "") +
       '<div class="report-flag' + (o.work_documented ? "" : " none") + '">' +
@@ -339,7 +338,6 @@ function renderDetail(d) {
     '<div><span class="label">{{ _("Amount received") }}</span><br><strong>' + escapeHtml(money(d.amount_received)) + '</strong></div>' +
     (d.service_item_name ? '<div><span class="label">{{ _("Service") }}</span><br>' + escapeHtml(d.service_item_name) + '</div>' : "") +
     '<div><span class="label">{{ _("Scheduled") }}</span><br>' + escapeHtml(d.scheduled_date || {{ _("No date") | tojson }}) + '</div>' +
-    (d.service_area ? '<div><span class="label">{{ _("Service area") }}</span><br>' + escapeHtml(d.service_area) + '</div>' : "") +
     (team ? '<div><span class="label">{{ _("Team") }}</span><br>' + team + '</div>' : "") +
     (d.notes ? '<div><span class="label">{{ _("Notes") }}</span><br>' + escapeHtml(d.notes) + '</div>' : "");
   renderCollection(d);

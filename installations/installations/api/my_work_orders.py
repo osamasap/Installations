@@ -49,20 +49,13 @@ def _require_access(work_order, user=None):
 
 
 def _coordinates(doc):
-	"""(lat, lng) for a Work Order: its own Location first, then its
-	Service Area's location. Returns (None, None) when neither resolves.
+	"""(lat, lng) for a Work Order: its own Location field.
+	Returns (None, None) when it does not resolve.
 	"""
-	coords = None
 	try:
 		coords = parse_geolocation_value(getattr(doc, "location", None))
 	except Exception:
 		coords = None
-	if not coords and doc.service_area:
-		try:
-			area = frappe.get_doc("Installation Service Area", doc.service_area)
-			coords = parse_geolocation_value(getattr(area, "location", None))
-		except Exception:
-			coords = None
 	if not coords:
 		return None, None
 	return coords
@@ -96,7 +89,6 @@ def _order_dict(doc):
 		"name": doc.name,
 		"customer": doc.customer,
 		"status": doc.status,
-		"service_area": doc.service_area,
 		"service_item_name": doc.service_item_name,
 		"scheduled_date": str(doc.scheduled_date) if doc.scheduled_date else None,
 		"customer_phone": doc.customer_phone,

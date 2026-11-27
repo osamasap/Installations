@@ -68,20 +68,6 @@ frappe.ui.form.on("Installation Work Order", {
 				frappe.new_doc("Installation Expense Request", defaults);
 			});
 		}
-		if (!frm.is_new() && frappe.model.can_create("Installation Appointment")) {
-			frm.add_custom_button(__("New Appointment"), () => {
-				const team = (frm.doc.team || [])[0] || {};
-				const defaults = { work_order: frm.doc.name };
-				if (team.technician) defaults.technician = team.technician;
-				if (team.driver) defaults.driver = team.driver;
-				if (team.assistant) defaults.assistant = team.assistant;
-				if (frm.doc.scheduled_date) {
-					defaults.starts_on = `${frm.doc.scheduled_date} ${frm.doc.scheduled_start_time || "09:00:00"}`;
-					defaults.ends_on = `${frm.doc.scheduled_date} ${frm.doc.scheduled_end_time || "10:00:00"}`;
-				}
-				frappe.new_doc("Installation Appointment", defaults);
-			});
-		}
 		frm.add_custom_button(__("Workflow Guide"), () => {
 			window.open("/installations/workflow", "_blank", "noopener");
 		});
