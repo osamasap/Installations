@@ -50,12 +50,22 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .wo-pin.status-done{background:#9333ea}
 .wo-pin.status-closed{background:#16a34a}
 .wo-pin.status-cancelled{background:#9ca3af}
+/* Pin label: the work order's data (WO name + customer) shown on the pin
+   itself, so it is readable on the map without tapping. The label is part
+   of the marker icon (a column: pin dot on top, label below). */
+.wo-pin-wrap{display:flex;flex-direction:column;align-items:center}
+.wo-pin-label{background:#fff;border:1px solid #d1d5db;border-radius:6px;padding:2px 6px;font-size:11px;line-height:1.35;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;max-width:170px;margin-top:3px}
+.wo-pin-label b{display:block;font-size:11px}
+.wo-pin-label span{display:block;font-size:10px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:158px}
+/* NOTE: .selected is toggled on the marker's root element (getElement()),
+   not on the pin itself, so the selected rules are descendants. */
+.leaflet-div-icon.selected .wo-pin-label{border-color:#7e22ce;box-shadow:0 0 0 2px rgba(126,34,206,.35)}
 .map-legend .dot.status-open,.map-legend .dot.status-assigned{background:#2563eb}
 .map-legend .dot.status-in-progress{background:#ea580c}
 .map-legend .dot.status-done{background:#9333ea}
 .map-legend .dot.status-closed{background:#16a34a}
 .map-legend .dot.status-cancelled{background:#9ca3af}
-.wo-pin.selected{width:28px;height:28px;margin-left:-6px;margin-top:-6px;animation:wo-pin-pulse 1.2s ease-out infinite}
+.leaflet-div-icon.selected .wo-pin{width:28px;height:28px;margin-left:-6px;margin-top:-6px;animation:wo-pin-pulse 1.2s ease-out infinite}
 @keyframes wo-pin-pulse{0%{box-shadow:0 0 0 0 rgba(147,51,234,.5)}100%{box-shadow:0 0 0 14px rgba(147,51,234,0)}}
 .wo-popup{font-size:13px}
 .wo-popup .wo-name{font-weight:700}
@@ -106,7 +116,7 @@ h1{display:none}
 #map-wo-list .wo-meta{font-size:12px;color:#6b7280;margin-top:2px}
 #map-wo-list .wo-status{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;background:#f3e8ff;color:#7e22ce;margin-top:4px}
 .wo-pin{width:24px;height:24px}
-.wo-pin.selected{width:34px;height:34px;margin-left:-5px;margin-top:-5px}
+.leaflet-div-icon.selected .wo-pin{width:34px;height:34px;margin-left:-5px;margin-top:-5px}
 #map-order-list li{padding:12px}}
 </style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Schedule") }}</h1>
@@ -281,10 +291,13 @@ function goToday(){state.mode="day";state.day=new Date(today);state.month=new Da
 // The map lives in this same page and is initialised once, the first time
 // the Map view is shown. Tiles are served locally from the app's own
 // assets (/assets/installations/tiles/{z}/{x}/{y}.jpg — Cairo + Giza,
-// zoom 10-15), so no external tile server is hit at all. The map only
-// covers Cairo + Giza: maxBounds keeps the user inside the downloaded
-// area and maxZoom 15 is the deepest downloaded zoom.
+// zoom 10-15, plus a wider context area at zoom 8-10), so no external
+// tile server is hit at all. Zooming out (minZoom 8) shows the whole
+// wider area; maxBounds keeps the user inside the downloaded area and
+// maxZoom 15 is the deepest downloaded zoom. The map first opens on
+// Cairo + Giza (fitBounds) so all the work-order pins are visible.
 const CAIRO_GIZA_BOUNDS=[[29.72,30.82],[30.31,31.71]];
+const MAP_CONTEXT_BOUNDS=[[29.0,29.5],[31.5,32.5]];
 const STATUS_PIN_CLASS={"Open":"status-open","Assigned":"status-assigned","In Progress":"status-in-progress","Done - Pending Approval":"status-done","Closed":"status-closed","Cancelled":"status-cancelled"};
 const MAP_STATUSES=["Open","Assigned","In Progress","Done - Pending Approval","Closed"];
 let map=null, markerLayer=null, markers={}, selectedName=null, mapInited=false;
@@ -302,10 +315,10 @@ let unlocatedControl=null, unlocatedEl=null;
 function initMap(){
   if(mapInited)return;
   mapInited=true;
-  map=L.map("map",{maxBounds:CAIRO_GIZA_BOUNDS,maxBoundsViscosity:1.0,minZoom:10,maxZoom:15});
+  map=L.map("map",{maxBounds:MAP_CONTEXT_BOUNDS,maxBoundsViscosity:1.0,minZoom:8,maxZoom:15});
   map.fitBounds(CAIRO_GIZA_BOUNDS,{padding:[20,20],animate:false});
   L.tileLayer("/assets/installations/tiles/{z}/{x}/{y}.jpg",{
-    maxZoom:15,minZoom:10,
+    maxZoom:15,minZoom:8,
     attribution:"&copy; OpenStreetMap contributors"
   }).addTo(map);
   markerLayer=L.layerGroup().addTo(map);
@@ -449,7 +462,7 @@ function renderMap(){
   if(mapWoToggle)mapWoToggle.textContent=orders.length+" "+labels.workOrders+" \u25BE";
   const pinSize=window.matchMedia("(max-width: 640px)").matches?24:16;
   orders.forEach(function(o){
-    const icon=L.divIcon({className:"",html:'<div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div>',iconSize:[pinSize,pinSize],iconAnchor:[pinSize/2,pinSize/2]});
+    const icon=L.divIcon({className:"",html:'<div class="wo-pin-wrap"><div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div><div class="wo-pin-label"><b>'+escapeHtml(o.name)+'</b><span>'+escapeHtml(o.customer||"")+'</span></div></div>',iconSize:[180,pinSize+35],iconAnchor:[90,pinSize/2]});
     const marker=L.marker([o.lat,o.lng],{icon:icon}).bindPopup(popupHtml(o));
     marker.on("click",function(){selectMapOrder(o.name);});
     marker.addTo(markerLayer);markers[o.name]=marker;

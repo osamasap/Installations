@@ -43,6 +43,13 @@ MAP_COVERAGE_PRESETS = {
 }
 DEFAULT_COVERAGE = "Cairo + Giza"
 TILE_ZOOMS = range(10, 16)
+# Wider context area at LOW zoom (8-10) so zooming out shows the whole
+# region around the coverage box, not just the box itself. The context
+# box contains every coverage preset, so these tiles are shared by all
+# of them. High zoom (11-15) stays limited to the coverage box (detail
+# is only needed where the work orders are).
+CONTEXT_BOX = (29.0, 31.5, 29.5, 32.5)
+CONTEXT_ZOOMS = range(8, 11)
 TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
 USER_AGENT = "InstallationsApp/1.0 (offline map tiles, fsm.itceg.net)"
 MAX_RETRIES = 2
@@ -131,6 +138,10 @@ def download_map_tiles(boxes, max_zoom=15):
 
 	zooms = [z for z in TILE_ZOOMS if z <= max_zoom]
 	jobs = tile_list_for_boxes(boxes, zooms)
+	# Wider context area at low zoom (8-10) so zooming out shows the
+	# whole region, not just the coverage box.
+	context_zooms = [z for z in CONTEXT_ZOOMS if z <= max_zoom]
+	jobs = sorted(set(jobs) | set(tile_list_for_boxes([CONTEXT_BOX], context_zooms)))
 	root = tiles_dir()
 	session = requests.Session()
 	session.headers.update({"User-Agent": USER_AGENT})
