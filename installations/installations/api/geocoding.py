@@ -256,20 +256,31 @@ def parse_location_link(value):
 	if not text:
 		return None
 
-	# Plain "lat, lng"
-	coords = _parse_lat_lng_pair(text)
-	if coords:
-		return coords
+	# A URL is not a plain coordinate pair: the plain "lat, lng" search
+	# would match the first number pair anywhere in the URL (usually
+	# the "@lat,lng" view centre), so it must be skipped for URLs.
+	# Plain pairs are only parsed when the whole text is coordinates.
+	is_url = "://" in text or text.startswith("www.") or "google.com/maps" in text or "maps.app.goo.gl" in text or "goo.gl/maps" in text
+	if not is_url:
+		# Plain "lat, lng"
+		coords = _parse_lat_lng_pair(text)
+		if coords:
+			return coords
 
-	# Google Maps "@lat,lng" (e.g. /place/.../@30.0444,31.2357,17z)
-	match = re.search(r"@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)", text)
+	# Google Maps data param "!3dLAT!4dLNG" — the actual place/marker.
+	# Checked BEFORE "@lat,lng": on a /place/ URL the "@" pair is the
+	# map view centre, which can be offset from the place itself
+	# (WO-2026-00046: "@29.9566171,31.0890341" is the view centre,
+	# "!3d29.9552528!4d31.0703886" is Ashgar Park 3 itself, ~1.8 km
+	# away — the pin landed on the wrong place).
+	match = re.search(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)", text)
 	if match:
 		coords = _valid_lat_lng(match.group(1), match.group(2))
 		if coords:
 			return coords
 
-	# Google Maps data param "!3dLAT!4dLNG"
-	match = re.search(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)", text)
+	# Google Maps "@lat,lng" (e.g. /place/.../@30.0444,31.2357,17z)
+	match = re.search(r"@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)", text)
 	if match:
 		coords = _valid_lat_lng(match.group(1), match.group(2))
 		if coords:
