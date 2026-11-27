@@ -1,4 +1,19 @@
 frappe.ui.form.on("Installation Settings", {
+        refresh(frm) {
+                // Update Maps: re-download the offline map tiles for the
+                // selected Map Coverage in the background. Only tiles that
+                // are not already on disk are fetched, so expanding the
+                // coverage only downloads the new part.
+                frm.add_custom_button(__("Update Maps"), () => {
+                        frappe.call({
+                                method: "installations.installations.api.map_tiles.update_map_tiles",
+                                callback(r) {
+                                        if (r.message) frappe.msgprint(r.message);
+                                        frm.reload_doc();
+                                },
+                        });
+                });
+        },
         setup(frm) {
                 for (const [field, root_type] of Object.entries({
                         service_income_account: "Income",

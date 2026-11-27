@@ -110,6 +110,40 @@
    "fieldtype": "Link",
    "options": "Account",
    "permlevel": 1
+  },
+  {
+   "fieldname": "treasury_mode",
+   "label": "Installation Treasury Mode",
+   "fieldtype": "Select",
+   "options": "Separate\nLinked",
+   "default": "Separate",
+   "permlevel": 1,
+   "description": "Separate: disbursements are paid from the installation cash account and checked against its balance. Linked: disbursements are paid straight from the main treasury cash account and checked against its balance."
+  },
+  {
+   "fieldname": "map_section",
+   "label": "Installation Map",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "map_coverage",
+   "label": "Map Coverage",
+   "fieldtype": "Select",
+   "options": "Cairo + Giza\nGreater Cairo\nAlexandria\nCairo + Giza + Alexandria\nGreater Cairo + Alexandria",
+   "default": "Cairo + Giza",
+   "description": "The area covered by the offline map tiles. Pick a wider area to expand the map, then use Update Maps to download only the new part."
+  },
+  {
+   "fieldname": "map_tiles_last_updated",
+   "label": "Map Tiles Last Updated",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "map_tiles_count",
+   "label": "Map Tiles on Disk",
+   "fieldtype": "Int",
+   "read_only": 1
   }
  ],
  "field_order": [
@@ -127,7 +161,12 @@
   "other_expense_account",
   "treasury_section",
   "installation_cash_account",
-  "main_cash_account"
+  "main_cash_account",
+  "treasury_mode",
+  "map_section",
+  "map_coverage",
+  "map_tiles_last_updated",
+  "map_tiles_count"
  ],
  "permissions": [
   {
