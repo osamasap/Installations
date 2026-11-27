@@ -130,6 +130,12 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 		];
 
 		if (data.can_prepare) {
+			// Funding transfer is a Separate-mode action only (Osama,
+			// 2026-11-27): in Linked mode the disbursement comes
+			// straight from the main treasury, so there is no
+			// installation treasury to fund. The link is hidden when
+			// the mode is Linked.
+			if (!data.linked) {
 			// Funding transfer: a company-level action (no collector
 			// name — a person's name is never shown on a treasury
 			// movement in this page; filtering by person lives in
@@ -165,6 +171,7 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 					);
 				},
 			});
+			}
 			// A single general disbursement permit: nothing next to the label.
 			// It opens a new permit form where the treasurer picks one or
 			// more approved expense requests, saves, then submits (posts);
@@ -177,14 +184,19 @@ frappe.pages["installation-treasury"].on_page_load = function (wrapper) {
 			});
 		}
 
-		// Current treasury balances (no person names — just the
-		// two accounts), so Accounts can see at a glance when the
-		// installation treasury needs funding from the main treasury.
-		if (data.installation_balance !== undefined || data.main_balance !== undefined) {
+		// Current treasury balance (no person names). In Linked mode
+		// (Osama, 2026-11-27) the installation treasury is only a
+		// custody/transit account, so its balance is hidden and only
+		// the main treasury shows. In Separate mode both show, so
+		// Accounts can see at a glance when the installation
+		// treasury needs funding from the main treasury.
+		if (data.main_balance !== undefined || (!data.linked && data.installation_balance !== undefined)) {
 			$("<p>")
 				.addClass("text-muted")
 				.text(
-					`${__("Installation Treasury")}: ${money(data.installation_balance)} · ${__("Main Treasury")}: ${money(data.main_balance)}`
+					data.linked
+						? `${__("Main Treasury")}: ${money(data.main_balance)}`
+						: `${__("Installation Treasury")}: ${money(data.installation_balance)} · ${__("Main Treasury")}: ${money(data.main_balance)}`
 				)
 				.appendTo(body);
 		}

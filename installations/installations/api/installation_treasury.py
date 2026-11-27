@@ -60,7 +60,8 @@ def get_treasury():
             amount=amount,state=state))
     return {"collectors":list(groups.values()),"can_prepare":accounts,
         "installation_balance":account_balance(frappe.db.get_single_value("Installation Settings","installation_cash_account")),
-        "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account"))}
+        "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account")),
+        "linked":(frappe.db.get_single_value("Installation Settings","treasury_mode") or "Separate") == "Linked"}
 
 
 def account_balance(account):
@@ -70,6 +71,22 @@ def account_balance(account):
         "SELECT COALESCE(SUM(debit - credit), 0) FROM `tabGL Entry` WHERE account = %s AND docstatus = 1",
         account,
     )[0][0], 2)
+
+
+@frappe.whitelist()
+def get_disbursement_cash_balance():
+    """Balance of the cash account a Disbursement Permit will pay
+    from (installation cash in Separate mode, main treasury cash in
+    Linked mode), plus whether the mode is Linked, so the permit
+    form shows the right balance and warning."""
+    from installations.installations.api.expense_requests import disbursement_cash_account
+
+    settings = frappe.get_cached_doc("Installation Settings")
+    linked = bool(settings) and (settings.get("treasury_mode") or "Separate") == "Linked"
+    return {
+        "balance": account_balance(disbursement_cash_account(settings)),
+        "linked": linked,
+    }
 
 
 def cash_settings(company):
