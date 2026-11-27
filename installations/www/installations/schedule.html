@@ -618,7 +618,10 @@ function draw(){
       button.append(element("span",i,"day-num"));
       const count=data.filter(o=>o.scheduled_date===key).length;
       if(count){button.classList.add("has-work");button.append(element("small",new Intl.NumberFormat(language).format(count)));}
-      button.onclick=()=>{state.mode="day";state.day=when;applyRangeChange();};grid.append(button);
+      // Clicking a day only selects it (highlights it and lists its
+      // orders below the grid). It never switches the mode: in Month
+      // view the whole month stays on screen (Osama, 2026-11-27).
+      button.onclick=()=>{state.day=when;applyRangeChange();};grid.append(button);
     }
     content.append(grid,element("h2",dayFormat.format(state.day)));
     const list=element("div",null,"list"), selected=data.filter(o=>o.scheduled_date===iso(state.day));
