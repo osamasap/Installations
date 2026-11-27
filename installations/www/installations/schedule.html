@@ -1,5 +1,6 @@
 <!doctype html><html lang="{{ ui_language }}" dir="{{ ui_direction }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ _("Installation Schedule") }}</title>
+<link rel="stylesheet" href="/assets/installations/css/leaflet.css" />
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:1300px;margin:auto;padding:18px}h1{margin:0}
 nav,.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}button,select{font:inherit;padding:7px 12px;border:1px solid #adc1cb;border-radius:7px;background:white;color:#183144}button[aria-selected=true],button[aria-pressed=true]{background:#126b5d;color:#fff}
@@ -10,12 +11,54 @@ a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1
 button{transition:transform .08s ease,filter .15s ease;touch-action:manipulation}
 button:hover{filter:brightness(.96)}
 button:active{transform:scale(.96);filter:brightness(.88)}
-iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;background:white}.timeline{display:grid;gap:10px}.lane{border-inline-start:4px solid #468d89;padding-inline-start:9px}
+.timeline{display:grid;gap:10px}.lane{border-inline-start:4px solid #468d89;padding-inline-start:9px}
 .grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
 .grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
 .track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
 .can-drag .track>span{cursor:ew-resize;touch-action:none}
 .empty{padding:10px;color:#486475}
+/* Unified map view: the map lives in this same page (no iframe). One
+   frame: the shared filter bar above + the four view tabs + this content
+   area. The panel (legend + list) sits beside the map; on phones the
+   panel stacks below the map. */
+#map-wrap{display:flex;gap:12px;align-items:stretch}
+#map-panel{width:340px;min-width:280px;flex:none;background:#fff;border:1px solid #cadbe0;border-radius:8px;padding:14px 16px;overflow-y:auto;max-height:calc(100dvh - 260px)}
+#map{flex:1;min-width:0;height:calc(100dvh - 260px);min-height:420px;border-radius:8px;overflow:hidden;background:#e8edf3}
+.map-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#4b5563;padding:4px 0 10px;border-bottom:1px solid #e5e7eb}
+.map-legend span{display:inline-flex;align-items:center}
+.map-legend .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-inline-end:4px}
+#map-count{font-size:12px;color:#6b7280;margin:10px 0 6px}
+#map-order-list{list-style:none;margin:0;padding:0}
+#map-order-list li{border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:8px;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .08s}
+#map-order-list li:hover{border-color:#9333ea}
+#map-order-list li.selected{border-color:#9333ea;box-shadow:0 0 0 2px rgba(147,51,234,.25)}
+#map-order-list li:active{transform:scale(.98);background:#faf5ff}
+#map-order-list .wo-name{font-weight:600;font-size:13px}
+#map-order-list .wo-meta{font-size:12px;color:#6b7280;margin-top:2px}
+#map-order-list .wo-status{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;background:#f3e8ff;color:#7e22ce;margin-top:4px}
+#map-error{color:#b91c1c;font-size:13px;margin-top:8px}
+/* Work-orders dropdown over the map (mobile only). On desktop the side
+   panel (#map-panel) is used and this sheet stays hidden. */
+#map-wo-sheet{display:none}
+.wo-pin{background:#9333ea;border:2px solid #fff;border-radius:50%;width:16px;height:16px;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.wo-pin.status-open,.wo-pin.status-assigned{background:#2563eb}
+.wo-pin.status-in-progress{background:#ea580c}
+.wo-pin.status-done{background:#9333ea}
+.wo-pin.status-closed{background:#16a34a}
+.wo-pin.status-cancelled{background:#9ca3af}
+.map-legend .dot.status-open,.map-legend .dot.status-assigned{background:#2563eb}
+.map-legend .dot.status-in-progress{background:#ea580c}
+.map-legend .dot.status-done{background:#9333ea}
+.map-legend .dot.status-closed{background:#16a34a}
+.map-legend .dot.status-cancelled{background:#9ca3af}
+.wo-pin.selected{width:28px;height:28px;margin-left:-6px;margin-top:-6px;animation:wo-pin-pulse 1.2s ease-out infinite}
+@keyframes wo-pin-pulse{0%{box-shadow:0 0 0 0 rgba(147,51,234,.5)}100%{box-shadow:0 0 0 14px rgba(147,51,234,0)}}
+.wo-popup{font-size:13px}
+.wo-popup .wo-name{font-weight:700}
+.wo-popup a{color:#7e22ce}
+.unlocated-chip{background:#fff;border:1px solid #f59e0b;border-radius:999px;padding:6px 12px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.unlocated-chip a{color:#92400e;text-decoration:none;font-weight:600}
+.unlocated-chip a:hover{text-decoration:underline}
 @media(max-width:640px){main{padding:10px}.calendar span{font-size:12px}.calendar button{font-size:14px}
 .controls{gap:6px}.controls button,.controls select,.controls input{min-height:44px}
 .controls .mode{display:flex;flex:1 1 100%}.controls .mode button{flex:1}
@@ -25,8 +68,33 @@ iframe{width:100%;height:calc(100dvh - 130px);min-height:420px;border:0;backgrou
 .controls label input,.controls label select{flex:1;min-width:0}
 nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 nav button{min-height:44px}
-iframe{height:calc(100dvh - 360px);min-height:400px}}
-</style></head><body><main>
+/* Mobile: full-screen map. The page is a column; the map fills the
+   remaining viewport height. The side panel is replaced by the
+   work-orders dropdown, so the map is never squeezed. */
+html,body{height:100%}
+body{display:flex;flex-direction:column}
+main{flex:1;min-height:0;display:flex;flex-direction:column;width:100%}
+h1{display:none}
+#views{flex:1;min-height:0;display:flex;flex-direction:column}
+#map-view{flex:1;min-height:0;display:flex;flex-direction:column}
+#map-view[hidden],#schedule-view[hidden]{display:none}
+#schedule-view{flex:1;min-height:0;overflow:auto}
+#map-wrap{flex:1;min-height:0;display:block;position:relative}
+#map{height:100%;min-height:0}
+#map-panel{display:none}
+/* Mobile: work-orders dropdown (bottom sheet) over the map. */
+#map-wo-sheet{display:block;position:absolute;left:8px;right:8px;bottom:8px;z-index:1000}
+#map-wo-toggle{display:block;width:100%;background:#fff;border:1px solid #cadbe0;border-radius:10px;padding:12px 14px;font-size:15px;font-weight:700;text-align:start;box-shadow:0 2px 10px rgba(0,0,0,.18);cursor:pointer}
+#map-wo-list{list-style:none;margin:0 0 8px;padding:6px;background:#fff;border:1px solid #cadbe0;border-radius:10px;max-height:45dvh;overflow-y:auto;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+#map-wo-list li{border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:8px;cursor:pointer}
+#map-wo-list li:active{background:#faf5ff}
+#map-wo-list .wo-name{font-weight:600;font-size:13px}
+#map-wo-list .wo-meta{font-size:12px;color:#6b7280;margin-top:2px}
+#map-wo-list .wo-status{display:inline-block;font-size:11px;padding:1px 6px;border-radius:999px;background:#f3e8ff;color:#7e22ce;margin-top:4px}
+.wo-pin{width:24px;height:24px}
+.wo-pin.selected{width:34px;height:34px;margin-left:-5px;margin-top:-5px}
+#map-order-list li{padding:12px}}
+</style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Schedule") }}</h1>
 <div class="controls" id="filters">
 <div class="mode" role="group">
@@ -44,11 +112,24 @@ iframe{height:calc(100dvh - 360px);min-height:400px}}
 <button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
 </nav>
 <div id="views">
-<div id="map-view" hidden><iframe title="{{ _('Schedule Map') | e }}"></iframe></div>
+<div id="map-view" hidden><div id="map-wrap">
+<aside id="map-panel">
+<div class="map-legend" id="map-legend"></div>
+<div id="map-count"></div>
+<ul id="map-order-list"></ul>
+<div id="map-error"></div>
+</aside>
+<div id="map"></div>
+<div id="map-wo-sheet">
+<ul id="map-wo-list" hidden></ul>
+<button type="button" id="map-wo-toggle" aria-expanded="false" aria-controls="map-wo-list"></button>
+</div>
+</div></div>
 <section id="schedule-view" hidden>
 <p id="load-status" role="status"></p><div id="content"></div>
 </section>
 </div></main>
+<script src="/assets/installations/js/leaflet.js"></script>
 <script>
 const language=document.documentElement.lang;
 const isManager={{ is_manager | tojson }};
@@ -72,7 +153,12 @@ const labels={
   moved:{{ _("Appointment moved") | tojson }},
   booked:{{ _("is already booked at this time") | tojson }},
   moveAnyway:{{ _("Move anyway?") | tojson }},
-  moveFailed:{{ _("Could not move the appointment") | tojson }}
+  moveFailed:{{ _("Could not move the appointment") | tojson }},
+  workOrders:{{ _("work order(s)") | tojson }},
+  showUnlocated:{{ _("Show work orders without a location") | tojson }},
+  unlocatedSuffix:{{ _("work order(s) without location") | tojson }},
+  mapLoadFailed:{{ _("Failed to load work orders") | tojson }},
+  navigate:{{ _("Navigate") | tojson }}
 };
 const selectors=Array.from(document.querySelectorAll("[data-view]"));
 const modeButtons=Array.from(document.querySelectorAll("[data-mode]"));
@@ -101,6 +187,7 @@ function lastDay(year,month){return new Date(year,month+1,0);}
 function addDays(d,n){const c=new Date(d);c.setDate(c.getDate()+n);return c;}
 function addMonths(d,n){return new Date(d.getFullYear(),d.getMonth()+n,1);}
 function element(tag,text,cls){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;}
+function escapeHtml(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 
 // Read the initial filter state from the URL (?view=&mode=&day=/month=/from=&to=&member=&status=&search=).
 (function initFromUrl(){
@@ -152,7 +239,7 @@ function updateModeInputs(){
 }
 function applyRangeChange(){
   updateModeInputs();writeURL();
-  if(rangeChanged())load();else{draw();syncMapSoon();}
+  if(rangeChanged())load();else{draw();refreshMapSoon();}
 }
 function setMode(m){
   if(state.mode===m)return;
@@ -169,22 +256,189 @@ function step(dir){
 }
 function goToday(){state.mode="day";state.day=new Date(today);state.month=new Date(today.getFullYear(),today.getMonth(),1);applyRangeChange();}
 
-// Pass the shared state to the map iframe via URL params and reload it
-// only when the params actually changed. The map page reads them on load
-// and initialises its own filter panel from them.
-function syncMap(){
-  if(view!=="map")return;
-  const r=effectiveRange();
-  const params=new URLSearchParams({embedded:"1",from_date:iso(r.from),to_date:iso(r.to),
-    include_open:state.status==="Closed"?"0":"1",
-    include_completed:state.status===""?"1":(state.status==="Closed"?"1":"0")});
-  if(state.member)params.set("member",state.member);
-  if(state.search.trim())params.set("search",state.search.trim());
-  const url="/installations/schedule-map?"+params.toString();
-  const frame=document.querySelector("#map-view iframe");
-  if(frame.dataset.synced!==url){frame.src=url;frame.dataset.synced=url;}
+// ---- Inline map (no iframe) -------------------------------------------
+// The map lives in this same page and is initialised once, the first time
+// the Map view is shown. Tiles are served locally from the app's own
+// assets (/assets/installations/tiles/{z}/{x}/{y}.jpg — Cairo + Giza,
+// zoom 10-15), so no external tile server is hit at all. The map only
+// covers Cairo + Giza: maxBounds keeps the user inside the downloaded
+// area and maxZoom 15 is the deepest downloaded zoom.
+const CAIRO_GIZA_BOUNDS=[[29.72,30.82],[30.31,31.71]];
+const STATUS_PIN_CLASS={"Open":"status-open","Assigned":"status-assigned","In Progress":"status-in-progress","Done - Pending Approval":"status-done","Closed":"status-closed","Cancelled":"status-cancelled"};
+const MAP_STATUSES=["Open","Assigned","In Progress","Done - Pending Approval","Closed"];
+let map=null, markerLayer=null, markers={}, selectedName=null, mapInited=false;
+let allMapOrders=[], mapLoadedFrom="", mapLoadedTo="", mapLoadedStatus="";
+const mapEl=document.getElementById("map"), mapListEl=document.getElementById("map-order-list"),
+  mapCountEl=document.getElementById("map-count"), mapErrorEl=document.getElementById("map-error"),
+  mapLegendEl=document.getElementById("map-legend"),
+  mapWoToggle=document.getElementById("map-wo-toggle"), mapWoListEl=document.getElementById("map-wo-list");
+MAP_STATUSES.forEach(function(st){
+  const span=document.createElement("span");
+  span.innerHTML='<span class="dot '+(STATUS_PIN_CLASS[st]||"")+'"></span>'+escapeHtml(labels[st]||st);
+  mapLegendEl.appendChild(span);
+});
+let unlocatedControl=null, unlocatedEl=null;
+function initMap(){
+  if(mapInited)return;
+  mapInited=true;
+  map=L.map("map",{maxBounds:CAIRO_GIZA_BOUNDS,maxBoundsViscosity:1.0,minZoom:10,maxZoom:15});
+  map.fitBounds(CAIRO_GIZA_BOUNDS,{padding:[20,20],animate:false});
+  L.tileLayer("/assets/installations/tiles/{z}/{x}/{y}.jpg",{
+    maxZoom:15,minZoom:10,
+    attribution:"&copy; OpenStreetMap contributors"
+  }).addTo(map);
+  markerLayer=L.layerGroup().addTo(map);
+  unlocatedControl=L.control({position:"topright"});
+  unlocatedControl.onAdd=function(){unlocatedEl=L.DomUtil.create("div","unlocated-chip");unlocatedEl.style.display="none";return unlocatedEl;};
+  unlocatedControl.addTo(map);
 }
-function syncMapSoon(){clearTimeout(mapTimer);mapTimer=setTimeout(syncMap,400);}
+function mapIncludeFlags(){
+  // Same mapping the old iframe sync used: the shared Status filter
+  // (All / In Progress and Scheduled / Closed) becomes the map's
+  // include_open / include_completed flags.
+  return{
+    include_open:state.status==="Closed"?"0":"1",
+    include_completed:state.status===""?"1":(state.status==="Closed"?"1":"0")
+  };
+}
+function mapParams(){
+  const r=effectiveRange(), flags=mapIncludeFlags();
+  return new URLSearchParams({from_date:iso(r.from),to_date:iso(r.to),
+    include_open:flags.include_open,include_completed:flags.include_completed});
+}
+function updateUnlocatedChip(data){
+  if(!unlocatedEl)return;
+  const count=(data&&data.count)||0, names=(data&&data.names)||[];
+  if(!count){unlocatedEl.style.display="none";return;}
+  unlocatedEl.style.display="";
+  const listUrl="/app/installation-work-order?name="+encodeURIComponent(JSON.stringify(["in",names]));
+  unlocatedEl.innerHTML='<a href="'+listUrl+'" target="_top" title="'+escapeHtml(labels.showUnlocated)+'">'+
+    count+" "+escapeHtml(labels.unlocatedSuffix)+"</a>";
+}
+function fetchUnlocatedCount(){
+  fetch("/api/method/installations.installations.api.work_order.get_unlocated_work_order_count?"+mapParams().toString(),
+    {headers:{Accept:"application/json","X-Frappe-CSRF-Token":CSRF_TOKEN},credentials:"include"})
+    .then(function(resp){if(!resp.ok)throw new Error("count");return resp.json();})
+    .then(function(json){updateUnlocatedChip(json.message||{count:0,names:[]});})
+    .catch(function(){if(unlocatedEl)unlocatedEl.style.display="none";});
+}
+function visibleMapOrders(){
+  const term=(state.search||"").trim().toLowerCase();
+  return allMapOrders.filter(function(o){
+    if(state.member&&!(o.team||[]).some(function(t){return t.member===state.member;}))return false;
+    if(term){
+      const haystack=[o.name,o.customer,o.service_area,o.service_item_name]
+        .concat((o.team||[]).map(function(t){return t.member;})).join(" ").toLowerCase();
+      if(haystack.indexOf(term)===-1)return false;
+    }
+    return true;
+  });
+}
+function popupHtml(o){
+  const nav="https://www.google.com/maps/dir/?api=1&destination="+o.lat+","+o.lng;
+  return '<div class="wo-popup">'+
+    '<div class="wo-name">'+escapeHtml(o.name)+"</div>"+
+    "<div>"+escapeHtml(o.customer||"")+"</div>"+
+    (o.service_item_name?"<div>"+escapeHtml(o.service_item_name)+"</div>":"")+
+    "<div>"+escapeHtml(labels[o.status]||o.status)+(o.scheduled_date?" &middot; "+escapeHtml(o.scheduled_date):"")+"</div>"+
+    (o.service_area?"<div>"+escapeHtml(o.service_area)+"</div>":"")+
+    (o.team&&o.team.length?"<div>"+escapeHtml(o.team.map(function(t){return t.member+" ("+(labels[t.role]||t.role)+")";}).join(", "))+"</div>":"")+
+    '<div><a href="'+nav+'" target="_blank" rel="noopener">'+escapeHtml(labels.navigate)+"</a></div>"+
+    "</div>";
+}
+function selectMapOrder(name){
+  selectedName=name;
+  const marker=markers[name];
+  Object.keys(markers).forEach(function(n){
+    const el=markers[n].getElement();
+    if(el)el.classList.toggle("selected",n===name);
+  });
+  mapListEl.querySelectorAll("li").forEach(function(li){li.classList.toggle("selected",li.dataset.name===name);});
+  if(mapWoListEl)mapWoListEl.querySelectorAll("li").forEach(function(li){li.classList.toggle("selected",li.dataset.name===name);});
+  if(marker){map.flyTo(marker.getLatLng(),14,{duration:0.8});marker.openPopup();}
+}
+/* Mobile work-orders dropdown (bottom sheet over the map). Tapping a
+   task focuses it on the map and closes the sheet again, so the map is
+   clear. */
+function closeWoDropdown(){
+  if(!mapWoListEl||!mapWoToggle)return;
+  mapWoListEl.hidden=true;mapWoToggle.setAttribute("aria-expanded","false");
+}
+if(mapWoToggle){
+  mapWoToggle.addEventListener("click",function(e){
+    e.stopPropagation();
+    const open=mapWoListEl.hidden;
+    mapWoListEl.hidden=!open;
+    mapWoToggle.setAttribute("aria-expanded",String(open));
+  });
+  document.addEventListener("click",function(e){
+    if(!mapWoListEl.hidden&&!mapWoListEl.contains(e.target)&&e.target!==mapWoToggle)closeWoDropdown();
+  });
+  document.addEventListener("keydown",function(e){if(e.key==="Escape")closeWoDropdown();});
+}
+function woListItem(o,onClick){
+  const li=document.createElement("li");li.dataset.name=o.name;
+  li.innerHTML='<div class="wo-name">'+escapeHtml(o.name)+"</div>"+
+    '<div class="wo-meta">'+escapeHtml(o.customer||"")+(o.scheduled_date?" &middot; "+escapeHtml(o.scheduled_date):"")+"</div>"+
+    (o.service_item_name?'<div class="wo-meta">'+escapeHtml(o.service_item_name)+"</div>":"")+
+    (o.service_area?'<div class="wo-meta">'+escapeHtml(o.service_area)+"</div>":"")+
+    '<span class="wo-status">'+escapeHtml(labels[o.status]||o.status)+"</span>";
+  li.addEventListener("click",onClick);
+  return li;
+}
+function fitMapToMarkers(orders){
+  if(!orders||!orders.length)return;
+  const bounds=L.latLngBounds(orders.map(function(o){return [o.lat,o.lng];}));
+  // Leaflet 1.2.0 fitBounds over-zooms (see the old map page): compute the
+  // fit ourselves with getBoundsZoom(bounds, false, [60,60]) and set the
+  // view without animation (the 1.2.0 zoom animation can get stuck).
+  const zoom=map.getBoundsZoom(bounds,false,[60,60]);
+  map.setView(bounds.getCenter(),zoom,{animate:false});
+}
+function renderMap(){
+  if(!map)return;
+  const orders=visibleMapOrders();
+  markerLayer.clearLayers();markers={};mapListEl.innerHTML="";
+  if(mapWoListEl)mapWoListEl.innerHTML="";
+  mapCountEl.textContent=orders.length+" "+labels.workOrders;
+  if(mapWoToggle)mapWoToggle.textContent=orders.length+" "+labels.workOrders+" \u25BE";
+  const pinSize=window.matchMedia("(max-width: 640px)").matches?24:16;
+  orders.forEach(function(o){
+    const icon=L.divIcon({className:"",html:'<div class="wo-pin '+(STATUS_PIN_CLASS[o.status]||"")+'"></div>',iconSize:[pinSize,pinSize],iconAnchor:[pinSize/2,pinSize/2]});
+    const marker=L.marker([o.lat,o.lng],{icon:icon}).bindPopup(popupHtml(o));
+    marker.on("click",function(){selectMapOrder(o.name);});
+    marker.addTo(markerLayer);markers[o.name]=marker;
+    mapListEl.appendChild(woListItem(o,function(){selectMapOrder(o.name);}));
+    if(mapWoListEl)mapWoListEl.appendChild(woListItem(o,function(){selectMapOrder(o.name);closeWoDropdown();}));
+  });
+  map.invalidateSize();
+  fitMapToMarkers(orders);
+}
+function loadMapOrders(){
+  if(!map)return;
+  mapErrorEl.textContent="";
+  const r=effectiveRange();
+  fetch("/api/method/installations.installations.api.work_order.get_work_orders_for_map?"+mapParams().toString(),
+    {headers:{Accept:"application/json","X-Frappe-CSRF-Token":CSRF_TOKEN},credentials:"include"})
+    .then(function(resp){if(!resp.ok)throw new Error(labels.mapLoadFailed+" ("+resp.status+")");return resp.json();})
+    .then(function(json){
+      allMapOrders=json.message||[];
+      mapLoadedFrom=iso(r.from);mapLoadedTo=iso(r.to);mapLoadedStatus=state.status;
+      renderMap();
+    })
+    .catch(function(err){mapErrorEl.textContent=err.message;});
+  fetchUnlocatedCount();
+}
+function mapDataStale(){
+  const r=effectiveRange();
+  return iso(r.from)!==mapLoadedFrom||iso(r.to)!==mapLoadedTo||state.status!==mapLoadedStatus;
+}
+function refreshMap(){
+  if(view!=="map"||!map)return;
+  if(mapDataStale())loadMapOrders();else renderMap();
+}
+function refreshMapSoon(){clearTimeout(mapTimer);mapTimer=setTimeout(refreshMap,400);}
+// ---- end inline map ---------------------------------------------------
 
 function card(order){
   const box=element("div",null,"card"), link=element("a",order.customer||order.work_order);
@@ -353,7 +607,7 @@ async function load() {
     const response=await fetch("/api/method/installations.installations.api.schedule_access.calendar_events?"+params,{headers:{Accept:"application/json"}});
     if(!response.ok)throw new Error();const json=await response.json();if(marker!==pending)return;
     records=json.message||[]; loadedFrom=iso(r.from);loadedTo=iso(r.to);
-    note.textContent=""; populateMemberFilter(); writeURL(); draw(); syncMapSoon();
+    note.textContent=""; populateMemberFilter(); writeURL(); draw(); refreshMapSoon();
   }catch{if(marker===pending)note.textContent=labels.error;}
 }
 function show(selected) {
@@ -361,7 +615,13 @@ function show(selected) {
   for(const button of selectors)button.setAttribute("aria-selected",String(button.dataset.view===view));
   document.getElementById("map-view").hidden=view!=="map";
   document.getElementById("schedule-view").hidden=view==="map";
-  if(view==="map")syncMap();
+  if(view==="map"){
+    initMap();
+    // The map was hidden while another view was shown: re-read the
+    // container size, then load (or re-render) its data.
+    map.invalidateSize();
+    refreshMap();
+  }
   if(rangeChanged())load();else draw();
 }
 for(const button of selectors)button.onclick=()=>show(button.dataset.view);
@@ -373,9 +633,9 @@ dayInput.onchange=()=>{const d=parseDay(dayInput.value);if(!d)return;state.day=d
 monthInput.onchange=()=>{const m=parseMonth(monthInput.value);if(!m)return;state.month=m;applyRangeChange();};
 fromInput.onchange=()=>{const d=parseDay(fromInput.value);if(!d)return;state.from=d;if(state.from>state.to)state.to=new Date(state.from);applyRangeChange();};
 toInput.onchange=()=>{const d=parseDay(toInput.value);if(!d)return;state.to=d;if(state.to<state.from)state.from=new Date(state.to);applyRangeChange();};
-status.onchange=()=>{state.status=status.value;writeURL();draw();syncMapSoon();};
-memberFilter.onchange=()=>{state.member=memberFilter.value;writeURL();draw();syncMapSoon();};
-search.oninput=()=>{state.search=search.value;writeURL();draw();syncMapSoon();};
+status.onchange=()=>{state.status=status.value;writeURL();draw();refreshMapSoon();};
+memberFilter.onchange=()=>{state.member=memberFilter.value;writeURL();draw();refreshMapSoon();};
+search.oninput=()=>{state.search=search.value;writeURL();draw();refreshMapSoon();};
 updateModeInputs();
 const initial=query.get("view");show(selectors.some(button=>button.dataset.view===initial)?initial:"map");
 </script></body></html>

@@ -8,7 +8,7 @@ button{font:inherit;padding:7px 12px;margin:0 0 8px;border:1px solid #126b5d;bor
 section{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px;margin:12px 0}section ul{margin:8px 0 0;padding-inline-start:20px}section li{margin:8px 0}section li a{font-weight:650}section li span{color:#496375}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px}td,th{text-align:start;padding:6px 8px;border-bottom:1px solid #dbe6ed}
 @media(max-width:600px){main{padding:12px}}
-</style></head><body><main>
+</style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Treasury") }}</h1>
 <a href="/installations/my-work-orders">{{ _("My Work Orders") }}</a>
 <p>{{ _("Cash awaiting posting is shown separately. Only posted custody balances are ready for treasury deposit.") }}</p>

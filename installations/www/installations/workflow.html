@@ -25,7 +25,7 @@ thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;fon
 @media print{body{background:white}nav{display:none}figure,.scroll,.card{break-inside:avoid}header{background:white;color:var(--ink);padding:0}}
 </style>
 </head>
-<body><main>
+<body>{{ mobile_nav | safe }}<main>
 <header><h1>{{ _("Installation and External Maintenance Workflow") }}</h1>
 <p>{{ _("Operating guide from Sales Order or customer request through field work, stock custody and collection. Includes verification results from the FSM trial site.") }}</p></header>
 <nav aria-label="{{ _('Guide sections') | e }}">
