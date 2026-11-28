@@ -345,6 +345,28 @@ def order_query(user=None):
     return "`tabInstallation Work Order`.`name` in (" + names + ")"
 
 
+def root_home_redirect(path):
+    """Redirect the site root to the signed-in user's home page.
+
+    A `get_website_user_home_page` hook alone is not enough for the
+    root URL: the website router renders the Desk template for a
+    home_page starting with 'desk/', but the Desk app then shows its
+    default empty Desktop for the '/' URL instead of the home page.
+    A real redirect (changing the browser URL) is needed so the Desk
+    opens at the Work Order list for a pure technician (or /desk for
+    everyone else). Only the root is intercepted; every other path is
+    resolved normally. Registered as a `website_path_resolver` hook.
+    """
+    from frappe.website.path_resolver import resolve_path
+    from frappe.website.utils import get_home_page
+
+    if path.strip("/ ") in ("", "index") and frappe.session.user != "Guest":
+        home = get_home_page()
+        if home and home.strip("/") not in ("", "index"):
+            frappe.redirect("/" + home.strip("/"))
+    return resolve_path(path)
+
+
 def technician_home_page(user):
     """Home page for a pure installation technician: the Work Order list
     inside the Desk. Returns None for everyone else (managers, the

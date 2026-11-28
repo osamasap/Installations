@@ -80,6 +80,13 @@ app_license = "mit"
 # Technician and must NOT be redirected to the technician's list.
 get_website_user_home_page = "installations.installations.api.schedule_access.technician_home_page"
 
+# Root redirect: send a signed-in user visiting '/' to their home page
+# (the Work Order list for a pure technician, /desk for everyone else).
+# Needed because the website router only renders the Desk template for
+# the root instead of redirecting, leaving the technician on an empty
+# Desktop.
+website_path_resolver = "installations.installations.api.schedule_access.root_home_redirect"
+
 # Generators
 # ----------
 
