@@ -118,12 +118,11 @@ def visit_summary(work):
     elif work.get("collection_target_set"):
         due = flt(work.collection_target) - received
         basis = "Collection target"
-    elif work.sales_order:
-        order = frappe.db.get_value("Sales Order", work.sales_order,
-            ["grand_total", "rounded_total", "advance_paid"], as_dict=True)
-        due = flt(order.rounded_total or order.grand_total) - max(flt(order.advance_paid), received)
-        basis = "Sales order estimate"
     else:
+        # No submitted invoice and no collection target: do not fall back
+        # to the Sales Order total. The order value is only an estimate
+        # and the amount to collect is set by the invoice (or the target)
+        # once it exists; until then the banner shows "Pending confirmation".
         due, basis = None, None
     customer_name = frappe.db.get_value("Customer", work.customer, "customer_name") if work.customer else None
     return {"customer_name": customer_name or work.customer,
