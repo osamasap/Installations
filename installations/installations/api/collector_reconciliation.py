@@ -66,7 +66,18 @@ def get_outstanding(collector):
 
 @frappe.whitelist(methods=["POST"])
 def reconcile_collector(collector):
-	"""Receive a collector's cash and settle ALL his outstanding receipts at once."""
+	"""Receive a collector's cash and settle ALL his outstanding receipts at once.
+
+	After settling, the cash receipts are also deposited to the main
+	treasury automatically (Contra Entry: debit main cash, credit
+	installation custody), so one press completes the whole cycle:
+	receive -> settle into custody -> deposit to main treasury.
+	Non-cash receipts (bank/cheque) are settled only; they never go
+	through the custody deposit, because they never sat in custody cash.
+	If the deposit step fails, the settlement is NOT rolled back —
+	the receipts stay settled and the error is returned so the cashier
+	can deposit manually from the Treasury page.
+	"""
 	_require_cashier()
 	member = frappe.db.get_value("Installation Team Member", collector, "member_name")
 	if not member:
@@ -94,6 +105,35 @@ def reconcile_collector(collector):
 		receipt.submit()
 		settled.append(row["name"])
 		payment_entries.append(pe_name)
+
+	# Auto-deposit the cash receipts to the main treasury, so the
+	# cashier does not have to do a second manual deposit step.
+	deposit_entry = None
+	deposit_total = 0
+	deposit_error = None
+	try:
+		from installations.installations.api.installation_treasury import prepare_deposit
+		from installations.installations.doctype.installation_settings.installation_settings import (
+			get_installation_settings,
+		)
+
+		work = frappe.get_doc("Installation Work Order", receipts[0]["work_order"])
+		company = work.installation_company or frappe.db.get_default("company")
+		settings = get_installation_settings(company)
+		custody = settings.installation_cash_account if settings else None
+		if company and custody:
+			deposit_entry = prepare_deposit(collector, company, custody)
+			deposit_doc = frappe.get_doc("Journal Entry", deposit_entry)
+			deposit_total = sum(flt(row.debit) for row in deposit_doc.accounts if flt(row.debit) > 0)
+			deposit_doc.submit()
+	except Exception as e:
+		# Settlement already succeeded; do not roll it back because the
+		# deposit failed (e.g. no cash receipts to deposit, or the
+		# cashier lacks Journal Entry permission). Report it so the
+		# cashier can deposit manually from the Treasury page.
+		deposit_error = str(e)
+		deposit_entry = None
+
 	return {
 		"collector": collector,
 		"collector_name": member,
@@ -101,4 +141,7 @@ def reconcile_collector(collector):
 		"count": len(settled),
 		"receipts": settled,
 		"payment_entries": payment_entries,
+		"deposit_entry": deposit_entry,
+		"deposit_total": deposit_total,
+		"deposit_error": deposit_error,
 	}

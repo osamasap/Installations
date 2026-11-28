@@ -48,14 +48,25 @@ function open_reconcile_dialog(report) {
 				});
 				const result = response.message;
 				dialog.hide();
+				let message = __("Received {0} from {1} and settled {2} receipt(s).", [
+					format_currency(result.total),
+					result.collector_name,
+					result.count
+				]);
+				if (result.deposit_entry) {
+					message += "<br>" + __("Deposited {0} to the main treasury ({1}).", [
+						format_currency(result.deposit_total),
+						result.deposit_entry
+					]);
+				} else if (result.deposit_error) {
+					message += "<br>" + __("The deposit to the main treasury did not run automatically: {0}. Deposit it manually from the Treasury page.", [
+						result.deposit_error
+					]);
+				}
 				frappe.msgprint({
 					title: __("Reconciliation Done"),
-					message: __("Received {0} from {1} and settled {2} receipt(s).", [
-						format_currency(result.total),
-						result.collector_name,
-						result.count
-					]),
-					indicator: "green"
+					message: message,
+					indicator: result.deposit_entry || !result.deposit_error ? "green" : "orange"
 				});
 				report.refresh();
 			} finally {
