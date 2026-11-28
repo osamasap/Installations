@@ -507,13 +507,23 @@ function render_visit_summary(frm) {
 	const plain = new DOMParser().parseFromString(frm.doc.customer_address || "", "text/html");
 	plain.querySelectorAll("br").forEach((br) => br.replaceWith(", "));
 	const address = plain.body.textContent.trim();
-	// Location pin icon next to the address: same behaviour as tapping
-	// the map pin — opens Google Maps directions to the work order's
-	// location. Shown only when the order has coordinates.
+	// Location pin + address as ONE tappable row: tapping the pin OR
+	// the address opens Google Maps directions to the work order's
+	// location (same behaviour as tapping a map pin). The pin comes
+	// first, the address next to it. Shown as a link only when the
+	// order has coordinates; otherwise the plain address text (or "–").
 	const coords = work_order_coords(frm);
-	const location_icon = coords
-		? `<a href="https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}" target="_blank" rel="noopener" title="${safe(__("Open location"))}" style="display:inline-flex;vertical-align:middle;margin-inline-start:6px;color:#2490ef;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg></a>`
-		: "";
+	let address_value;
+	if (coords) {
+		const dir_url = `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`;
+		const pin_svg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="flex:none"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`;
+		const label = address ? safe(address) : safe(__("Open location"));
+		address_value = `<a href="${dir_url}" target="_blank" rel="noopener" title="${safe(__("Open location"))}" style="display:inline-flex;align-items:center;gap:6px;color:#2490ef;text-decoration:none;line-height:1.4;font-size:15px">${pin_svg}<span>${label}</span></a>`;
+	} else if (address) {
+		address_value = `<div style="line-height:1.4;font-size:15px">${safe(address)}</div>`;
+	} else {
+		address_value = "&ndash;";
+	}
 	// Clean stat item: small caps muted label above a large bold value.
 	const stat = (label, value, color) => `<div>
 		<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#6c7680;margin-bottom:4px">${safe(__(label))}</div>
@@ -535,7 +545,7 @@ function render_visit_summary(frm) {
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
-			${stat("Customer address", address ? `<div style="line-height:1.4;font-size:15px">${safe(address)}${location_icon}</div>` : (location_icon || "&ndash;"))}
+			${stat("Customer address", address_value)}
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
 			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}

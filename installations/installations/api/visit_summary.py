@@ -141,14 +141,22 @@ def collection_options(work):
         team_assignments,
     )
 
-    collectors = []
-    for row in team_assignments(work):
-        if row.role not in ("Technician", "Driver"):
-            continue
+    # Who may record a collection for this work order: staff (anyone),
+    # or a team member on this order — who may pick ANY Technician/Driver
+    # on the order, because the driver has no login and the technician
+    # records the collection on the driver's behalf when the driver is
+    # the one who took the cash from the customer.
+    assignments = [row for row in team_assignments(work) if row.role in ("Technician", "Driver")]
+    on_team = False
+    for row in assignments:
         from installations.installations.api.schedule_access import get_member_login
 
-        user = get_member_login(row.team_member)
-        if staff or user == frappe.session.user:
+        if get_member_login(row.team_member) == frappe.session.user:
+            on_team = True
+            break
+    collectors = []
+    if staff or on_team:
+        for row in assignments:
             collectors.append({"value": row.team_member, "label": row.member_name or row.team_member})
     modes = frappe.get_all("Mode of Payment", filters={"enabled": 1},
                           fields=["name", "type"], order_by="name asc")
