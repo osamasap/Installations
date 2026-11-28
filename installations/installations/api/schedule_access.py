@@ -345,6 +345,37 @@ def order_query(user=None):
     return "`tabInstallation Work Order`.`name` in (" + names + ")"
 
 
+def dashboard_query(user=None):
+    """Row-level scoping for Dashboard: a pure technician sees no dashboards.
+
+    `get_list("Dashboard")` (used by the Desk sidebar to build the
+    Dashboard link) does not call the `has_permission` hook per row, so
+    this query condition is what actually hides the link. Everyone else
+    gets no restriction.
+    """
+    user = user or frappe.session.user
+    roles = set(frappe.get_roles(user))
+    if "Installation Technician" in roles and not _is_manager(user):
+        return "1 = 0"
+    return ""
+
+
+def dashboard_permission(doc, user=None, permission_type=None, **kwargs):
+    """Block the Dashboard for a pure installation technician.
+
+    The Dashboard DocType is readable by every Desk User, so the
+    sidebar Dashboard link shows for the technician even though the
+    Installations workspace is hidden from them. Denying it here hides
+    the link and blocks /app/dashboard for them. Everyone else falls
+    back to the normal DocType permission (None = no opinion).
+    """
+    user = user or frappe.session.user
+    roles = set(frappe.get_roles(user))
+    if "Installation Technician" in roles and not _is_manager(user):
+        return False
+    return None
+
+
 def order_permission(doc, user=None, permission_type=None, **kwargs):
     allowed = get_allowed_work_order_names(user)
     return allowed is None or doc.name in allowed
