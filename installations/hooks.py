@@ -74,6 +74,12 @@ app_license = "mit"
 # 	"Role": "home_page"
 # }
 
+# Technician landing page: a pure Installation Technician lands on the
+# Work Order list in the Desk. A method (not a Role home_page field),
+# because the Administrator holds every role including Installation
+# Technician and must NOT be redirected to the technician's list.
+get_website_user_home_page = "installations.installations.api.schedule_access.technician_home_page"
+
 # Generators
 # ----------
 

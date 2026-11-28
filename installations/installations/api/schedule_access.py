@@ -345,6 +345,27 @@ def order_query(user=None):
     return "`tabInstallation Work Order`.`name` in (" + names + ")"
 
 
+def technician_home_page(user):
+    """Home page for a pure installation technician: the Work Order list
+    inside the Desk. Returns None for everyone else (managers, the
+    Administrator, accounts) so they fall back to the normal home page.
+
+    This is a `get_website_user_home_page` hook, used instead of the
+    Role's `home_page` field, because the Administrator holds ALL roles
+    including Installation Technician — a Role home_page would redirect
+    the Administrator to the technician's list too. The URL uses the
+    /desk/... form (not /app/...) so the website router renders the
+    Desk for it instead of showing a 404 for a logged-in user visiting
+    the site root.
+    """
+    if user == "Administrator":
+        return None
+    roles = set(frappe.get_roles(user))
+    if "Installation Technician" in roles and not _is_manager(user):
+        return "/desk/installations/installation-work-order"
+    return None
+
+
 def dashboard_query(user=None):
     """Row-level scoping for Dashboard: a pure technician sees no dashboards.
 
