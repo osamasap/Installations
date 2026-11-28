@@ -208,11 +208,23 @@ def settle_receipt(receipt_name):
         })
         remaining -= alloc
     if remaining > 0 and work.sales_order:
-        payment.append("references", {
-            "reference_doctype": "Sales Order",
-            "reference_name": work.sales_order,
-            "allocated_amount": remaining,
-        })
+        # Cap the advance at the Sales Order's outstanding (grand total
+        # minus advance already paid). A receipt can be larger than the
+        # order (e.g. it covers an invoice not yet created, or a
+        # collection target) — forcing the whole remainder onto the
+        # order makes the Payment Entry fail with "allocated amount
+        # cannot be greater than the amount due". Anything left stays
+        # unallocated for the cashier to review.
+        so = frappe.get_doc("Sales Order", work.sales_order)
+        so_outstanding = flt(so.grand_total) - flt(so.advance_paid)
+        alloc = min(so_outstanding, remaining)
+        if alloc > 0:
+            payment.append("references", {
+                "reference_doctype": "Sales Order",
+                "reference_name": work.sales_order,
+                "allocated_amount": alloc,
+            })
+            remaining -= alloc
     payment.insert(ignore_permissions=False)
     receipt.payment_entry = payment.name
     receipt.save(ignore_permissions=False)
