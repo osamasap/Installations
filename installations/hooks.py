@@ -236,15 +236,20 @@ fixtures = [
 	# where the employee's collections/custody are held, created from
 	# the Employee form.
 	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee"]], ["module", "=", "Installations"]]},
-	# The Installation Technician needs READ on Mode of Payment and on
-	# Account (Osama, 2026-11-29): without it the technician cannot
-	# pick a payment mode in the Collections grid — the Link search
-	# returns nothing and the form shows "Insufficient permission /
-	# Mode of Payment" — and the save fails with "User does not have
-	# permission to select/read this account" because the draft
-	# receipt Payment Entry posts to the collector's custody account.
-	# Read-only: the technician still cannot change any account.
-	{"dt": "Custom DocPerm", "filters": [["parent", "in", ["Mode of Payment", "Account"]], ["role", "=", "Installation Technician"]]},
+	# The Installation Technician needs READ on Mode of Payment, on
+	# Account and on Payment Entry (Osama, 2026-11-29): without them
+	# the technician cannot pick a payment mode in the Collections
+	# grid — the Link search returns nothing and the form shows
+	# "Insufficient permission / Mode of Payment" — and the save
+	# fails, first with "User does not have permission to select/read
+	# this account" (the draft receipt Payment Entry posts to the
+	# collector's custody account) and then with "no permission for
+	# Payment Entry" (the row's Receipt Entry link and the voucher's
+	# own validate need to read the Payment Entry DocType). Read-only:
+	# the technician still cannot create, submit or cancel a Payment
+	# Entry directly — vouchers are created by the system as drafts
+	# and submitted by Accounts.
+	{"dt": "Custom DocPerm", "filters": [["parent", "in", ["Mode of Payment", "Account", "Payment Entry"]], ["role", "=", "Installation Technician"]]},
 ]
 
 # Scheduled Tasks
