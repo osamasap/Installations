@@ -117,21 +117,47 @@ frappe.ui.form.on("Installation Work Order", {
 	// configure_collections_grid), so it cannot be changed to someone
 	// else, and the server enforces the same rule in
 	// validate_collections (and defaults a blank collector there too,
-	// in case a stale form left it empty).
+	// in case a stale form left it empty). set_value is used (not a
+	// direct assignment) so the Link field's display name is fetched;
+	// the grid is refreshed once that resolves, otherwise the cell
+	// keeps showing the empty placeholder.
 	collections_add(frm, cdt, cdn) {
 		const current = (frm.doc.__onload && frm.doc.__onload.collection_options || {}).current_collector;
 		if (current) {
-			const row = frappe.model.get_doc(cdt, cdn);
-			if (row && !row.collector) {
-				row.collector = current;
+			frappe.model.set_value(cdt, cdn, "collector", current).then(() => {
 				frm.refresh_field("collections");
-			}
+			});
 		}
 	},
 	// Re-bind the pin navigation when the location changes (the control
 	// may re-render the map, dropping the marker listener).
 	location(frm) {
 		bind_location_pin_navigation(frm);
+	},
+});
+
+// A Collections row belongs to the person who is logged in. The
+// collections_add handler above fills it when the row is created, but
+// if the row is still blank when the user starts typing (a stale form,
+// a missed event), fill it here as well — on the first field the user
+// touches — so the collector is never left empty on save. The server
+// defaults it too (validate_collections), so all three layers agree.
+function fill_collection_collector(frm, cdt, cdn) {
+	const row = frappe.model.get_doc(cdt, cdn);
+	if (!row || row.collector) return;
+	const current = (frm.doc.__onload && frm.doc.__onload.collection_options || {}).current_collector;
+	if (!current) return;
+	frappe.model.set_value(cdt, cdn, "collector", current).then(() => {
+		frm.refresh_field("collections");
+	});
+}
+
+frappe.ui.form.on("Installation Work Order Collection", {
+	amount(frm, cdt, cdn) {
+		fill_collection_collector(frm, cdt, cdn);
+	},
+	mode_of_payment(frm, cdt, cdn) {
+		fill_collection_collector(frm, cdt, cdn);
 	},
 });
 
