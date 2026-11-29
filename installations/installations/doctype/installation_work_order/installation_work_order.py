@@ -59,10 +59,19 @@ class InstallationWorkOrder(Document):
 		# be edited through the Desk, the technician page (save_work) or
 		# any API. The act of closing/cancelling itself is not blocked:
 		# when the status is being changed TO Closed/Cancelled, the
-		# stored status is still the previous (open) one.
+		# stored status is still the previous (open) one. The one
+		# exception is a manager reopen: a manager may move a closed
+		# order back to an open status so the field team can correct
+		# it (e.g. the collections) — every other change to a closed
+		# order stays blocked.
 		previous = self.get_doc_before_save()
 		if previous and previous.get("status") in ("Closed", "Cancelled"):
-			frappe.throw(_("A closed or cancelled work order cannot be changed."))
+			reopening = self.status not in ("Closed", "Cancelled") and self.status != previous.get("status")
+			is_manager = frappe.session.user == "Administrator" or bool(
+				{"Installation Manager", "System Manager"} & set(frappe.get_roles())
+			)
+			if not (reopening and is_manager):
+				frappe.throw(_("A closed or cancelled work order cannot be changed."))
 		self.validate_service_scope()
 		from installations.installations.api.job_costing import set_order_costing
 
@@ -96,6 +105,7 @@ class InstallationWorkOrder(Document):
 		self.set_team_member_names()
 		self.validate_team()
 		self.validate_work_approval()
+		self.validate_collections()
 		self.apply_location_link()
 		if self.status in ("Closed", "Cancelled") and self.has_value_changed("status"):
 			from installations.installations.api.custody import validate_closure
@@ -133,6 +143,96 @@ class InstallationWorkOrder(Document):
 
 		self.set_onload("visit_summary", visit_summary(self))
 		self.set_onload("collection_options", collection_options(self))
+
+	def validate_collections(self):
+		"""Collections tab: each row is a field collection that creates
+		a draft receipt Payment Entry for Accounts to review.
+
+		- The collector must be a Technician/Driver assigned to this
+		  order, the amount positive, the mode of payment enabled.
+		- Only a Technician/Driver assigned to this order may change
+		  the collections. Managers and accounts see the tab read-only,
+		  so a save that changes a row by anyone else is refused.
+		- A row whose receipt Payment Entry is already submitted
+		  (approved by Accounts) cannot be changed or deleted.
+		"""
+		from frappe.utils import flt
+
+		from installations.installations.api.schedule_access import team_members_for_user
+
+		collectors = {row.team_member for row in team_assignments(self) if row.role in ("Technician", "Driver")}
+		previous = self.get_doc_before_save()
+		old_rows = {}
+		if previous:
+			for row in previous.get("collections") or []:
+				old_rows[row.name] = row
+		changed = False
+		for row in self.get("collections") or []:
+			if not row.collector or row.collector not in collectors:
+				frappe.throw(_("Choose a technician or driver assigned to this work order."))
+			if flt(row.amount) <= 0:
+				frappe.throw(_("Enter a positive collected amount."))
+			if not row.mode_of_payment:
+				frappe.throw(_("Choose an enabled mode of payment."))
+			old = old_rows.get(row.name)
+			if old is None or flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment:
+				changed = True
+				if old and old.payment_entry:
+					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
+					if pe_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
+		current_names = {row.name for row in self.get("collections") or []}
+		for name, old in old_rows.items():
+			if name not in current_names:
+				changed = True
+				if old.payment_entry:
+					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
+					if pe_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
+		if changed:
+			my_members = set(team_members_for_user(frappe.session.user))
+			if not (my_members & collectors):
+				frappe.throw(_("Only the assigned technician or driver can change the collections."))
+
+	def on_update(self):
+		self.sync_collection_payment_entries()
+
+	def sync_collection_payment_entries(self):
+		"""Create (or rebuild) the draft receipt Payment Entry for each
+		collections row, so Accounts can review and submit it. Runs
+		after the Work Order is saved; rows that did not change are
+		left alone, and rows whose receipt is already submitted are
+		never touched (validate_collections locks them)."""
+		from frappe.utils import flt
+
+		from installations.installations.api.collection_payments import (
+			create_collection_payment_entry,
+			rebuild_collection_payment_entry,
+		)
+
+		previous = self.get_doc_before_save()
+		old_rows = {}
+		if previous:
+			for row in previous.get("collections") or []:
+				old_rows[row.name] = row
+		current_names = {row.name for row in self.get("collections") or []}
+		# Deleted rows: drop their draft receipt (a submitted one is
+		# blocked by validate_collections, so it can never reach here).
+		for name, old in old_rows.items():
+			if name not in current_names and old.payment_entry:
+				pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
+				if pe_status == 0:
+					frappe.delete_doc("Payment Entry", old.payment_entry, ignore_permissions=True)
+		for row in self.get("collections") or []:
+			old = old_rows.get(row.name)
+			if not row.payment_entry:
+				pe_name = create_collection_payment_entry(self, row)
+				row.payment_entry = pe_name
+				frappe.db.set_value(
+					"Installation Work Order Collection", row.name, "payment_entry", pe_name
+				)
+			elif old and (flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment):
+				rebuild_collection_payment_entry(self, row)
 
 	def validate_close_requirements(self):
 		"""Extra gates for closing (on top of approval, posted used

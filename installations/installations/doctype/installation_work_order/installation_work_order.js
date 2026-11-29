@@ -83,6 +83,7 @@ frappe.ui.form.on("Installation Work Order", {
 		bind_materials_query(frm);
 		frm.set_df_property("team", "read_only", !supervisor);
 		frm.set_df_property("work_approved", "read_only", !supervisor);
+		configure_collections_grid(frm);
 		try {
 			render_visit_summary(frm);
 		} catch (e) {
@@ -106,6 +107,7 @@ frappe.ui.form.on("Installation Work Order", {
 					collection_options: message.collection_options,
 				};
 				render_visit_summary(frm);
+				configure_collections_grid(frm);
 			});
 		}
 	},
@@ -155,6 +157,24 @@ function bind_team_queries(frm) {
 			return { filters };
 		});
 	}
+}
+
+// Collections tab: only a Technician/Driver assigned to this Work Order
+// may add or change rows, and only while the order is open (not Closed
+// or Cancelled). Managers, accounts and everyone else see the grid
+// read-only — the server-side validate_collections() is the backstop
+// (a typed-in value bypasses the grid), so both layers together make
+// the rule airtight. The Collector picker lists only the
+// Technician/Driver rows on this order, like the banner collection form.
+function configure_collections_grid(frm) {
+	const options = (frm.doc.__onload && frm.doc.__onload.collection_options) || {};
+	const can_edit = Boolean(options.can_record) && !["Closed", "Cancelled"].includes(frm.doc.status);
+	frm.set_df_property("collections", "read_only", !can_edit);
+	const collector_values = (options.collectors || []).map((row) => row.value);
+	frm.set_query("collector", "collections", function () {
+		if (!collector_values.length) return { filters: [["Installation Team Member", "name", "=", ""]] };
+		return { filters: [["Installation Team Member", "name", "in", collector_values]] };
+	});
 }
 
 // The Time picker is 24-hour only (a Frappe limitation), but typing a
