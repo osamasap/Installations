@@ -583,6 +583,15 @@ function render_visit_summary(frm) {
 		<button type="submit" class="btn btn-primary" ${ready ? "" : "disabled"}>${safe(__("Record receipt"))}</button>
 	</form>`);
 	if (options.default_mode) form.find('[name="mode_of_payment"]').val(options.default_mode);
+	// The collector is the person who is logged in and recording: show
+	// their own name and do not let them change it. A disabled control
+	// is not submitted, so the value also rides in a hidden input.
+	const current = (options.collectors || []).find((row) => row.value === options.current_collector);
+	if (current) {
+		form.find('[name="collector"]').replaceWith(
+			$(`<span><input class="form-control" value="${safe(current.label)}" disabled><input type="hidden" name="collector" value="${safe(current.value)}"></span>`)
+		);
+	}
 	card.append(form);
 	if (!ready) {
 		const message = options.modes.length
@@ -601,6 +610,26 @@ function render_visit_summary(frm) {
 			});
 			frm.doc.__onload.visit_summary = response.message.summary;
 			render_visit_summary(frm);
+			// The receipt is mirrored into the Collections tab
+			// server-side — show the new row in the grid right away
+			// so the tab updates without reloading the form.
+			const new_row = response.message.collection_row;
+			if (new_row) {
+				frm.doc.collections = frm.doc.collections || [];
+				frm.doc.collections.push({
+					doctype: "Installation Work Order Collection",
+					name: new_row.name,
+					parent: frm.doc.name,
+					parenttype: "Installation Work Order",
+					parentfield: "collections",
+					collector: new_row.collector,
+					amount: new_row.amount,
+					mode_of_payment: new_row.mode_of_payment,
+					payment_entry: new_row.payment_entry,
+					field_receipt: new_row.field_receipt,
+				});
+				frm.refresh_field("collections");
+			}
 			frappe.show_alert({ message: __("Receipt recorded"), indicator: "green" });
 		} finally {
 			button.prop("disabled", false);

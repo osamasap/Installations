@@ -211,5 +211,15 @@ def settle_receipt(receipt_name):
     payment.insert(ignore_permissions=False)
     receipt.payment_entry = payment.name
     receipt.save(ignore_permissions=False)
+    # Point the mirrored Collections tab row at this voucher too, so
+    # the tab shows the receipt entry for the collection.
+    for row in frappe.get_all(
+        "Installation Work Order Collection",
+        filters={"field_receipt": receipt.name},
+        fields=["name", "parent"],
+    ):
+        frappe.db.set_value(
+            "Installation Work Order Collection", row.name, "payment_entry", payment.name
+        )
     return {"payment_entry": payment.name}
 

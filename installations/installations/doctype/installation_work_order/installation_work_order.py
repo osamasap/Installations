@@ -181,6 +181,15 @@ class InstallationWorkOrder(Document):
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
+				if old and old.field_receipt:
+					# A row mirrored from a Field Receipt follows the
+					# receipt — its values cannot be edited here; the
+					# receipt itself is the record to change. A
+					# submitted receipt locks the row entirely.
+					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
+					if fr_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
+					frappe.throw(_("This collection was recorded from the receipt entry and cannot be changed here."))
 		current_names = {row.name for row in self.get("collections") or []}
 		for name, old in old_rows.items():
 			if name not in current_names:
@@ -188,6 +197,10 @@ class InstallationWorkOrder(Document):
 				if old.payment_entry:
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
+				if old.field_receipt:
+					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
+					if fr_status == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
 		if changed:
 			my_members = set(team_members_for_user(frappe.session.user))
@@ -218,12 +231,24 @@ class InstallationWorkOrder(Document):
 		current_names = {row.name for row in self.get("collections") or []}
 		# Deleted rows: drop their draft receipt (a submitted one is
 		# blocked by validate_collections, so it can never reach here).
+		# A deleted mirrored row also drops its draft Field Receipt,
+		# so the receipt and the tab stay in step.
 		for name, old in old_rows.items():
-			if name not in current_names and old.payment_entry:
-				pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
-				if pe_status == 0:
-					frappe.delete_doc("Payment Entry", old.payment_entry, ignore_permissions=True)
+			if name not in current_names:
+				if old.payment_entry:
+					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
+					if pe_status == 0:
+						frappe.delete_doc("Payment Entry", old.payment_entry, ignore_permissions=True)
+				if old.field_receipt:
+					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
+					if fr_status == 0:
+						frappe.delete_doc("Installation Field Receipt", old.field_receipt, ignore_permissions=True)
 		for row in self.get("collections") or []:
+			# A row mirrored from a Field Receipt settles through the
+			# receipt (Reconcile Collector) — it must not get a second
+			# voucher here.
+			if row.field_receipt:
+				continue
 			old = old_rows.get(row.name)
 			if not row.payment_entry:
 				pe_name = create_collection_payment_entry(self, row)
@@ -278,6 +303,19 @@ class InstallationWorkOrder(Document):
 			frappe.throw(
 				_("Settle the draft field receipts for this work order before closing.")
 			)
+		# Collections tab: every row's receipt Payment Entry must be
+		# submitted (approved by Accounts) before the order closes —
+		# a draft voucher means money was recorded but not approved.
+		for row in self.get("collections") or []:
+			if not row.payment_entry:
+				frappe.throw(
+					_("Approve the receipt entries for this work order's collections before closing.")
+				)
+			pe_status = frappe.db.get_value("Payment Entry", row.payment_entry, "docstatus")
+			if pe_status != 1:
+				frappe.throw(
+					_("Approve the receipt entries for this work order's collections before closing.")
+				)
 		# Financial custody gate: submitted receipts must be fully
 		# settled into the custody account, and cash must be deposited
 		# to the main treasury. Cancelled receipts (docstatus 2) are

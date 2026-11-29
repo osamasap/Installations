@@ -134,7 +134,8 @@ def visit_summary(work):
 
 def collection_options(work):
     if not frappe.has_permission("Installation Field Receipt", "create"):
-        return {"collectors": [], "modes": [], "default_mode": None, "can_record": False}
+        return {"collectors": [], "modes": [], "default_mode": None, "can_record": False,
+                "current_collector": None}
     from installations.installations.doctype.installation_work_order.installation_work_order import (
         team_assignments,
     )
@@ -155,11 +156,21 @@ def collection_options(work):
     if on_team:
         for row in assignments:
             collectors.append({"value": row.team_member, "label": row.member_name or row.team_member})
+    # The collector is the person who is logged in and recording — the
+    # banner shows their own name and does not let them change it, so a
+    # collection is always recorded in the name of the person who
+    # actually took the cash (and it settles into their own custody
+    # account). A driver without a login is recorded from the
+    # Collections tab, where the technician picks the driver.
+    current_collector = next(
+        (row.team_member for row in assignments if row.team_member in my_members), None
+    )
     modes = frappe.get_all("Mode of Payment", filters={"enabled": 1},
                           fields=["name", "type"], order_by="name asc")
     cash = next((row.name for row in modes if row.type == "Cash"), None)
     return {"collectors": collectors, "modes": [row.name for row in modes],
-            "default_mode": cash, "can_record": bool(on_team)}
+            "default_mode": cash, "can_record": bool(on_team),
+            "current_collector": current_collector}
 
 
 @frappe.whitelist()
@@ -178,6 +189,13 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
     options = collection_options(work)
     if collector not in {row["value"] for row in options["collectors"]}:
         frappe.throw(_("You are not permitted to record collection for this team member."), frappe.PermissionError)
+    # The banner collector is the person who is logged in and recording
+    # — it is shown locked in the form, and the server enforces it too,
+    # so a collection is always recorded in the name of the person who
+    # actually took the cash. A driver without a login is recorded from
+    # the Collections tab, where the technician picks the driver.
+    if options.get("current_collector") and collector != options["current_collector"]:
+        frappe.throw(_("The collector must be the user who is logged in."), frappe.PermissionError)
     if mode_of_payment not in options["modes"]:
         frappe.throw(_("Choose an enabled mode of payment."))
     if flt(amount) <= 0:
@@ -192,7 +210,26 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         "collector": collector, "amount": amount, "mode_of_payment": mode_of_payment,
         "receipt_reference": reference,
     }).insert()
-    return {"receipt": receipt.name, "summary": visit_summary(work)}
+    # Mirror the receipt into the Collections tab so the tab is the one
+    # record of every collection. The mirrored row carries the Field
+    # Receipt link and is skipped by the tab's own Payment Entry sync
+    # (the receipt has its own settlement path via Reconcile Collector),
+    # so no duplicate voucher is created.
+    work.append("collections", {
+        "collector": collector, "amount": amount,
+        "mode_of_payment": mode_of_payment, "field_receipt": receipt.name,
+    })
+    work.save(ignore_permissions=True)
+    new_row = next(
+        (row for row in work.get("collections") or [] if row.field_receipt == receipt.name),
+        None,
+    )
+    return {"receipt": receipt.name, "summary": visit_summary(work),
+            "collection_row": {
+                "name": new_row.name, "collector": new_row.collector,
+                "amount": new_row.amount, "mode_of_payment": new_row.mode_of_payment,
+                "payment_entry": new_row.payment_entry, "field_receipt": new_row.field_receipt,
+            } if new_row else None}
 
 
 @frappe.whitelist(methods=["POST"])
