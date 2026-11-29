@@ -118,7 +118,10 @@ def settle_receipt(receipt_name):
     # paid_to: the collector's own custody account for cash collections
     # (falls back to the shared installation cash account when the
     # member has none linked), else the Mode of Payment's default
-    # account for this company, else the company's first Cash account.
+    # account for this company. For a NON-cash mode with no configured
+    # default account there is no safe fallback — falling back to the
+    # company's first Cash account once posted a cheque to a driver's
+    # custody account — so refuse instead of guessing.
     paid_to = None
     is_cash = frappe.db.get_value("Mode of Payment", receipt.mode_of_payment, "type") == "Cash"
     if is_cash:
@@ -131,14 +134,14 @@ def settle_receipt(receipt_name):
             {"parent": receipt.mode_of_payment, "company": company},
             "default_account",
         )
-    if not paid_to:
+    if not paid_to and is_cash:
         paid_to = frappe.db.get_value(
             "Account",
             {"company": company, "account_type": "Cash", "is_group": 0, "disabled": 0},
             "name",
         )
     if not paid_to:
-        frappe.throw(_("Set a cash account for {0} before settling.").format(receipt.mode_of_payment))
+        frappe.throw(_("Set a default account for {0} before settling.").format(receipt.mode_of_payment))
     from erpnext.accounts.party import get_party_account
 
     paid_from = get_party_account("Customer", work.customer, company)

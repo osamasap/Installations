@@ -174,6 +174,13 @@ class InstallationWorkOrder(Document):
 				old_rows[row.name] = row
 		changed = False
 		for row in self.get("collections") or []:
+			if not row.collector and my_members:
+				# A blank collector defaults to the person recording
+				# it. The client auto-fills it when a row is added,
+				# but a stale form can leave it blank — never save a
+				# row without a collector.
+				mine = my_members & collectors
+				row.collector = next(iter(mine), None) if mine else next(iter(my_members), None)
 			if not row.collector or row.collector not in collectors:
 				frappe.throw(_("Choose a technician or driver assigned to this work order."))
 			if flt(row.amount) <= 0:

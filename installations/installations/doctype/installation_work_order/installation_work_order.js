@@ -116,11 +116,16 @@ frappe.ui.form.on("Installation Work Order", {
 	// Collector column is read-only in the grid (see
 	// configure_collections_grid), so it cannot be changed to someone
 	// else, and the server enforces the same rule in
-	// validate_collections.
+	// validate_collections (and defaults a blank collector there too,
+	// in case a stale form left it empty).
 	collections_add(frm, cdt, cdn) {
 		const current = (frm.doc.__onload && frm.doc.__onload.collection_options || {}).current_collector;
 		if (current) {
-			frappe.model.set_value(cdt, cdn, "collector", current);
+			const row = frappe.model.get_doc(cdt, cdn);
+			if (row && !row.collector) {
+				row.collector = current;
+				frm.refresh_field("collections");
+			}
 		}
 	},
 	// Re-bind the pin navigation when the location changes (the control

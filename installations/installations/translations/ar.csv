@@ -906,3 +906,5 @@ This collection is already approved and cannot be changed.,هذا التحصيل
 This collection was recorded from the receipt entry and cannot be changed here.,تم تسجيل هذا التحصيل من قيد الاستلام ولا يمكن تعديله من هنا,
 Approve the receipt entries for this work order's collections before closing.,اعتمد قيود الاستلام الخاصة بتحصيلات أمر الشغل هذا قبل الإغلاق,
 A collection must be recorded in the name of the user who is logged in.,لازم التحصيل يتسجل باسم اليوزر اللي مسجل دخول,
+Set a default account for {0} before settling.,حدد حساب افتراضي لـ {0} قبل التسوية,
+Set a default account for {0} before recording the collection.,حدد حساب افتراضي لـ {0} قبل تسجيل التحصيل,
