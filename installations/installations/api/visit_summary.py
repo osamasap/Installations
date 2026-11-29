@@ -135,34 +135,31 @@ def visit_summary(work):
 def collection_options(work):
     if not frappe.has_permission("Installation Field Receipt", "create"):
         return {"collectors": [], "modes": [], "default_mode": None, "can_record": False}
-    roles = set(frappe.get_roles())
-    staff = bool(roles & {"Accounts User", "Accounts Manager", "System Manager", "Installation Manager"})
     from installations.installations.doctype.installation_work_order.installation_work_order import (
         team_assignments,
     )
+    from installations.installations.api.schedule_access import team_members_for_user
 
-    # Who may record a collection for this work order: staff (anyone),
-    # or a team member on this order — who may pick ANY Technician/Driver
-    # on the order, because the driver has no login and the technician
-    # records the collection on the driver's behalf when the driver is
-    # the one who took the cash from the customer.
+    # Only a Technician/Driver assigned to THIS work order may record
+    # a collection, and only for a Technician/Driver on the same order
+    # (the driver has no login, so the technician records the
+    # collection on the driver's behalf when the driver took the cash).
+    # Supervisors/managers and accounts staff do not record
+    # collections — they settle them (Reconcile Collector). The banner
+    # collection form is a field-team tool, so it is hidden from
+    # everyone who is not on this order's team.
+    my_members = set(team_members_for_user(frappe.session.user))
     assignments = [row for row in team_assignments(work) if row.role in ("Technician", "Driver")]
-    on_team = False
-    for row in assignments:
-        from installations.installations.api.schedule_access import get_member_login
-
-        if get_member_login(row.team_member) == frappe.session.user:
-            on_team = True
-            break
+    on_team = any(row.team_member in my_members for row in assignments)
     collectors = []
-    if staff or on_team:
+    if on_team:
         for row in assignments:
             collectors.append({"value": row.team_member, "label": row.member_name or row.team_member})
     modes = frappe.get_all("Mode of Payment", filters={"enabled": 1},
                           fields=["name", "type"], order_by="name asc")
     cash = next((row.name for row in modes if row.type == "Cash"), None)
     return {"collectors": collectors, "modes": [row.name for row in modes],
-            "default_mode": cash, "can_record": True}
+            "default_mode": cash, "can_record": bool(on_team)}
 
 
 @frappe.whitelist()
@@ -185,18 +182,11 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         frappe.throw(_("Choose an enabled mode of payment."))
     if flt(amount) <= 0:
         frappe.throw(_("Enter a positive collected amount."))
-    # Over-collection: the new receipt must not push the total collected
-    # past the amount to collect (invoice outstanding / collection target
-    # / sales order estimate, whichever the summary uses). When the amount
-    # to collect is unknown (None) or zero, there is no target to check
-    # against, so the receipt is allowed as-is — never clamped silently.
-    summary = visit_summary(work)
-    due = summary["amount_to_collect"]
-    if due:
-        if flt(amount) + flt(summary["amount_received"]) > flt(due):
-            frappe.throw(
-                _("Collected amount cannot exceed the amount due ({0}).").format(due)
-            )
+    # No over-collection block: the amount a technician/driver collects
+    # from the customer is not capped at the invoice amount — the
+    # collected cash is what it is, and the settlement allocates it
+    # against invoices / the sales order (capped there) with any excess
+    # left unallocated for the cashier to review.
     receipt = frappe.get_doc({
         "doctype": "Installation Field Receipt", "work_order": work.name,
         "collector": collector, "amount": amount, "mode_of_payment": mode_of_payment,

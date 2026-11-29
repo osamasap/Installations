@@ -16,6 +16,7 @@
   "login_user",
   "column_break_2",
   "phone",
+  "custody_account",
   "notes_break",
   "notes"
  ],
@@ -57,6 +58,13 @@
    "fieldname": "phone",
    "fieldtype": "Data",
    "label": "Phone"
+  },
+  {
+   "description": "Cash account where this member's collections are held. When set, the member's cash receipts settle into this account instead of the shared installation custody account, and the deposit moves it to the main treasury.",
+   "fieldname": "custody_account",
+   "fieldtype": "Link",
+   "label": "Custody Account",
+   "options": "Account"
   },
   {
    "fieldname": "notes",

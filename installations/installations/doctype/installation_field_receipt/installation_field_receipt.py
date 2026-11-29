@@ -28,34 +28,20 @@ class InstallationFieldReceipt(Document):
                 frappe.throw(_("Cannot change the amount or collector of a receipt on a closed or cancelled installation work order."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Enter a positive collected amount."))
-        # Over-collection: the total collected for the Work Order must not
-        # pass the amount to collect (see visit_summary). When the amount
-        # to collect is unknown or zero there is no target to check
-        # against, so the receipt is allowed as-is. An existing draft
-        # receipt contributes its old amount to the summary, so it is
-        # subtracted before adding the new amount.
-        from installations.installations.api.visit_summary import visit_summary
-
-        summary = visit_summary(work)
-        due = summary["amount_to_collect"]
-        if due:
-            received = flt(summary["amount_received"])
-            if not self.is_new():
-                received -= flt(
-                    frappe.db.get_value(
-                        "Installation Field Receipt", self.name, "amount"
-                    )
-                    or 0
-                )
-            if received + flt(self.amount) > flt(due):
-                frappe.throw(
-                    _("Collected amount cannot exceed the amount due ({0}).").format(due)
-                )
+        # No over-collection block: the amount collected from the
+        # customer is not capped at the invoice amount. The settlement
+        # allocates it against invoices / the sales order (capped
+        # there) with any excess left unallocated for the cashier.
         if not {"Accounts User", "Accounts Manager", "System Manager", "Installation Manager"}.intersection(frappe.get_roles()):
-            from installations.installations.api.schedule_access import get_member_login
+            # A field user may only record for a Technician/Driver on a
+            # work order they are themselves assigned to — so the
+            # technician records for the driver on the same order (the
+            # driver has no login and cannot record for himself).
+            from installations.installations.api.schedule_access import team_members_for_user
 
-            user = get_member_login(self.collector)
-            if user != frappe.session.user:
+            my_members = set(team_members_for_user(frappe.session.user))
+            wo_members = {row.team_member for row in team_assignments(work)}
+            if not (my_members & wo_members):
                 frappe.throw(_("Select your own team member record."))
             if self.payment_entry:
                 frappe.throw(_("The cashier must link the settlement payment."))
@@ -101,14 +87,14 @@ class InstallationFieldReceipt(Document):
         cash = frappe.db.get_value("Mode of Payment",self.mode_of_payment,"type") == "Cash"
         if not cash:
             return
-        from installations.installations.doctype.installation_settings.installation_settings import get_installation_settings
+        from installations.installations.api.installation_treasury import custody_account_for
 
-        settings=get_installation_settings(payment.company)
-        if settings and settings.installation_cash_account:
-            if (payment.paid_to!=settings.installation_cash_account
+        custody = custody_account_for(self.collector, payment.company)
+        if custody:
+            if (payment.paid_to!=custody
                     or flt(payment.received_amount,2)!=flt(self.amount,2)):
-                frappe.throw(_("Post the customer payment to the installation cash custody account for the receipt amount."))
-            self.custody_cash_account=settings.installation_cash_account
+                frappe.throw(_("Post the customer payment to the collector's cash custody account for the receipt amount."))
+            self.custody_cash_account=custody
 
 
 @frappe.whitelist()
@@ -129,19 +115,16 @@ def settle_receipt(receipt_name):
         frappe.throw(_("Enter a positive collected amount."))
     work = frappe.get_doc("Installation Work Order", receipt.work_order)
     company = work.installation_company or frappe.db.get_default("company")
-    # paid_to: installation cash account for cash collections, else the
-    # Mode of Payment's default account for this company, else the
-    # company's first Cash account.
+    # paid_to: the collector's own custody account for cash collections
+    # (falls back to the shared installation cash account when the
+    # member has none linked), else the Mode of Payment's default
+    # account for this company, else the company's first Cash account.
     paid_to = None
     is_cash = frappe.db.get_value("Mode of Payment", receipt.mode_of_payment, "type") == "Cash"
     if is_cash:
-        from installations.installations.doctype.installation_settings.installation_settings import (
-            get_installation_settings,
-        )
+        from installations.installations.api.installation_treasury import custody_account_for
 
-        settings = get_installation_settings(company)
-        if settings:
-            paid_to = settings.installation_cash_account
+        paid_to = custody_account_for(receipt.collector, company)
     if not paid_to:
         paid_to = frappe.db.get_value(
             "Mode of Payment Account",

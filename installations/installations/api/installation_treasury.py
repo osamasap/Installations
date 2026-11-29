@@ -59,9 +59,41 @@ def get_treasury():
         group["receipts"].append(dict(name=row.name,work_order=row.work_order,date=row.receipt_date,
             amount=amount,state=state))
     return {"collectors":list(groups.values()),"can_prepare":accounts,
-        "installation_balance":account_balance(frappe.db.get_single_value("Installation Settings","installation_cash_account")),
+        "installation_balance":installation_custody_balance(),
         "main_balance":account_balance(frappe.db.get_single_value("Installation Settings","main_cash_account")),
         "linked":(frappe.db.get_single_value("Installation Settings","treasury_mode") or "Separate") == "Linked"}
+
+
+def installation_custody_balance():
+    """Total cash sitting in installation custody: the shared
+    installation cash account plus every team member's own custody
+    account, so the Treasury page stays truthful once collectors
+    settle into their own accounts."""
+    accounts = set(frappe.get_all("Installation Team Member", pluck="custody_account"))
+    accounts.discard(None)
+    accounts.discard("")
+    shared = frappe.db.get_single_value("Installation Settings", "installation_cash_account")
+    if shared:
+        accounts.add(shared)
+    return sum(account_balance(account) for account in accounts)
+
+
+def custody_account_for(collector, company=None):
+    """Cash custody account for one collector (technician/driver).
+
+    The member's own custody account when one is linked on their
+    Installation Team Member record, else the shared installation cash
+    account from Installation Settings. Cash receipts settle into this
+    account, and the deposit moves it to the main treasury.
+    """
+    account = frappe.db.get_value("Installation Team Member", collector, "custody_account")
+    if account:
+        return account
+    if company:
+        settings = get_installation_settings(company)
+        if settings:
+            return settings.installation_cash_account
+    return frappe.db.get_single_value("Installation Settings", "installation_cash_account")
 
 
 def account_balance(account):

@@ -112,15 +112,14 @@ def reconcile_collector(collector):
 	deposit_total = 0
 	deposit_error = None
 	try:
-		from installations.installations.api.installation_treasury import prepare_deposit
-		from installations.installations.doctype.installation_settings.installation_settings import (
-			get_installation_settings,
+		from installations.installations.api.installation_treasury import (
+			custody_account_for,
+			prepare_deposit,
 		)
 
 		work = frappe.get_doc("Installation Work Order", receipts[0]["work_order"])
 		company = work.installation_company or frappe.db.get_default("company")
-		settings = get_installation_settings(company)
-		custody = settings.installation_cash_account if settings else None
+		custody = custody_account_for(collector, company)
 		if company and custody:
 			deposit_entry = prepare_deposit(collector, company, custody)
 			deposit_doc = frappe.get_doc("Journal Entry", deposit_entry)

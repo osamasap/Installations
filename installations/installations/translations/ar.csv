@@ -894,3 +894,4 @@ Only an Installation Manager can reschedule work orders.,فقط مدير الت�
 Open location,فتح اللوكيشن,
 Deposited {0} to the main treasury ({1}).,تم إيداع {0} في الخزينة الرئيسية ({1}).,
 The deposit to the main treasury did not run automatically: {0}. Deposit it manually from the Treasury page.,لم يتم الإيداع في الخزينة الرئيسية تلقائيًا: {0}. أودعه يدويًا من صفحة الخزينة.,
+Custody Account,حساب العهدة,
