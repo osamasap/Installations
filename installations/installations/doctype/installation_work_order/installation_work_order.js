@@ -111,6 +111,18 @@ frappe.ui.form.on("Installation Work Order", {
 			});
 		}
 	},
+	// A new Collections row belongs to the person who is logged in and
+	// adding it — fill their own team member in automatically. The
+	// Collector column is read-only in the grid (see
+	// configure_collections_grid), so it cannot be changed to someone
+	// else, and the server enforces the same rule in
+	// validate_collections.
+	collections_add(frm, cdt, cdn) {
+		const current = (frm.doc.__onload && frm.doc.__onload.collection_options || {}).current_collector;
+		if (current) {
+			frappe.model.set_value(cdt, cdn, "collector", current);
+		}
+	},
 	// Re-bind the pin navigation when the location changes (the control
 	// may re-render the map, dropping the marker listener).
 	location(frm) {
@@ -164,16 +176,29 @@ function bind_team_queries(frm) {
 // or Cancelled). Managers, accounts and everyone else see the grid
 // read-only — the server-side validate_collections() is the backstop
 // (a typed-in value bypasses the grid), so both layers together make
-// the rule airtight. The Collector picker lists only the
-// Technician/Driver rows on this order, like the banner collection form.
+// the rule airtight.
+//
+// Each person records their own collections: the driver and the
+// technician each have their own login, and no one can pick someone
+// else as the collector. A new row gets the logged-in user's own
+// team member filled in automatically, and the Collector column is
+// read-only in the grid, so the name cannot be changed to another
+// person. (The banner collection form works the same way — the
+// collector there is the logged-in user, locked.)
 function configure_collections_grid(frm) {
 	const options = (frm.doc.__onload && frm.doc.__onload.collection_options) || {};
 	const can_edit = Boolean(options.can_record) && !["Closed", "Cancelled"].includes(frm.doc.status);
 	frm.set_df_property("collections", "read_only", !can_edit);
-	const collector_values = (options.collectors || []).map((row) => row.value);
+	const grid = frm.fields_dict.collections && frm.fields_dict.collections.grid;
+	if (grid) {
+		// The collector is the person who is logged in — never a
+		// picker for someone else.
+		grid.update_docfield_property("collector", "read_only", 1);
+	}
+	const current = options.current_collector;
 	frm.set_query("collector", "collections", function () {
-		if (!collector_values.length) return { filters: [["Installation Team Member", "name", "=", ""]] };
-		return { filters: [["Installation Team Member", "name", "in", collector_values]] };
+		if (!current) return { filters: [["Installation Team Member", "name", "=", ""]] };
+		return { filters: [["Installation Team Member", "name", "=", current]] };
 	});
 }
 

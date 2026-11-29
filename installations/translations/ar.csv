@@ -905,3 +905,4 @@ Only the assigned technician or driver can change the collections.,لا يمكن
 This collection is already approved and cannot be changed.,هذا التحصيل تم اعتماده ولا يمكن تغييره.,
 This collection was recorded from the receipt entry and cannot be changed here.,تم تسجيل هذا التحصيل من قيد الاستلام ولا يمكن تعديله من هنا,
 Approve the receipt entries for this work order's collections before closing.,اعتمد قيود الاستلام الخاصة بتحصيلات أمر الشغل هذا قبل الإغلاق,
+A collection must be recorded in the name of the user who is logged in.,لازم التحصيل يتسجل باسم اليوزر اللي مسجل دخول,

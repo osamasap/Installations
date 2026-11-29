@@ -153,6 +153,11 @@ class InstallationWorkOrder(Document):
 		- Only a Technician/Driver assigned to this order may change
 		  the collections. Managers and accounts see the tab read-only,
 		  so a save that changes a row by anyone else is refused.
+		- Each person records their own collections: the driver and
+		  the technician each have their own login, and no one can
+		  record a collection in someone else's name. A new row, or a
+		  row whose collector is changed, must name the user who is
+		  logged in.
 		- A row whose receipt Payment Entry is already submitted
 		  (approved by Accounts) cannot be changed or deleted.
 		"""
@@ -161,6 +166,7 @@ class InstallationWorkOrder(Document):
 		from installations.installations.api.schedule_access import team_members_for_user
 
 		collectors = {row.team_member for row in team_assignments(self) if row.role in ("Technician", "Driver")}
+		my_members = set(team_members_for_user(frappe.session.user))
 		previous = self.get_doc_before_save()
 		old_rows = {}
 		if previous:
@@ -175,6 +181,14 @@ class InstallationWorkOrder(Document):
 			if not row.mode_of_payment:
 				frappe.throw(_("Choose an enabled mode of payment."))
 			old = old_rows.get(row.name)
+			if old is None or old.collector != row.collector:
+				# A new row, or a row given a different collector,
+				# must name the person who is logged in — no one
+				# records a collection in someone else's name. (A
+				# backfill or system save runs as the technician whose
+				# receipts these are, so it passes the same check.)
+				if my_members and row.collector not in my_members:
+					frappe.throw(_("A collection must be recorded in the name of the user who is logged in."))
 			if old is None or flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment:
 				changed = True
 				if old and old.payment_entry:
@@ -203,7 +217,6 @@ class InstallationWorkOrder(Document):
 					if fr_status == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
 		if changed:
-			my_members = set(team_members_for_user(frappe.session.user))
 			if not (my_members & collectors):
 				frappe.throw(_("Only the assigned technician or driver can change the collections."))
 
