@@ -236,12 +236,15 @@ fixtures = [
 	# where the employee's collections/custody are held, created from
 	# the Employee form.
 	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee"]], ["module", "=", "Installations"]]},
-	# The Installation Technician needs READ on Mode of Payment
-	# (Osama, 2026-11-29): without it the technician cannot pick a
-	# payment mode in the Collections grid — the Link search returns
-	# nothing and the form shows "Insufficient permission / Mode of
-	# Payment", so a collections row can never be saved.
-	{"dt": "Custom DocPerm", "filters": [["parent", "=", "Mode of Payment"], ["role", "=", "Installation Technician"]]},
+	# The Installation Technician needs READ on Mode of Payment and on
+	# Account (Osama, 2026-11-29): without it the technician cannot
+	# pick a payment mode in the Collections grid — the Link search
+	# returns nothing and the form shows "Insufficient permission /
+	# Mode of Payment" — and the save fails with "User does not have
+	# permission to select/read this account" because the draft
+	# receipt Payment Entry posts to the collector's custody account.
+	# Read-only: the technician still cannot change any account.
+	{"dt": "Custom DocPerm", "filters": [["parent", "in", ["Mode of Payment", "Account"]], ["role", "=", "Installation Technician"]]},
 ]
 
 # Scheduled Tasks
