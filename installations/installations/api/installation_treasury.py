@@ -82,13 +82,20 @@ def custody_account_for(collector, company=None):
     """Cash custody account for one collector (technician/driver).
 
     The member's own custody account when one is linked on their
-    Installation Team Member record, else the shared installation cash
-    account from Installation Settings. Cash receipts settle into this
-    account, and the deposit moves it to the main treasury.
+    Installation Team Member record, else the linked Employee's
+    custody account (one person, one account), else the shared
+    installation cash account from Installation Settings. Cash
+    receipts settle into this account, and the deposit moves it to
+    the main treasury.
     """
     account = frappe.db.get_value("Installation Team Member", collector, "custody_account")
     if account:
         return account
+    employee = frappe.db.get_value("Installation Team Member", collector, "employee")
+    if employee:
+        account = frappe.db.get_value("Employee", employee, "custody_account")
+        if account:
+            return account
     if company:
         settings = get_installation_settings(company)
         if settings:

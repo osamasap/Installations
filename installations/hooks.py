@@ -52,7 +52,7 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {"Employee": "public/js/employee.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -231,8 +231,11 @@ fixtures = [
 	# The Installation Location field on Sales Order (Osama, 2026-11-27):
 	# one Geolocation field under the Customer, not mandatory. The Work
 	# Order takes its location from it when a Work Order is created from
-	# the Sales Order.
-	{"dt": "Custom Field", "filters": [["dt", "=", "Sales Order"], ["module", "=", "Installations"]]},
+	# the Sales Order. Plus the Custody Account field on Employee
+	# (Osama, 2026-11-29): a Cash account in the Chart of Accounts
+	# where the employee's collections/custody are held, created from
+	# the Employee form.
+	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee"]], ["module", "=", "Installations"]]},
 ]
 
 # Scheduled Tasks
