@@ -735,7 +735,12 @@ function drawTimeline(data){
 // router call): the timeline is a website page, and the Desk opens
 // the form from the URL.
 function openWorkOrder(order){
-  window.location.href="/app/installation-work-order/"+encodeURIComponent(order.work_order);
+  // The schedule page is embedded in an iframe inside the Desk
+  // "installation-schedule" page, so navigate the TOP window —
+  // navigating window.location here would load the Work Order form
+  // INSIDE the iframe, under the Desk sidebar, duplicating it.
+  // When the page is opened standalone, window.top === window.
+  window.top.location.href="/app/installation-work-order/"+encodeURIComponent(order.work_order);
 }
 
 // Managers drag a timeline bar sideways to move a work order to
