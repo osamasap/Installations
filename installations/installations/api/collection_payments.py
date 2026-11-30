@@ -4,16 +4,17 @@ Each collections row is a field collection (cash or another mode of
 payment taken from the customer by the technician/driver). Nothing is
 created when the collection is recorded — the vouchers are made once,
 when the technician presses Finish Work (the transition to Done -
-Pending Approval), as DRAFTS for Accounts to review and submit; the
-money only moves on submit (Osama, 2026-11-30):
-- Cash -> a custody Journal Entry: debit the company's Default
-  Technicians Custody Account (Employee party = the collecting
-  technician), credit the company's Default Receivable Account
-  (Customer party). One shared default custody account replaces the
-  per-person custody accounts.
-- Insta / Wallet (any non-cash mode) -> the standard receipt Payment
+Pending Approval):
+- Cash -> a SUBMITTED custody Journal Entry: debit the company's
+  Default Technicians Custody Account (Employee party = the
+  collecting technician), credit the company's Default Receivable
+  Account (Customer party). One shared default custody account
+  replaces the per-person custody accounts. The money moves at once
+  (Osama, 2026-11-30: "مرحلة مش مسودة").
+- Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
   Entry (Payment Entry, Receive), debiting the mode's default
-  account and crediting the customer.
+  account and crediting the customer — Accounts reviews and submits
+  it; it stays a draft (Osama, 2026-11-30).
 
 The Payment Entry builder mirrors settle_receipt() in the Field
 Receipt controller (same paid_to resolution and the same
@@ -124,15 +125,16 @@ def build_collection_payment_entry(work, collector, amount, mode_of_payment):
 
 
 def create_collection_payment_entry(work, row):
-    """Insert the draft receipt Payment Entry for a collections row and
-    return its name. The technician saving the Work Order has no
+    """Insert the DRAFT receipt Payment Entry for a collections row
+    and return its name. The technician saving the Work Order has no
     Payment Entry permission, so the voucher is created by the system
-    as a DRAFT — Accounts reviews and submits it, and no money moves
-    until then. It runs as Administrator: building the voucher
-    (frappe.new_doc) and inserting it both check create permission,
-    and the ignore_permissions flag alone does not bypass those
-    checks in this Frappe version, so the user is switched for the
-    creation only and restored immediately after."""
+    as a DRAFT for Accounts to review and submit (Osama, 2026-11-30:
+    only the cash custody Journal Entry posts at once) — no money
+    moves until Accounts submits it. It runs as Administrator:
+    building the voucher (frappe.new_doc) and inserting it both check
+    create permission, and the ignore_permissions flag alone does not
+    bypass those checks in this Frappe version, so the user is
+    switched for the creation only and restored immediately after."""
     _prev_user = frappe.session.user
     frappe.set_user("Administrator")
     try:
@@ -216,17 +218,22 @@ def build_cash_custody_journal_entry(work, row):
     return je
 
 
-def create_cash_custody_journal_entry(work, row):
-    """Insert the draft custody Journal Entry for a cash collections
-    row and return its name. Runs as Administrator: the technician
-    saving the Work Order has no Journal Entry permission, so the
-    voucher is created by the system as a DRAFT — Accounts reviews
-    and submits it, and no money moves until then."""
+def create_cash_custody_journal_entry(work, row, submit=False):
+    """Insert the custody Journal Entry for a cash collections row and
+    return its name. Runs as Administrator: the technician saving the
+    Work Order has no Journal Entry permission, so the voucher is
+    created by the system. At Finish Work it is SUBMITTED at once
+    (Osama, 2026-11-30: "مرحلة مش مسودة") — the money moves when the
+    technician presses Finish Work, and Accounts does not review it
+    first. A rebuild (an amount corrected before Finish Work) stays
+    a draft (submit=False)."""
     _prev_user = frappe.session.user
     frappe.set_user("Administrator")
     try:
         je = build_cash_custody_journal_entry(work, row)
         je.insert(ignore_permissions=True)
+        if submit:
+            je.submit()
     finally:
         frappe.set_user(_prev_user)
     return je.name
@@ -253,16 +260,17 @@ def rebuild_cash_custody_journal_entry(work, row):
 
 def create_finish_work_vouchers(work):
     """On Finish Work (the transition to Done - Pending Approval),
-    create the draft voucher for each collections row that has none
-    yet (Osama, 2026-11-30). Nothing is created when the collection
-    is recorded — the vouchers are made once, when the technician
+    create the voucher for each collections row that has none yet
+    (Osama, 2026-11-30). Nothing is created when the collection is
+    recorded — the vouchers are made once, when the technician
     presses Finish Work:
-    - Cash -> custody Journal Entry (debit the default custody
-      account, Employee party = collector; credit the default
-      receivable account, Customer party).
-    - Insta / Wallet (any non-cash mode) -> the standard draft
-      receipt Payment Entry (debit the mode's default account,
-      credit the customer).
+    - Cash -> a SUBMITTED custody Journal Entry (debit the default
+      custody account, Employee party = collector; credit the
+      default receivable account, Customer party) — the money moves
+      at once ("مرحلة مش مسودة").
+    - Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
+      Entry (debit the mode's default account, credit the customer)
+      for Accounts to review and submit — it stays a draft.
     Rows mirrored from a Field Receipt settle through the receipt
     and are skipped. A failure is logged and never blocks the
     finish — Accounts sees the error and creates the voucher by
@@ -274,13 +282,17 @@ def create_finish_work_vouchers(work):
             continue
         try:
             if is_cash_mode(row.mode_of_payment):
-                je_name = create_cash_custody_journal_entry(work, row)
+                je_name = create_cash_custody_journal_entry(work, row, submit=True)
                 row.journal_entry = je_name
                 frappe.db.set_value(
                     "Installation Work Order Collection", row.name, "journal_entry", je_name
                 )
             else:
+                # Non-cash stays a DRAFT for Accounts to review and
+                # submit (Osama, 2026-11-30) — only the cash custody
+                # Journal Entry posts at once.
                 pe_name = create_collection_payment_entry(work, row)
+                row.payment_entry = pe_name
                 row.payment_entry = pe_name
                 frappe.db.set_value(
                     "Installation Work Order Collection", row.name, "payment_entry", pe_name
@@ -292,3 +304,54 @@ def create_finish_work_vouchers(work):
                 ),
                 "Installation Work Order finish work voucher",
             )
+
+
+@frappe.whitelist()
+def get_my_custody_balance():
+    """The logged-in technician/driver's custody balance on the
+    company's Default Technicians Custody Account (1117): the GL
+    balance (debit - credit) for their Employee party, from submitted
+    entries only. Shown on the Work Order list as a card — "the total
+    account with the technician until it is delivered as a total"
+    (Osama, 2026-11-30). Only the shared 1117 account is counted
+    (the new system); the old per-person custody accounts are not.
+    Returns None when the user is not a field technician/driver, or
+    has no Employee linked, so managers and accounts see no card."""
+    if frappe.session.user in ("Guest", "Administrator"):
+        return None
+    if frappe.session.user == "Administrator":
+        return None
+    roles = set(frappe.get_roles(frappe.session.user))
+    if "Installation Technician" not in roles:
+        return None
+    if roles & {"System Manager", "Installation Manager"}:
+        return None
+    company = frappe.db.get_default("company")
+    custody = default_technician_custody_account(company)
+    if not custody:
+        return None
+    from installations.installations.api.schedule_access import team_members_for_user
+
+    members = team_members_for_user(frappe.session.user)
+    if not members:
+        return None
+    employees = frappe.get_all(
+        "Installation Team Member",
+        filters={"name": ["in", list(members)], "employee": ["is", "set"]},
+        pluck="employee",
+    )
+    if not employees:
+        return None
+    balance = frappe.db.sql(
+        """
+        SELECT COALESCE(SUM(debit - credit), 0)
+        FROM `tabGL Entry`
+        WHERE account = %s AND party_type = 'Employee' AND party IN %s AND docstatus = 1
+        """,
+        (custody, tuple(employees)),
+    )[0][0]
+    return {
+        "balance": flt(balance),
+        "account": custody,
+        "currency": frappe.db.get_value("Company", company, "default_currency"),
+    }

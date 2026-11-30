@@ -146,9 +146,10 @@ class InstallationWorkOrder(Document):
 
 	def validate_collections(self):
 		"""Collections tab: each row is a field collection that creates
-		a draft voucher at Finish Work — a custody Journal Entry for
-		cash, a draft receipt Payment Entry for Insta / Wallet — for
-		Accounts to review.
+		a voucher at Finish Work — a SUBMITTED custody Journal Entry
+		for cash (the money moves at once, Osama 2026-11-30: "مرحلة
+		مش مسودة"), a DRAFT receipt Payment Entry for Insta / Wallet
+		for Accounts to review.
 
 		- The collector must be a Technician/Driver assigned to this
 		  order, the amount positive, the mode of payment enabled.
@@ -255,13 +256,13 @@ class InstallationWorkOrder(Document):
 
 	def create_finish_work_vouchers(self):
 		"""When the technician presses Finish Work (the transition to
-		Done - Pending Approval), create the draft voucher for each
+		Done - Pending Approval), create the voucher for each
 		collections row that has none yet (Osama, 2026-11-30): a
-		custody Journal Entry for cash, a standard receipt Payment
-		Entry for Insta / Wallet. The vouchers are DRAFTS for
-		Accounts to review. A failure is logged, never blocks the
-		finish — see create_finish_work_vouchers() in
-		api/collection_payments.py."""
+		SUBMITTED custody Journal Entry for cash (the money moves at
+		once — "مرحلة مش مسودة"), a DRAFT receipt Payment Entry for
+		Insta / Wallet for Accounts to review. A failure is logged,
+		never blocks the finish — see create_finish_work_vouchers()
+		in api/collection_payments.py."""
 		if self.status != "Done - Pending Approval":
 			return
 		previous = self.get_doc_before_save()
