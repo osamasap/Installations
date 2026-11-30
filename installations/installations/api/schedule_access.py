@@ -345,6 +345,50 @@ def order_query(user=None):
     return "`tabInstallation Work Order`.`name` in (" + names + ")"
 
 
+def _is_pure_technician(user):
+    """True for a field technician/driver and nobody else.
+
+    A pure technician/driver holds the Installation Technician role
+    (both technicians and drivers use this one role) and is NOT a
+    manager (Administrator, System Manager, Installation Manager).
+    The Administrator holds ALL roles including Installation
+    Technician, so the manager check must come first.
+    """
+    if user in (None, "Guest", "Administrator"):
+        return False
+    roles = set(frappe.get_roles(user))
+    return "Installation Technician" in roles and not _is_manager(user)
+
+
+# Paths a pure technician/driver may open. Everything else redirects
+# to the Work Order list. The Work Order list and any Work Order form
+# (both the /app/... Desk route and the /desk/... home-page form) are
+# allowed; login/logout and backend/static paths must never redirect
+# or the Desk and its API calls break.
+_TECH_ALLOWED_PATHS = (
+    "app/installation-work-order",
+    "desk/installations/installation-work-order",
+)
+_TECH_ALLOWED_PREFIXES = (
+    "app/installation-work-order/",
+    "desk/installations/installation-work-order/",
+    "api/",
+    "assets/",
+    "files/",
+    "private/files/",
+)
+
+
+def _is_allowed_tech_path(path):
+    """True when a pure technician/driver may open this (stripped) path."""
+    p = path.strip("/ ")
+    if p in ("", "index", "login", "logout", "api"):
+        return True
+    if p in _TECH_ALLOWED_PATHS:
+        return True
+    return p.startswith(_TECH_ALLOWED_PREFIXES)
+
+
 def root_home_redirect(path):
     """Redirect the site root to the signed-in user's home page.
 
@@ -356,11 +400,24 @@ def root_home_redirect(path):
     opens at the Work Order list for a pure technician (or /desk for
     everyone else). Only the root is intercepted; every other path is
     resolved normally. Registered as a `website_path_resolver` hook.
+
+    Technician/driver lockdown (2026-11-30): a pure technician or
+    driver may open ONLY the Work Order list/form. Any other Desk or
+    website page (including /desk itself, /app/<other doctype>, the
+    schedule/map/treasury pages) redirects back to the Work Order
+    list. API calls, static assets and login/logout are never
+    redirected, so legitimate backend requests keep working.
     """
     from frappe.website.path_resolver import resolve_path
     from frappe.website.utils import get_home_page
 
-    if path.strip("/ ") in ("", "index") and frappe.session.user != "Guest":
+    user = frappe.session.user
+    if user != "Guest" and _is_pure_technician(user):
+        if not _is_allowed_tech_path(path):
+            frappe.redirect("/app/installation-work-order")
+        return resolve_path(path)
+
+    if path.strip("/ ") in ("", "index") and user != "Guest":
         home = get_home_page()
         if home and home.strip("/") not in ("", "index"):
             frappe.redirect("/" + home.strip("/"))
