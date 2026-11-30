@@ -86,7 +86,11 @@ frappe.ui.form.on("Installation Work Order", {
 			frm.add_child("team");
 		}
 		bind_materials_query(frm);
-		frm.set_df_property("team", "read_only", !supervisor);
+		// The team is the crew that executed the work. Only a
+		// supervisor may change it — and once the work is finished
+		// (Done - Pending Approval or Closed) not even a supervisor
+		// may change it (Osama, 2026-11-30).
+		frm.set_df_property("team", "read_only", !supervisor || ["Done - Pending Approval", "Closed", "Cancelled"].includes(frm.doc.status));
 		frm.set_df_property("work_approved", "read_only", !supervisor);
 		configure_collections_grid(frm);
 		try {

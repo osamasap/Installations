@@ -593,8 +593,6 @@ class InstallationWorkOrder(Document):
 	def validate_team_edit_permission(self):
 		from installations.installations.api.schedule_access import _is_manager
 
-		if _is_manager(frappe.session.user):
-			return
 		previous = self.get_doc_before_save()
 		def assignments(doc):
 			if not doc:
@@ -603,6 +601,14 @@ class InstallationWorkOrder(Document):
 				(row.get("technician"), row.get("driver"), row.get("assistant"))
 				for row in doc.get("team", [])
 			]
+
+		# Once the work is finished (Done - Pending Approval or
+		# Closed) the executing team is fixed — not even a supervisor
+		# may change who did the work (Osama, 2026-11-30).
+		if self.status in ("Done - Pending Approval", "Closed") and assignments(self) != assignments(previous):
+			frappe.throw(_("The team cannot be changed after the work is finished."))
+		if _is_manager(frappe.session.user):
+			return
 
 		if assignments(self) != assignments(previous):
 			frappe.throw(_("Only installation supervisors can change the assigned team."), frappe.PermissionError)

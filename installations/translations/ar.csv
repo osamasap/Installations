@@ -910,3 +910,4 @@ Set a default account for {0} before settling.,حدد حساب افتراضي ل
 Set a default account for {0} before recording the collection.,حدد حساب افتراضي لـ {0} قبل تسجيل التحصيل,
 All Work Orders,كل أوامر الشغل,
 You cannot change the payment method after adding a collection. Only the amount can be edited.,لا يمكنك تغيير طريقة الدفع بعد إضافة التحصيل. يمكنك تعديل المبلغ فقط.,
+The team cannot be changed after the work is finished.,لا يمكن تغيير الفريق بعد انتهاء الشغل.,
