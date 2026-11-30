@@ -640,14 +640,17 @@ def dashboard_permission(doc, user=None, permission_type=None, **kwargs):
     The Dashboard DocType is readable by every Desk User, so the
     sidebar Dashboard link shows for the technician even though the
     Installations workspace is hidden from them. Denying it here hides
-    the link and blocks /app/dashboard for them. Everyone else falls
-    back to the normal DocType permission (None = no opinion).
+    the link and blocks /app/dashboard for them. Everyone else is
+    allowed (return True): Frappe's has_controller_permissions treats
+    a falsy return — including None — as a denial, so "no opinion"
+    must be True, not None. Returning None here wrongly blocked the
+    Dashboard for every non-technician too (e.g. the supervisor).
     """
     user = user or frappe.session.user
     roles = set(frappe.get_roles(user))
     if "Installation Technician" in roles and not _is_manager(user):
         return False
-    return None
+    return True
 
 
 def order_permission(doc, user=None, permission_type=None, **kwargs):
