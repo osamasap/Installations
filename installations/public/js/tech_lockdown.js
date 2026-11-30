@@ -94,27 +94,23 @@
 		if (document.getElementById("tech-lockdown-css")) return;
 		var css = [
 			// Technician: hide everything.
-			"body.tech-locked .navbar,",
-			"body.tech-locked header.navbar { display: none !important; }",
-			"body.tech-locked .desk-sidebar,",
-			"body.tech-locked .layout-side-section,",
-			"body.tech-locked .sidebar { display: none !important; }",
-			"body.tech-locked .search-bar,",
-			"body.tech-locked #navbar-search { display: none !important; }",
-			"body.tech-locked .page-breadcrumbs,",
-			"body.tech-locked .breadcrumb { display: none !important; }",
-			// The module/app switcher (the icon rail that jumps between
-			// modules — Accounts, Sales, Stock, ...). Hide it for the
-			// technician AND the supervisor, on every page.
-			"body.tech-locked .app-switcher,",
-			"body.tech-locked [data-app-switcher],",
-			"body.tech-locked .desk-sidebar .app-switcher,",
-			"body.supervisor-locked .app-switcher,",
-			"body.supervisor-locked [data-app-switcher] { display: none !important; }",
+						// New Desk (v16): the navigation is the Dock (vertical rail),
+			// not a horizontal .navbar. Hide the whole Dock (rail +
+			// search + notifications + settings + module buttons +
+			// user menu), the body sidebar, and the breadcrumbs.
+			"body.tech-locked #desk-dock,",
+			"body.tech-locked .dock { display: none !important; }",
+			"body.tech-locked .body-sidebar,",
+			"body.tech-locked .layout-side-section { display: none !important; }",
+			"body.tech-locked .navbar-breadcrumbs { display: none !important; }",
 			"body.tech-locked .layout-main-section { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }",
 			"body.tech-locked .desk-page,",
 			"body.tech-locked .page-container { margin-left: 0 !important; }",
-			"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
+			// Supervisor: hide only the Dock (module rail). The
+			// Installations sidebar stays visible (they need it).
+			"body.supervisor-locked #desk-dock,",
+			"body.supervisor-locked .dock { display: none !important; }",
+"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-logout:hover { background: #4c2270; }",
 		].join("\n");
 		var style = document.createElement("style");
