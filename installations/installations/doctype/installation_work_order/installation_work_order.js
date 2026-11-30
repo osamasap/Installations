@@ -702,6 +702,7 @@ function render_visit_summary(frm) {
 		: "";
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
+			${stat("Status", safe(__(frm.doc.status)), {"Open": "#d97706", "Assigned": "#d97706", "In Progress": "#2563eb", "Done - Pending Approval": "#7e22ce", "Closed": "#16a34a", "Cancelled": "#9ca3af"}[frm.doc.status] || "#1f272e")}
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
 			${stat("Customer address", address_value)}
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
