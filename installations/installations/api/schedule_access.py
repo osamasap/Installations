@@ -402,6 +402,68 @@ def _is_allowed_tech_path(path):
     return p.startswith(_TECH_ALLOWED_PREFIXES)
 
 
+def _is_installations_supervisor(user):
+    """True for an Installations supervisor/manager and nobody else.
+
+    A supervisor holds the Installation Manager role and is NOT the
+    Administrator and NOT a System Manager. Role-based, NOT per-user:
+    any User with the Installation Manager role gets the
+    Installations-only restriction automatically. The Administrator
+    holds ALL roles including Installation Manager, so the exclusion
+    must come first.
+    """
+    if user in (None, "Guest", "Administrator"):
+        return False
+    roles = set(frappe.get_roles(user))
+    if "System Manager" in roles:
+        return False
+    return "Installation Manager" in roles
+
+
+# Paths an Installations supervisor may open — the Installations
+# section ONLY. Everything else redirects to the Schedule. The
+# supervisor needs the Installations www pages (schedule, treasury,
+# reports, warehouse, workflow), every Installations Desk doctype
+# (app/installation-*), the Installations Dashboard and its reports,
+# and the Installations workspace. Any other module (Sales, Buying,
+# Stock, Accounts, HR, ...) or /app/user is NOT allowed.
+_SUPERVISOR_ALLOWED_PATHS = (
+    "desk/installations",
+    "desk/installation-work-order",
+    "desk/installations/installation-work-order",
+    "app/installation-work-order",
+    "app/dashboard-view/Installations",
+)
+_SUPERVISOR_ALLOWED_PREFIXES = (
+    "installations/",
+    "app/installation-",
+    "app/dashboard-view/Installations/",
+    "app/query-report/",
+    "app/report/",
+    "desk/installations/",
+    "desk/installation-work-order/",
+    "api/",
+    "assets/",
+    "files/",
+    "private/files/",
+)
+
+
+def _is_allowed_supervisor_path(path):
+    """True when an Installations supervisor may open this (stripped) path.
+
+    NOTE: the root ("" / "index") is deliberately NOT allowed — a
+    supervisor hitting the root is redirected to the Schedule (their
+    home), not shown the blank Desktop.
+    """
+    p = path.strip("/ ")
+    if p in ("login", "logout", "api"):
+        return True
+    if p in _SUPERVISOR_ALLOWED_PATHS:
+        return True
+    return p.startswith(_SUPERVISOR_ALLOWED_PREFIXES)
+
+
 def technician_desk_guard():
     """Server-side guard for Desk routes, run as a `before_request` hook.
 
@@ -427,12 +489,18 @@ def technician_desk_guard():
     browser gets a proper redirect instead of an error page.
     """
     user = frappe.session.user
-    if user == "Guest" or not _is_pure_technician(user):
+    if user == "Guest":
         return
     # Only page loads to Desk routes; never touch API/asset requests.
     req_path = (frappe.request.path or "").strip("/")
-    if req_path.startswith(("app/", "desk")) and not _is_allowed_tech_path(req_path):
-        raise _DeskRedirect("/app/installation-work-order")
+    if not req_path.startswith(("app/", "desk")):
+        return
+    if _is_pure_technician(user):
+        if not _is_allowed_tech_path(req_path):
+            raise _DeskRedirect("/app/installation-work-order")
+    elif _is_installations_supervisor(user):
+        if not _is_allowed_supervisor_path(req_path):
+            raise _DeskRedirect("/installations/schedule")
 
 
 class _DeskRedirect(HTTPException):
@@ -483,6 +551,14 @@ def root_home_redirect(path):
             frappe.redirect("/app/installation-work-order")
         return resolve_path(path)
 
+    # Installations supervisor: Installations section only. Any other
+    # page (another module, /desk itself, /app/<other doctype>)
+    # redirects to the Schedule, their home.
+    if user != "Guest" and _is_installations_supervisor(user):
+        if not _is_allowed_supervisor_path(path):
+            frappe.redirect("/installations/schedule")
+        return resolve_path(path)
+
     if path.strip("/ ") in ("", "index") and user != "Guest":
         home = get_home_page()
         if home and home.strip("/") not in ("", "index"):
@@ -508,6 +584,8 @@ def technician_home_page(user):
     roles = set(frappe.get_roles(user))
     if "Installation Technician" in roles and not _is_manager(user):
         return "/desk/installations/installation-work-order"
+    if "Installation Manager" in roles and "System Manager" not in roles:
+        return "/installations/schedule"
     return None
 
 

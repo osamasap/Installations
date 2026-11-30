@@ -897,6 +897,16 @@ async function render_installation_handovers(frm, panel, name) {
 		return true;
 	}
 
+	function is_supervisor() {
+		if (!window.frappe || !frappe.session || !frappe.user) return false;
+		var user = frappe.session.user;
+		if (!user || user === "Guest" || user === "Administrator") return false;
+		if (typeof frappe.user.has_role !== "function") return false;
+		if (!frappe.user.has_role("Installation Manager")) return false;
+		if (frappe.user.has_role("System Manager")) return false;
+		return true;
+	}
+
 	function is_allowed_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
@@ -916,6 +926,27 @@ async function render_installation_handovers(frm, panel, name) {
 		}
 	}
 
+	function is_allowed_supervisor_path(path) {
+		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
+		if (p.indexOf("installations/") === 0) return true;
+		if (p.indexOf("app/installation-") === 0) return true;
+		if (p === "app/dashboard-view/Installations") return true;
+		if (p.indexOf("app/dashboard-view/Installations/") === 0) return true;
+		if (p.indexOf("app/query-report/") === 0) return true;
+		if (p.indexOf("app/report/") === 0) return true;
+		if (p === "desk/installations") return true;
+		if (p.indexOf("desk/installations/") === 0) return true;
+		if (p === "desk/installation-work-order") return true;
+		if (p.indexOf("desk/installation-work-order/") === 0) return true;
+		return false;
+	}
+
+	function go_to_schedule() {
+		if (is_allowed_supervisor_path(window.location.pathname)) return;
+		window.location.href = "/installations/schedule";
+	}
+
 	function inject_lockdown_css() {
 		if (document.getElementById("tech-lockdown-css")) return;
 		var css = [
@@ -931,6 +962,9 @@ async function render_installation_handovers(frm, panel, name) {
 			"body.tech-locked .layout-main-section { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }",
 			"body.tech-locked .desk-page,",
 			"body.tech-locked .page-container { margin-left: 0 !important; }",
+			// Supervisor: hide only the app switcher (other modules).
+			"body.supervisor-locked .app-switcher,",
+			"body.supervisor-locked [data-app-switcher] { display: none !important; }",
 			"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-logout:hover { background: #4c2270; }",
 		].join("\n");
@@ -958,17 +992,27 @@ async function render_installation_handovers(frm, panel, name) {
 	}
 
 	function apply_lockdown() {
-		if (!is_pure_technician()) return;
-		inject_lockdown_css();
-		document.body.classList.add("tech-locked");
-		add_logout_button();
-		if (!is_allowed_path(window.location.pathname)) {
-			go_to_work_orders();
+		if (is_pure_technician()) {
+			inject_lockdown_css();
+			document.body.classList.add("tech-locked");
+			add_logout_button();
+			if (!is_allowed_path(window.location.pathname)) {
+				go_to_work_orders();
+			}
+			return;
+		}
+		if (is_supervisor()) {
+			inject_lockdown_css();
+			document.body.classList.add("supervisor-locked");
+			add_logout_button();
+			if (!is_allowed_supervisor_path(window.location.pathname)) {
+				go_to_schedule();
+			}
 		}
 	}
 
 	function install_route_guard() {
-		if (!is_pure_technician()) return;
+		if (!is_pure_technician() && !is_supervisor()) return;
 		if (window.frappe && frappe.set_route && !frappe.set_route.__tech_guarded) {
 			var original_set_route = frappe.set_route.bind(frappe);
 			var guarded = function () {
@@ -976,6 +1020,8 @@ async function render_installation_handovers(frm, panel, name) {
 				setTimeout(function () {
 					if (is_pure_technician() && !is_allowed_path(window.location.pathname)) {
 						go_to_work_orders();
+					} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
+						go_to_schedule();
 					}
 				}, 50);
 				return result;
@@ -987,6 +1033,8 @@ async function render_installation_handovers(frm, panel, name) {
 			setTimeout(function () {
 				if (is_pure_technician() && !is_allowed_path(window.location.pathname)) {
 					go_to_work_orders();
+				} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
+					go_to_schedule();
 				}
 			}, 50);
 		});
@@ -1005,7 +1053,10 @@ async function render_installation_handovers(frm, panel, name) {
 		// body class if the Desk re-renders it away.)
 		if (window.MutationObserver) {
 			var observer = new MutationObserver(function () {
-				if (is_pure_technician() && !document.body.classList.contains("tech-locked")) {
+				if (
+					(is_pure_technician() && !document.body.classList.contains("tech-locked")) ||
+					(is_supervisor() && !document.body.classList.contains("supervisor-locked"))
+				) {
 					apply_lockdown();
 				}
 			});
