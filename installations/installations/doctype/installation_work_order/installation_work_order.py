@@ -198,6 +198,16 @@ class InstallationWorkOrder(Document):
 					frappe.throw(_("A collection must be recorded in the name of the user who is logged in."))
 			if old is None or flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment:
 				changed = True
+				if old and old.mode_of_payment != row.mode_of_payment:
+					# The payment method is set when the row is added
+					# and cannot be changed after that (Osama,
+					# 2026-11-30, WO-41). Only the amount can be
+					# corrected after adding. The collector is
+					# locked the same way (it must stay the person
+					# who is logged in — enforced above and by the
+					# grid). A mirrored row is locked entirely by
+					# the Field Receipt check below.
+					frappe.throw(_("You cannot change the payment method after adding a collection. Only the amount can be edited."))
 				if old and old.payment_entry:
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 1:

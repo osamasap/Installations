@@ -131,6 +131,9 @@ frappe.ui.form.on("Installation Work Order", {
 		if (current) {
 			frappe.model.set_value(cdt, cdn, "collector", current).then(() => {
 				frm.refresh_field("collections");
+				// Re-lock the mode on the saved rows (the new row
+				// stays editable so its mode can be chosen).
+				lock_collection_mode(frm);
 			});
 		}
 	},
@@ -230,11 +233,34 @@ function configure_collections_grid(frm) {
 		// The collector is the person who is logged in — never a
 		// picker for someone else.
 		grid.update_docfield_property("collector", "read_only", 1);
+		// The payment method is set when the row is added and cannot
+		// be changed after that (Osama, 2026-11-30, WO-41). Only the
+		// amount can be corrected after adding. A new row (still
+		// unsaved) keeps the mode editable so it can be chosen.
+		lock_collection_mode(frm);
 	}
 	const current = options.current_collector;
 	frm.set_query("collector", "collections", function () {
 		if (!current) return { filters: [["Installation Team Member", "name", "=", ""]] };
 		return { filters: [["Installation Team Member", "name", "=", current]] };
+	});
+}
+
+// Lock the payment method on saved Collections rows: a row that is
+// already in the database keeps its mode — only the amount can be
+// edited after adding. A brand-new row (still unsaved) keeps the
+// mode editable so the technician can choose it. The server enforces
+// the same rule in validate_collections, so this is the visible
+// layer, not the only one.
+function lock_collection_mode(frm) {
+	const grid = frm.fields_dict.collections && frm.fields_dict.collections.grid;
+	if (!grid || !grid.grid_rows) return;
+	grid.grid_rows.forEach((grid_row) => {
+		if (!grid_row || !grid_row.doc) return;
+		const is_new = Boolean(grid_row.doc.__islocal);
+		if (typeof grid_row.toggle_editable === "function") {
+			grid_row.toggle_editable("mode_of_payment", is_new);
+		}
 	});
 }
 
@@ -631,6 +657,7 @@ function render_visit_summary(frm) {
 			${stat("Planned installations", safe(summary.installation_count))}
 			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}
 			${stat("Amount received", received_value + not_deposited_sub, received > 0 ? "#18794e" : "#6c7680")}
+			${frm.doc.work_approved ? stat("Work Approved", safe(__("Approved")), "#18794e") : ""}
 		</div>
 	</div>`);
 	banner.append(card);
