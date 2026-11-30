@@ -1,7 +1,7 @@
 [
  {
   "charts": [],
-  "content": "[{\"id\": \"hdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Your Shortcuts</span>\", \"col\": 12}}, {\"id\": \"sc0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dashboard\", \"col\": 3}}, {\"id\": \"sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Detailed Map\", \"col\": 3}}, {\"id\": \"sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Work Order\", \"col\": 3}}, {\"id\": \"sc4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Reports\", \"col\": 3}}, {\"id\": \"sp1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"cd1\", \"type\": \"card\", \"data\": {\"card_name\": \"Work Orders\", \"col\": 4, \"links\": [{\"label\": \"Installation Work Order\", \"link_to\": \"Installation Work Order\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Team Member\", \"link_to\": \"Installation Team Member\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Service Area\", \"link_to\": \"Installation Service Area\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Expense Request\", \"link_to\": \"Installation Expense Request\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Field Receipt\", \"link_to\": \"Installation Field Receipt\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Treasury Receipt\", \"link_to\": \"Installation Treasury Receipt\", \"link_type\": \"DocType\"}]}}, {\"id\": \"cd2\", \"type\": \"card\", \"data\": {\"card_name\": \"Stock\", \"col\": 4, \"links\": [{\"label\": \"Installation Warehouse\", \"link_to\": \"installation-warehouse\", \"link_type\": \"Page\"}, {\"label\": \"My Work Orders\", \"link_to\": \"my-installation-work-orders\", \"link_type\": \"Page\"}]}}, {\"id\": \"cd3\", \"type\": \"card\", \"data\": {\"card_name\": \"Treasury\", \"col\": 4, \"links\": [{\"label\": \"Installation Treasury\", \"link_to\": \"installation-treasury\", \"link_type\": \"Page\"}]}}, {\"id\": \"cd4\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 4, \"links\": [{\"label\": \"Work Order Report\", \"link_to\": \"Work Order Report\", \"link_type\": \"Report\"}, {\"label\": \"Installations by Technician\", \"link_to\": \"Installations by Technician\", \"link_type\": \"Report\"}, {\"label\": \"Installations by Status\", \"link_to\": \"Installations by Status\", \"link_type\": \"Report\"}, {\"label\": \"Technician Performance\", \"link_to\": \"Technician Performance\", \"link_type\": \"Report\"}, {\"label\": \"Installation Job Profitability\", \"link_to\": \"Installation Job Profitability\", \"link_type\": \"Report\"}, {\"label\": \"Account Settlement\", \"link_to\": \"Account Settlement\", \"link_type\": \"Report\"}, {\"label\": \"Treasury Movement\", \"link_to\": \"Treasury Movement\", \"link_type\": \"Report\"}, {\"label\": \"Revenues and Expenses\", \"link_to\": \"Revenues and Expenses\", \"link_type\": \"Report\"}]}}, {\"id\": \"cd5\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4, \"links\": [{\"label\": \"Installation Settings\", \"link_to\": \"Installation Settings\", \"link_type\": \"DocType\"}, {\"label\": \"Dashboard\", \"link_to\": \"Installations\", \"link_type\": \"Dashboard\"}, {\"label\": \"Installations\", \"link_to\": \"Installations\", \"link_type\": \"Workspace\"}]}}, {\"id\": \"sc3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Workflow Guide\", \"col\": 3}}]",
+  "content": "[{\"id\": \"hdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\">Your Shortcuts</span>\", \"col\": 12}}, {\"id\": \"sc0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Dashboard\", \"col\": 3}}, {\"id\": \"sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Detailed Map\", \"col\": 3}}, {\"id\": \"sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Work Order\", \"col\": 3}}, {\"id\": \"sc4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Reports\", \"col\": 3}}, {\"id\": \"sp1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"cd1\", \"type\": \"card\", \"data\": {\"card_name\": \"Work Orders\", \"col\": 4, \"links\": [{\"label\": \"Installation Work Order\", \"link_to\": \"Installation Work Order\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Team Member\", \"link_to\": \"Installation Team Member\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Expense Request\", \"link_to\": \"Installation Expense Request\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Field Receipt\", \"link_to\": \"Installation Field Receipt\", \"link_type\": \"DocType\"}, {\"label\": \"Installation Treasury Receipt\", \"link_to\": \"Installation Treasury Receipt\", \"link_type\": \"DocType\"}]}}, {\"id\": \"cd2\", \"type\": \"card\", \"data\": {\"card_name\": \"Stock\", \"col\": 4, \"links\": [{\"label\": \"Installation Warehouse\", \"link_to\": \"installation-warehouse\", \"link_type\": \"Page\"}]}}, {\"id\": \"cd4\", \"type\": \"card\", \"data\": {\"card_name\": \"Reports\", \"col\": 4, \"links\": [{\"label\": \"Work Order Report\", \"link_to\": \"Work Order Report\", \"link_type\": \"Report\"}, {\"label\": \"Installations by Technician\", \"link_to\": \"Installations by Technician\", \"link_type\": \"Report\"}, {\"label\": \"Installations by Status\", \"link_to\": \"Installations by Status\", \"link_type\": \"Report\"}, {\"label\": \"Technician Performance\", \"link_to\": \"Technician Performance\", \"link_type\": \"Report\"}, {\"label\": \"Installation Job Profitability\", \"link_to\": \"Installation Job Profitability\", \"link_type\": \"Report\"}, {\"label\": \"Account Settlement\", \"link_to\": \"Account Settlement\", \"link_type\": \"Report\"}, {\"label\": \"Treasury Movement\", \"link_to\": \"Treasury Movement\", \"link_type\": \"Report\"}, {\"label\": \"Revenues and Expenses\", \"link_to\": \"Revenues and Expenses\", \"link_type\": \"Report\"}]}}, {\"id\": \"cd5\", \"type\": \"card\", \"data\": {\"card_name\": \"Setup\", \"col\": 4, \"links\": [{\"label\": \"Installation Settings\", \"link_to\": \"Installation Settings\", \"link_type\": \"DocType\"}, {\"label\": \"Dashboard\", \"link_to\": \"Installations\", \"link_type\": \"Dashboard\"}, {\"label\": \"Installations\", \"link_to\": \"Installations\", \"link_type\": \"Workspace\"}]}}, {\"id\": \"sc3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Workflow Guide\", \"col\": 3}}]",
   "custom_blocks": [],
   "docstatus": 0,
   "doctype": "Workspace",
@@ -54,21 +54,6 @@
     "label": "Installation Team Member",
     "link_count": 0,
     "link_to": "Installation Team Member",
-    "link_type": "DocType",
-    "onboard": 0,
-    "only_for": null,
-    "report_ref_doctype": null,
-    "type": "Link"
-   },
-   {
-    "dependencies": null,
-    "description": null,
-    "hidden": 0,
-    "icon": null,
-    "is_query_report": 0,
-    "label": "Installation Service Area",
-    "link_count": 0,
-    "link_to": "Installation Service Area",
     "link_type": "DocType",
     "onboard": 0,
     "only_for": null,
@@ -156,21 +141,6 @@
     "hidden": 0,
     "icon": null,
     "is_query_report": 0,
-    "label": "My Work Orders",
-    "link_count": 0,
-    "link_to": "my-installation-work-orders",
-    "link_type": "Page",
-    "onboard": 0,
-    "only_for": null,
-    "report_ref_doctype": null,
-    "type": "Link"
-   },
-   {
-    "dependencies": null,
-    "description": null,
-    "hidden": 0,
-    "icon": null,
-    "is_query_report": 0,
     "label": "Treasury",
     "link_count": 0,
     "link_to": null,
@@ -179,21 +149,6 @@
     "only_for": null,
     "report_ref_doctype": null,
     "type": "Card Break"
-   },
-   {
-    "dependencies": null,
-    "description": null,
-    "hidden": 0,
-    "icon": null,
-    "is_query_report": 0,
-    "label": "Installation Treasury",
-    "link_count": 0,
-    "link_to": "installation-treasury",
-    "link_type": "Page",
-    "onboard": 0,
-    "only_for": null,
-    "report_ref_doctype": null,
-    "type": "Link"
    },
    {
     "dependencies": null,
@@ -391,7 +346,7 @@
     "type": "Link"
    }
   ],
-  "modified": "2026-11-24 20:01:23.442052",
+  "modified": "2026-11-30 11:36:21.156327",
   "module": "Installations",
   "module_onboarding": null,
   "name": "Installations",
@@ -400,7 +355,20 @@
   "public": 1,
   "quick_lists": [],
   "restrict_to_domain": null,
-  "roles": [],
+  "roles": [
+   {
+    "role": "System Manager"
+   },
+   {
+    "role": "Installation Manager"
+   },
+   {
+    "role": "Accounts User"
+   },
+   {
+    "role": "Accounts Manager"
+   }
+  ],
   "sequence_id": 6.5,
   "shortcuts": [
    {
@@ -458,20 +426,6 @@
     "stats_filter": "[]",
     "type": "DocType",
     "url": null
-   },
-   {
-    "color": "Grey",
-    "doc_view": "List",
-    "format": null,
-    "icon": null,
-    "kanban_board": null,
-    "label": "My Work Orders",
-    "link_to": null,
-    "report_ref_doctype": null,
-    "restrict_to_domain": null,
-    "stats_filter": null,
-    "type": "URL",
-    "url": "/installations/my-work-orders"
    },
    {
     "color": null,

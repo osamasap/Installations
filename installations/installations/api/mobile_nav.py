@@ -3,7 +3,7 @@
 A slim top bar ("Installations" + a hamburger button) with a dropdown
 menu of the section pages. The menu lists ONLY the pages the current
 user is allowed to open (role / DocType-read checks), so a technician
-sees the map, his work orders, the warehouse, the treasury, expense
+sees the map, his work orders, the warehouse, expense
 requests and the workflow guide — but never the Disbursement Permit or
 Settings, which his role cannot read.
 
@@ -36,13 +36,6 @@ NAV_ITEMS = [
 		"url": "/installations/warehouse",
 		"roles": {"System Manager", "Installation Manager"},
 		"icon": '<path d="M3 8l9-4 9 4v8l-9 4-9-4V8z"/><path d="M3 8l9 4 9-4M12 12v8"/>',
-	},
-	{
-		"key": "treasury",
-		"label": "Treasury",
-		"url": "/installations/treasury",
-		"roles": {"System Manager", "Installation Manager", "Accounts User", "Accounts Manager"},
-		"icon": '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
 	},
 	{
 		"key": "expense-requests",

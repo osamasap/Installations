@@ -196,15 +196,12 @@ doc_events = {
     "Journal Entry": {
         "before_submit": [
             "installations.installations.api.expense_requests.validate_disbursement",
-            "installations.installations.api.installation_treasury.validate_deposit",
         ],
         "on_submit": [
             "installations.installations.api.expense_requests.sync_disbursement",
-            "installations.installations.api.installation_treasury.sync_deposit",
         ],
         "on_cancel": [
             "installations.installations.api.expense_requests.sync_disbursement",
-            "installations.installations.api.installation_treasury.sync_deposit",
         ],
     },
     "Timesheet": {

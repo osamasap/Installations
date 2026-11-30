@@ -146,7 +146,8 @@ def collection_options(work):
     # (the driver has no login, so the technician records the
     # collection on the driver's behalf when the driver took the cash).
     # Supervisors/managers and accounts staff do not record
-    # collections — they settle them (Reconcile Collector). The banner
+    # collections — Accounts reviews and submits the draft Payment
+    # Entry the collection creates. The banner
     # collection form is a field-team tool, so it is hidden from
     # everyone who is not on this order's team.
     my_members = set(team_members_for_user(frappe.session.user))
@@ -205,31 +206,26 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
     # collected cash is what it is, and the settlement allocates it
     # against invoices / the sales order (capped there) with any excess
     # left unallocated for the cashier to review.
-    receipt = frappe.get_doc({
-        "doctype": "Installation Field Receipt", "work_order": work.name,
-        "collector": collector, "amount": amount, "mode_of_payment": mode_of_payment,
-        "receipt_reference": reference,
-    }).insert()
-    # Mirror the receipt into the Collections tab so the tab is the one
-    # record of every collection. The mirrored row carries the Field
-    # Receipt link and is skipped by the tab's own Payment Entry sync
-    # (the receipt has its own settlement path via Reconcile Collector),
-    # so no duplicate voucher is created.
+    # The collection creates the receipt Payment Entry DIRECTLY — no
+    # Field Receipt (Osama, 2026-11-30). The voucher is a DRAFT from
+    # the customer (Debtors) to the collector's own custody account;
+    # Accounts reviews and submits it. The Collections tab row is the
+    # record of the collection and carries the Payment Entry link.
+    from installations.installations.api.collection_payments import create_collection_payment_entry
     work.append("collections", {
         "collector": collector, "amount": amount,
-        "mode_of_payment": mode_of_payment, "field_receipt": receipt.name,
+        "mode_of_payment": mode_of_payment,
     })
+    new_row = work.get("collections")[-1]
+    pe_name = create_collection_payment_entry(work, new_row)
+    new_row.payment_entry = pe_name
     work.save(ignore_permissions=True)
-    new_row = next(
-        (row for row in work.get("collections") or [] if row.field_receipt == receipt.name),
-        None,
-    )
-    return {"receipt": receipt.name, "summary": visit_summary(work),
+    return {"payment_entry": pe_name, "summary": visit_summary(work),
             "collection_row": {
                 "name": new_row.name, "collector": new_row.collector,
                 "amount": new_row.amount, "mode_of_payment": new_row.mode_of_payment,
                 "payment_entry": new_row.payment_entry, "field_receipt": new_row.field_receipt,
-            } if new_row else None}
+            }}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -237,13 +233,13 @@ def set_received_amount(work_order, amount):
     """Disabled: the received amount is no longer editable from the banner.
 
     The banner shows the amount read-only at all times (even while the
-    order is open). Collections must be recorded through the Field
-    Receipt entry (record_collection), where the collector is specified
+    order is open). Collections must be recorded through the collection
+    entry (record_collection), where the collector is specified
     and recorded — typing a total in the banner did not record who
     collected the money, so the banner input was removed. This endpoint
     is kept only so a stale caller gets a clear message instead of a
     cryptic "method not found" error.
     """
     frappe.throw(
-        _("Record the collection from the Field Receipt entry, where the collector is recorded.")
+        _("Record the collection from the collection entry, where the collector is recorded.")
     )

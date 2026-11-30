@@ -323,7 +323,7 @@ class InstallationWorkOrder(Document):
 						frappe.delete_doc("Installation Field Receipt", old.field_receipt, ignore_permissions=True)
 		for row in self.get("collections") or []:
 			# A row mirrored from a Field Receipt settles through the
-			# receipt (Reconcile Collector) — it must not get a second
+			# receipt itself — it must not get a second
 			# voucher here.
 			if row.field_receipt:
 				continue

@@ -119,10 +119,19 @@ def create_collection_payment_entry(work, row):
     """Insert the draft receipt Payment Entry for a collections row and
     return its name. The technician saving the Work Order has no
     Payment Entry permission, so the voucher is created by the system
-    (ignore_permissions) as a DRAFT — Accounts reviews and submits it,
-    and no money moves until then."""
-    payment = build_collection_payment_entry(work, row.collector, row.amount, row.mode_of_payment)
-    payment.insert(ignore_permissions=True)
+    as a DRAFT — Accounts reviews and submits it, and no money moves
+    until then. It runs as Administrator: building the voucher
+    (frappe.new_doc) and inserting it both check create permission,
+    and the ignore_permissions flag alone does not bypass those
+    checks in this Frappe version, so the user is switched for the
+    creation only and restored immediately after."""
+    _prev_user = frappe.session.user
+    frappe.set_user("Administrator")
+    try:
+        payment = build_collection_payment_entry(work, row.collector, row.amount, row.mode_of_payment)
+        payment.insert(ignore_permissions=True)
+    finally:
+        frappe.set_user(_prev_user)
     return payment.name
 
 
