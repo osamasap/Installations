@@ -238,6 +238,12 @@ function configure_collections_grid(frm) {
 		// amount can be corrected after adding. A new row (still
 		// unsaved) keeps the mode editable so it can be chosen.
 		lock_collection_mode(frm);
+		// The collector name and the payment method must not be
+		// hyperlinks (Osama, 2026-11-30): clicking them used to open
+		// the Team Member / Mode of Payment document and take the
+		// technician, driver or supervisor away from the Work Order
+		// screen. They stay plain text.
+		disable_collection_links(frm);
 	}
 	const current = options.current_collector;
 	frm.set_query("collector", "collections", function () {
@@ -262,6 +268,37 @@ function lock_collection_mode(frm) {
 			grid_row.toggle_editable("mode_of_payment", is_new);
 		}
 	});
+}
+
+// The collector name and the payment method in the Collections grid
+// are NOT hyperlinks (Osama, 2026-11-30). Clicking them used to open
+// the Team Member / Mode of Payment document and take the technician,
+// driver or supervisor away from the Work Order screen. They now stay
+// plain text: the click is stopped (delegated, so it survives grid
+// re-renders) and the link styling is removed. The receipt-entry
+// (Payment Entry) column is left as a link — Accounts opens it.
+function disable_collection_links(frm) {
+	const field = frm.fields_dict.collections;
+	if (!field || !field.$wrapper) return;
+	const wrapper = field.$wrapper;
+	wrapper.off("click.collection-links").on(
+		"click.collection-links",
+		"[data-fieldname='collector'] a, [data-fieldname='mode_of_payment'] a",
+		function (e) {
+			e.preventDefault();
+			e.stopPropagation();
+			return false;
+		}
+	);
+	if (!document.getElementById("collection-links-css")) {
+		const style = document.createElement("style");
+		style.id = "collection-links-css";
+		style.textContent =
+			"[data-fieldname='collections'] [data-fieldname='collector'] a, " +
+			"[data-fieldname='collections'] [data-fieldname='mode_of_payment'] a " +
+			"{ color: inherit !important; text-decoration: none !important; cursor: default !important; pointer-events: none; }";
+		document.head.appendChild(style);
+	}
 }
 
 // The Time picker is 24-hour only (a Frappe limitation), but typing a
