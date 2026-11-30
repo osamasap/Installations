@@ -405,6 +405,13 @@ def technician_desk_guard():
     them back to the Work Order list. API calls (/api/...), static
     assets, login/logout and the Work Order routes themselves are
     never redirected, so legitimate backend requests keep working.
+
+    MUST raise a werkzeug HTTPException (Found, 302), NOT
+    frappe.redirect(): frappe.redirect() raises frappe.exceptions.
+    Redirect, a plain Exception, which the app's except-block sends
+    to handle_exception() and renders as a "301: uncaught exception"
+    error page. A werkzeug Found IS an HTTPException, so the app
+    returns a proper redirect response instead.
     """
     user = frappe.session.user
     if user == "Guest" or not _is_pure_technician(user):
@@ -412,7 +419,9 @@ def technician_desk_guard():
     # Only page loads to Desk routes; never touch API/asset requests.
     req_path = (frappe.request.path or "").strip("/")
     if req_path.startswith(("app/", "desk")) and not _is_allowed_tech_path(req_path):
-        frappe.redirect("/app/installation-work-order")
+        from werkzeug.exceptions import Found
+
+        raise Found("/app/installation-work-order")
 
 
 def root_home_redirect(path):

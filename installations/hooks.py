@@ -34,13 +34,12 @@ app_license = "mit"
 # ------------------
 
 # include js, css files in header of desk.html
-# Technician/driver navigation lockdown (2026-11-30): loaded on every
-# Desk page, but it only acts for a pure field technician/driver
-# (Installation Technician role, NOT a manager) — it hides the global
-# navigation, adds a Logout button and guards the router so the user
-# stays inside the Work Order list/form. Everyone else is unaffected.
-app_include_css = "/assets/installations/css/tech_lockdown.css"
-app_include_js = "/assets/installations/js/tech_lockdown.js"
+# (Technician/driver lockdown is NOT loaded here: app_include_js runs
+# in <head> before frappe.session/user exist, so the guard silently
+# did nothing. The lockdown now lives in the Work Order doctype
+# script, which loads after the Desk boot on the WO list/form.)
+# app_include_css = "/assets/installations/css/installations.css"
+# app_include_js = "/assets/installations/js/installations.js"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/installations/css/installations.css"

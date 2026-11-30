@@ -862,3 +862,154 @@ async function render_installation_handovers(frm, panel, name) {
                 }
         }
 }
+
+/* ------------------------------------------------------------------ */
+/* Technician / Driver navigation lockdown (role-based, 2026-11-30).   */
+/*                                                                      */
+/* This runs on the Work Order LIST and FORM (the doctype script loads */
+/* on both). For a pure field technician/driver — Installation         */
+/* Technician role, NOT a manager — it hides every global navigation  */
+/* element, adds a fixed Logout button and guards the router so the   */
+/* user stays inside the Work Order list/form. Managers, accountants  */
+/* and the Administrator are completely unaffected.                     */
+/*                                                                      */
+/* Role-based, NOT per-user: any User with the Installation           */
+/* Technician role gets this automatically. Adding a new technician   */
+/* or driver needs NO code change and NO custom permission — just     */
+/* create the User, give him the Installation Technician role and    */
+/* link him to his Installation Team Member.                           */
+/*                                                                      */
+/* The server-side guard (technician_desk_guard, before_request hook) */
+/* is the backstop for full page loads and direct URL entry; this    */
+/* covers the Desk chrome and in-app router navigation.                */
+/* ------------------------------------------------------------------ */
+(function tech_lockdown() {
+	"use strict";
+
+	function is_pure_technician() {
+		if (!window.frappe || !frappe.session || !frappe.user) return false;
+		var user = frappe.session.user;
+		if (!user || user === "Guest" || user === "Administrator") return false;
+		if (typeof frappe.user.has_role !== "function") return false;
+		if (!frappe.user.has_role("Installation Technician")) return false;
+		if (frappe.user.has_role("System Manager")) return false;
+		if (frappe.user.has_role("Installation Manager")) return false;
+		return true;
+	}
+
+	function is_allowed_path(path) {
+		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
+		if (p === "app/installation-work-order") return true;
+		if (p.indexOf("app/installation-work-order/") === 0) return true;
+		if (p === "desk/installations/installation-work-order") return true;
+		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
+		return false;
+	}
+
+	function go_to_work_orders() {
+		if (is_allowed_path(window.location.pathname)) return;
+		if (window.frappe && frappe.set_route) {
+			frappe.set_route("List", "Installation Work Order");
+		} else {
+			window.location.href = "/app/installation-work-order";
+		}
+	}
+
+	function inject_lockdown_css() {
+		if (document.getElementById("tech-lockdown-css")) return;
+		var css = [
+			"body.tech-locked .navbar,",
+			"body.tech-locked header.navbar { display: none !important; }",
+			"body.tech-locked .desk-sidebar,",
+			"body.tech-locked .layout-side-section,",
+			"body.tech-locked .sidebar { display: none !important; }",
+			"body.tech-locked .search-bar,",
+			"body.tech-locked #navbar-search { display: none !important; }",
+			"body.tech-locked .page-breadcrumbs,",
+			"body.tech-locked .breadcrumb { display: none !important; }",
+			"body.tech-locked .layout-main-section { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }",
+			"body.tech-locked .desk-page,",
+			"body.tech-locked .page-container { margin-left: 0 !important; }",
+			"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
+			"#tech-lockdown-logout:hover { background: #4c2270; }",
+		].join("\n");
+		var style = document.createElement("style");
+		style.id = "tech-lockdown-css";
+		style.textContent = css;
+		document.head.appendChild(style);
+	}
+
+	function add_logout_button() {
+		if (document.getElementById("tech-lockdown-logout")) return;
+		var btn = document.createElement("button");
+		btn.id = "tech-lockdown-logout";
+		btn.type = "button";
+		btn.textContent = __("Logout");
+		btn.title = __("Logout");
+		btn.addEventListener("click", function () {
+			if (window.frappe && frappe.app && frappe.app.logout) {
+				frappe.app.logout();
+			} else {
+				window.location.href = "/api/method/logout";
+			}
+		});
+		document.body.appendChild(btn);
+	}
+
+	function apply_lockdown() {
+		if (!is_pure_technician()) return;
+		inject_lockdown_css();
+		document.body.classList.add("tech-locked");
+		add_logout_button();
+		if (!is_allowed_path(window.location.pathname)) {
+			go_to_work_orders();
+		}
+	}
+
+	function install_route_guard() {
+		if (!is_pure_technician()) return;
+		if (window.frappe && frappe.set_route && !frappe.set_route.__tech_guarded) {
+			var original_set_route = frappe.set_route.bind(frappe);
+			var guarded = function () {
+				var result = original_set_route.apply(null, arguments);
+				setTimeout(function () {
+					if (is_pure_technician() && !is_allowed_path(window.location.pathname)) {
+						go_to_work_orders();
+					}
+				}, 50);
+				return result;
+			};
+			guarded.__tech_guarded = true;
+			frappe.set_route = guarded;
+		}
+		window.addEventListener("popstate", function () {
+			setTimeout(function () {
+				if (is_pure_technician() && !is_allowed_path(window.location.pathname)) {
+					go_to_work_orders();
+				}
+			}, 50);
+		});
+	}
+
+	// The doctype script loads after the Desk boot, so frappe.session
+	// and frappe.user are already populated. Apply immediately, and
+	// re-apply on every form/list refresh (the Desk is a SPA).
+	apply_lockdown();
+	install_route_guard();
+	if (window.frappe && frappe.ui && frappe.ui.form) {
+		// Re-apply when the Work Order form/list re-renders.
+		var _orig = apply_lockdown;
+		// (No-op hook point: the form refresh below re-runs this file's
+		// top-level code only on load; the MutationObserver keeps the
+		// body class if the Desk re-renders it away.)
+		if (window.MutationObserver) {
+			var observer = new MutationObserver(function () {
+				if (is_pure_technician() && !document.body.classList.contains("tech-locked")) {
+					apply_lockdown();
+				}
+			});
+			observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+		}
+	}
+})();
