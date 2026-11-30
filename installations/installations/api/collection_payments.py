@@ -1,17 +1,25 @@
 """Receipt vouchers for the Work Order Collections tab.
 
 Each collections row is a field collection (cash or another mode of
-payment taken from the customer by the technician/driver). Saving the
-Work Order creates a DRAFT receipt Payment Entry for the row — the
-standard Accounts receipt entry (Payment Entry, Receive) — with the
-cash posting to the collector's own custody account. Accounts reviews
-the draft and submits it; the money only moves on submit.
+payment taken from the customer by the technician/driver). Nothing is
+created when the collection is recorded — the vouchers are made once,
+when the technician presses Finish Work (the transition to Done -
+Pending Approval), as DRAFTS for Accounts to review and submit; the
+money only moves on submit (Osama, 2026-11-30):
+- Cash -> a custody Journal Entry: debit the company's Default
+  Technicians Custody Account (Employee party = the collecting
+  technician), credit the company's Default Receivable Account
+  (Customer party). One shared default custody account replaces the
+  per-person custody accounts.
+- Insta / Wallet (any non-cash mode) -> the standard receipt Payment
+  Entry (Payment Entry, Receive), debiting the mode's default
+  account and crediting the customer.
 
-This mirrors settle_receipt() in the Field Receipt controller (same
-paid_to resolution and the same invoice-then-sales-order allocation,
-both capped at the outstanding amount, excess left unallocated for
-the cashier). It is kept as a separate helper so the proven Field
-Receipt flow is not touched.
+The Payment Entry builder mirrors settle_receipt() in the Field
+Receipt controller (same paid_to resolution and the same
+invoice-then-sales-order allocation, both capped at the outstanding
+amount, excess left unallocated for the cashier). It is kept as a
+separate helper so the proven Field Receipt flow is not touched.
 """
 
 import frappe
@@ -152,3 +160,135 @@ def rebuild_collection_payment_entry(work, row):
         "Installation Work Order Collection", row.name, "payment_entry", pe_name
     )
     return pe_name
+
+
+def default_technician_custody_account(company):
+    """The company's Default Technicians Custody Account (a Custom Field
+    on Company, set from the Accounts tab). One shared account for all
+    technicians' cash collections — it replaces the per-person custody
+    accounts (Osama, 2026-11-30). Returns None when it is not set."""
+    return frappe.db.get_value("Company", company, "custom_default_technician_custody_account")
+
+
+def is_cash_mode(mode_of_payment):
+    """True when the Mode of Payment is a Cash mode (its collections
+    settle through the custody Journal Entry, not a Payment Entry)."""
+    return frappe.db.get_value("Mode of Payment", mode_of_payment, "type") == "Cash"
+
+
+def build_cash_custody_journal_entry(work, row):
+    """Build (do not insert) the draft custody Journal Entry for a cash
+    collections row. Debit the company's default technicians custody
+    account (Employee party = the collecting technician), credit the
+    company's default receivable account (Customer party). This is the
+    entry Osama showed on 2026-11-30: the technician holds the cash,
+    so the custody account is debited and the customer's debt is
+    credited. The per-person custody accounts are no longer used —
+    one shared default account carries every technician's cash, and
+    the Employee party is what tells them apart."""
+    company = work.installation_company or frappe.db.get_default("company")
+    custody = default_technician_custody_account(company)
+    if not custody:
+        frappe.throw(_("Set the Default Technicians Custody Account on the Company before finishing the work."))
+    receivable = frappe.db.get_value("Company", company, "default_receivable_account")
+    if not receivable:
+        frappe.throw(_("Set the Default Receivable Account on the Company before finishing the work."))
+    employee = frappe.db.get_value("Installation Team Member", row.collector, "employee")
+    if not employee:
+        frappe.throw(_("Link an Employee to the team member {0} before finishing the work.").format(row.collector))
+    je = frappe.new_doc("Journal Entry")
+    je.voucher_type = "Journal Entry"
+    je.company = company
+    je.posting_date = frappe.utils.today()
+    je.user_remark = _("Cash collection on {0}").format(work.name)
+    je.append("accounts", {
+        "account": custody,
+        "party_type": "Employee",
+        "party": employee,
+        "debit_in_account_currency": flt(row.amount),
+    })
+    je.append("accounts", {
+        "account": receivable,
+        "party_type": "Customer",
+        "party": work.customer,
+        "credit_in_account_currency": flt(row.amount),
+    })
+    return je
+
+
+def create_cash_custody_journal_entry(work, row):
+    """Insert the draft custody Journal Entry for a cash collections
+    row and return its name. Runs as Administrator: the technician
+    saving the Work Order has no Journal Entry permission, so the
+    voucher is created by the system as a DRAFT — Accounts reviews
+    and submits it, and no money moves until then."""
+    _prev_user = frappe.session.user
+    frappe.set_user("Administrator")
+    try:
+        je = build_cash_custody_journal_entry(work, row)
+        je.insert(ignore_permissions=True)
+    finally:
+        frappe.set_user(_prev_user)
+    return je.name
+
+
+def rebuild_cash_custody_journal_entry(work, row):
+    """A collections row changed while its custody entry was still a
+    draft: drop the old draft voucher and create a fresh one, then
+    point the row at it. A submitted entry is never rebuilt — the row
+    is locked by validate_collections instead."""
+    if row.journal_entry:
+        je_status = frappe.db.get_value("Journal Entry", row.journal_entry, "docstatus")
+        if je_status == 1:
+            frappe.throw(_("This collection is already approved and cannot be changed."))
+        if je_status == 0:
+            frappe.delete_doc("Journal Entry", row.journal_entry, ignore_permissions=True)
+    je_name = create_cash_custody_journal_entry(work, row)
+    row.journal_entry = je_name
+    frappe.db.set_value(
+        "Installation Work Order Collection", row.name, "journal_entry", je_name
+    )
+    return je_name
+
+
+def create_finish_work_vouchers(work):
+    """On Finish Work (the transition to Done - Pending Approval),
+    create the draft voucher for each collections row that has none
+    yet (Osama, 2026-11-30). Nothing is created when the collection
+    is recorded — the vouchers are made once, when the technician
+    presses Finish Work:
+    - Cash -> custody Journal Entry (debit the default custody
+      account, Employee party = collector; credit the default
+      receivable account, Customer party).
+    - Insta / Wallet (any non-cash mode) -> the standard draft
+      receipt Payment Entry (debit the mode's default account,
+      credit the customer).
+    Rows mirrored from a Field Receipt settle through the receipt
+    and are skipped. A failure is logged and never blocks the
+    finish — Accounts sees the error and creates the voucher by
+    hand from the row."""
+    for row in work.get("collections") or []:
+        if row.field_receipt:
+            continue
+        if row.payment_entry or row.journal_entry:
+            continue
+        try:
+            if is_cash_mode(row.mode_of_payment):
+                je_name = create_cash_custody_journal_entry(work, row)
+                row.journal_entry = je_name
+                frappe.db.set_value(
+                    "Installation Work Order Collection", row.name, "journal_entry", je_name
+                )
+            else:
+                pe_name = create_collection_payment_entry(work, row)
+                row.payment_entry = pe_name
+                frappe.db.set_value(
+                    "Installation Work Order Collection", row.name, "payment_entry", pe_name
+                )
+        except Exception:
+            frappe.log_error(
+                "Finish Work voucher failed for collection row {0} on {1}".format(
+                    row.name, work.name
+                ),
+                "Installation Work Order finish work voucher",
+            )

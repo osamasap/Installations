@@ -206,25 +206,23 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
     # collected cash is what it is, and the settlement allocates it
     # against invoices / the sales order (capped there) with any excess
     # left unallocated for the cashier to review.
-    # The collection creates the receipt Payment Entry DIRECTLY — no
-    # Field Receipt (Osama, 2026-11-30). The voucher is a DRAFT from
-    # the customer (Debtors) to the collector's own custody account;
-    # Accounts reviews and submits it. The Collections tab row is the
-    # record of the collection and carries the Payment Entry link.
-    from installations.installations.api.collection_payments import create_collection_payment_entry
+    # The collection records the row ONLY — no voucher is created here
+    # (Osama, 2026-11-30). The voucher is made once, at Finish Work:
+    # a custody Journal Entry for cash, a standard receipt Payment
+    # Entry for Insta / Wallet. The Collections tab row is the record
+    # of the collection and carries the voucher link once it exists.
     work.append("collections", {
         "collector": collector, "amount": amount,
         "mode_of_payment": mode_of_payment,
     })
     new_row = work.get("collections")[-1]
-    pe_name = create_collection_payment_entry(work, new_row)
-    new_row.payment_entry = pe_name
     work.save(ignore_permissions=True)
-    return {"payment_entry": pe_name, "summary": visit_summary(work),
+    return {"payment_entry": None, "journal_entry": None, "summary": visit_summary(work),
             "collection_row": {
                 "name": new_row.name, "collector": new_row.collector,
                 "amount": new_row.amount, "mode_of_payment": new_row.mode_of_payment,
-                "payment_entry": new_row.payment_entry, "field_receipt": new_row.field_receipt,
+                "payment_entry": new_row.payment_entry, "journal_entry": new_row.journal_entry,
+                "field_receipt": new_row.field_receipt,
             }}
 
 

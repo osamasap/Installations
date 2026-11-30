@@ -146,7 +146,9 @@ class InstallationWorkOrder(Document):
 
 	def validate_collections(self):
 		"""Collections tab: each row is a field collection that creates
-		a draft receipt Payment Entry for Accounts to review.
+		a draft voucher at Finish Work — a custody Journal Entry for
+		cash, a draft receipt Payment Entry for Insta / Wallet — for
+		Accounts to review.
 
 		- The collector must be a Technician/Driver assigned to this
 		  order, the amount positive, the mode of payment enabled.
@@ -158,8 +160,9 @@ class InstallationWorkOrder(Document):
 		  record a collection in someone else's name. A new row, or a
 		  row whose collector is changed, must name the user who is
 		  logged in.
-		- A row whose receipt Payment Entry is already submitted
-		  (approved by Accounts) cannot be changed or deleted.
+		- A row whose voucher (Payment Entry or Journal Entry) is
+		  already submitted (approved by Accounts) cannot be changed
+		  or deleted.
 		"""
 		from frappe.utils import flt
 
@@ -212,6 +215,10 @@ class InstallationWorkOrder(Document):
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
+				if old and old.journal_entry:
+					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
+					if je_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
 				if old and old.field_receipt:
 					# A row mirrored from a Field Receipt follows the
 					# receipt — its values cannot be edited here; the
@@ -229,6 +236,10 @@ class InstallationWorkOrder(Document):
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
+				if old.journal_entry:
+					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
+					if je_status == 1:
+						frappe.throw(_("This collection is already approved and cannot be changed."))
 				if old.field_receipt:
 					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
 					if fr_status == 1:
@@ -240,6 +251,27 @@ class InstallationWorkOrder(Document):
 	def on_update(self):
 		self.sync_collection_payment_entries()
 		self.create_close_draft_entries()
+		self.create_finish_work_vouchers()
+
+	def create_finish_work_vouchers(self):
+		"""When the technician presses Finish Work (the transition to
+		Done - Pending Approval), create the draft voucher for each
+		collections row that has none yet (Osama, 2026-11-30): a
+		custody Journal Entry for cash, a standard receipt Payment
+		Entry for Insta / Wallet. The vouchers are DRAFTS for
+		Accounts to review. A failure is logged, never blocks the
+		finish — see create_finish_work_vouchers() in
+		api/collection_payments.py."""
+		if self.status != "Done - Pending Approval":
+			return
+		previous = self.get_doc_before_save()
+		if previous and previous.get("status") == "Done - Pending Approval":
+			return
+		from installations.installations.api.collection_payments import (
+			create_finish_work_vouchers as _create_finish_work_vouchers,
+		)
+
+		_create_finish_work_vouchers(self)
 
 	def create_close_draft_entries(self):
 		"""When the order closes, make a draft receipt Payment Entry
@@ -289,15 +321,22 @@ class InstallationWorkOrder(Document):
 				)
 
 	def sync_collection_payment_entries(self):
-		"""Create (or rebuild) the draft receipt Payment Entry for each
-		collections row, so Accounts can review and submit it. Runs
-		after the Work Order is saved; rows that did not change are
-		left alone, and rows whose receipt is already submitted are
-		never touched (validate_collections locks them)."""
+		"""Keep the collections rows and their vouchers in step after
+		the Work Order is saved. NO voucher is created here — the
+		vouchers are made once, at Finish Work (Osama, 2026-11-30),
+		so a row saved before the work is finished has no voucher
+		yet. This only:
+		- drops the draft voucher of a deleted row (a submitted one
+		  is blocked by validate_collections, so it can never reach
+		  here), and
+		- rebuilds the draft voucher of a row that changed (amount,
+		  collector or mode) — a Payment Entry or a custody Journal
+		  Entry, whichever the row already has. A submitted voucher
+		  is never rebuilt (validate_collections locks the row)."""
 		from frappe.utils import flt
 
 		from installations.installations.api.collection_payments import (
-			create_collection_payment_entry,
+			rebuild_cash_custody_journal_entry,
 			rebuild_collection_payment_entry,
 		)
 
@@ -307,7 +346,7 @@ class InstallationWorkOrder(Document):
 			for row in previous.get("collections") or []:
 				old_rows[row.name] = row
 		current_names = {row.name for row in self.get("collections") or []}
-		# Deleted rows: drop their draft receipt (a submitted one is
+		# Deleted rows: drop their draft voucher (a submitted one is
 		# blocked by validate_collections, so it can never reach here).
 		# A deleted mirrored row also drops its draft Field Receipt,
 		# so the receipt and the tab stay in step.
@@ -317,6 +356,10 @@ class InstallationWorkOrder(Document):
 					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
 					if pe_status == 0:
 						frappe.delete_doc("Payment Entry", old.payment_entry, ignore_permissions=True)
+				if old.journal_entry:
+					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
+					if je_status == 0:
+						frappe.delete_doc("Journal Entry", old.journal_entry, ignore_permissions=True)
 				if old.field_receipt:
 					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
 					if fr_status == 0:
@@ -328,14 +371,14 @@ class InstallationWorkOrder(Document):
 			if row.field_receipt:
 				continue
 			old = old_rows.get(row.name)
-			if not row.payment_entry:
-				pe_name = create_collection_payment_entry(self, row)
-				row.payment_entry = pe_name
-				frappe.db.set_value(
-					"Installation Work Order Collection", row.name, "payment_entry", pe_name
-				)
-			elif old and (flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment):
+			if not old:
+				continue
+			if flt(old.amount) == flt(row.amount) and old.collector == row.collector and old.mode_of_payment == row.mode_of_payment:
+				continue
+			if row.payment_entry:
 				rebuild_collection_payment_entry(self, row)
+			elif row.journal_entry:
+				rebuild_cash_custody_journal_entry(self, row)
 
 	def validate_close_requirements(self):
 		"""Extra gates for closing (on top of approval, posted used

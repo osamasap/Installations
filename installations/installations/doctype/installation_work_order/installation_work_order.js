@@ -766,6 +766,7 @@ function render_visit_summary(frm) {
 					amount: new_row.amount,
 					mode_of_payment: new_row.mode_of_payment,
 					payment_entry: new_row.payment_entry,
+					journal_entry: new_row.journal_entry,
 					field_receipt: new_row.field_receipt,
 				});
 				frm.refresh_field("collections");
