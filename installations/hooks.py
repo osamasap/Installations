@@ -190,17 +190,6 @@ website_path_resolver = "installations.installations.api.schedule_access.root_ho
 # Hook on document methods and events
 
 doc_events = {
-    "Journal Entry": {
-        "before_submit": [
-            "installations.installations.api.expense_requests.validate_disbursement",
-        ],
-        "on_submit": [
-            "installations.installations.api.expense_requests.sync_disbursement",
-        ],
-        "on_cancel": [
-            "installations.installations.api.expense_requests.sync_disbursement",
-        ],
-    },
     "Timesheet": {
         "before_submit": "installations.installations.api.job_costing.validate_timesheet",
     },
@@ -376,15 +365,11 @@ before_request = ["installations.installations.api.schedule_access.technician_de
 
 permission_query_conditions = {
     "Dashboard": "installations.installations.api.schedule_access.dashboard_query",
-    "Installation Expense Request": "installations.installations.api.expense_requests.query_permissions",
-    "Installation Disbursement Permit": "installations.installations.doctype.installation_disbursement_permit.installation_disbursement_permit.query_permissions",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_query",
 }
 has_permission = {
     "Dashboard": "installations.installations.api.schedule_access.dashboard_permission",
-    "Installation Expense Request": "installations.installations.api.expense_requests.document_permission",
-    "Installation Disbursement Permit": "installations.installations.doctype.installation_disbursement_permit.installation_disbursement_permit.document_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_permission",
 }

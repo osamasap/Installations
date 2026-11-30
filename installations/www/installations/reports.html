@@ -10,7 +10,7 @@ article,.scroll{background:white;border:1px solid #cfe0e6;border-radius:8px;padd
 thead{background:#e7f3ef}section{margin-top:20px}small,p{color:#476274}.empty{padding:10px}
 </style></head><body><main>
 <h1>{{ _("Installation Reports") }}</h1>
-<nav><a href="#directory">{{ _("All Reports") }}</a><a href="#totals">{{ _("Completed Installations") }}</a><a href="#team">{{ _("Crew Compensation and Collections") }}</a><a href="#performance">{{ _("Performance Details") }}</a><a href="#stock">{{ _("Custody Movements") }}</a><a href="#expenses">{{ _("Installation Expenses") }}</a><a href="/installations/calendar" target="_top">{{ _("Calendar") }}</a></nav>
+<nav><a href="#directory">{{ _("All Reports") }}</a><a href="#totals">{{ _("Completed Installations") }}</a><a href="#team">{{ _("Crew Compensation and Collections") }}</a><a href="#performance">{{ _("Performance Details") }}</a><a href="#stock">{{ _("Custody Movements") }}</a><a href="/installations/calendar" target="_top">{{ _("Calendar") }}</a></nav>
 <section id="directory"><h2>{{ _("All Reports") }}</h2>
 {% for group in report_groups %}
 <h3>{{ _(group.title) }}</h3>
@@ -30,11 +30,6 @@ thead{background:#e7f3ef}section{margin-top:20px}small,p{color:#476274}.empty{pa
 <section id="totals"><h2>{{ _("Devices in Closed Work Orders") }}</h2><div class="cards" id="cards"></div><small>{{ _("Role totals reflect each member's contribution and may overlap for the same device.") }}</small></section>
 <section id="team"><h2>{{ _("Crew Compensation and Unsettled Collections") }}</h2><p>{{ _("Compensation is the approved quantity multiplied by the member's unit rate. Unsettled collections are receipts pending cashier approval. Payments to crew are handled separately.") }}</p><div class="scroll" id="people"></div></section>
 <section id="performance"><h2>{{ _("Performance Details") }}</h2><div class="scroll" id="execution"></div></section>
-
-<section id="expenses"><h2>{{ _("Installation Expenses") }}</h2>
-<p>{{ _("Amounts are grouped by current request status. Date filters use the request date.") }}</p>
-<div class="cards" id="expense-totals"></div><div class="scroll" id="expense-requests" style="margin-top:10px"></div>
-</section>
 </main>
 <script>
 const roles={Technician:{{ _("Technician") | tojson }},Driver:{{ _("Driver") | tojson }},Assistant:{{ _("Assistant") | tojson }}};
@@ -54,33 +49,7 @@ function table(host,rows,columns) {
   }}
   el.append(t);
 }
-const expenseStates={"Pending Approval":{{ _("Pending Approval") | tojson }},
-  "Approved":{{ _("Approved") | tojson }},"Rejected":{{ _("Rejected") | tojson }},"Paid":{{ _("Paid") | tojson }}};
-const expenseCategories={"Fuel":{{ _("Fuel") | tojson }},
-  "Vehicle Maintenance":{{ _("Vehicle Maintenance") | tojson }},
-  "Vehicle Spare Parts":{{ _("Vehicle Spare Parts") | tojson }},
-  "External Transport":{{ _("External Transport") | tojson }},
-  "Handling":{{ _("Handling") | tojson }},"Other":{{ _("Other") | tojson }}};
-function renderExpenses(data) {
-  const host=document.getElementById("expense-totals");host.replaceChildren();
-  for(const [state,label] of Object.entries(expenseStates)){
-    const card=document.createElement("article"), value=document.createElement("strong");
-    value.textContent=money.format(data.expense_totals[state]||0);card.append(value,label);host.append(card);
-  }
-  table("expense-requests",data.expenses,[
-    [{{ _("Expense Request") | tojson }},r=>link(r.name,"/app/installation-expense-request/")],
-    [{{ _("Request Date") | tojson }},r=>r.request_date],
-    [{{ _("Team Member") | tojson }},r=>r.member_name],
-    [{{ _("Expense Category") | tojson }},r=>expenseCategories[r.category]||r.category],
-    [{{ _("Work Order") | tojson }},r=>link(r.work_order,"/app/installation-work-order/")],
-    [{{ _("Expense Details") | tojson }},r=>r.details],
-    [{{ _("Amount") | tojson }},r=>money.format(r.amount)],
-    [{{ _("Status") | tojson }},r=>expenseStates[r.status]||r.status],
-    [{{ _("Journal Entry") | tojson }},r=>link(r.journal_entry,"/app/journal-entry/")],
-  ]);
-}
 function render(data) {
-  renderExpenses(data);
   const cards=document.getElementById("cards");cards.replaceChildren();
   for(const [role,label] of Object.entries({Technician:{{ _("Devices Installed by Technicians") | tojson }},Driver:{{ _("Devices Delivered by Drivers") | tojson }},Assistant:{{ _("Devices Assisted With") | tojson }}})){
     const card=document.createElement("article"), value=document.createElement("strong");

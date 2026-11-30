@@ -3,9 +3,6 @@ from frappe import _
 from frappe.utils import flt
 
 
-TRANSPORT_CATEGORIES = ("Fuel", "Vehicle Maintenance", "Vehicle Spare Parts", "External Transport")
-
-
 def execute(filters=None):
     from installations.installations.api.management_reports import require_treasury
 
@@ -14,17 +11,13 @@ def execute(filters=None):
     """Revenues and Expenses (Script Report).
 
     Per work order: revenue (settled Field Receipts — a submitted
-    receipt with a submitted Payment Entry), parts cost (posted Stock
-    Entry consumption), labor cost (submitted Timesheet costing), crew
-    compensation (approved execution quantities), transport and other
-    expenses (paid Installation Expense Requests, split by category),
-    total expenses and net (revenue - expenses). The From/To dates
-    apply to the receipt date for revenue, the request date for
-    expenses, the execution date for compensation, the Stock Entry
-    posting date for parts and the Timesheet detail date for labor.
-    Parts and labor are work-order totals and cannot be split by
-    collector. Payroll reconciliation, unlinked expenses and overhead
-    are excluded.
+    receipt with a submitted Payment Entry), labor cost (submitted
+    Timesheet costing), crew compensation (approved execution
+    quantities), total expenses and net (revenue - expenses). The
+    From/To dates apply to the receipt date for revenue, the execution
+    date for compensation and the Timesheet detail date for labor.
+    Labor is a work-order total and cannot be split by collector.
+    Payroll reconciliation and overhead are excluded.
     """
     filters = frappe._dict(filters or {})
     collector = filters.get("collector")
@@ -131,41 +124,11 @@ def execute(filters=None):
         )
     }
 
-    # Paid expense requests per work order, split by category.
-    def paid_expenses(categories):
-        cond, params = date_conditions("er.request_date")
-        cond += ["er.status = 'Paid'", "je.docstatus = 1", "er.work_order IS NOT NULL"]
-        cond.append("er.category IN %(categories)s")
-        params["categories"] = categories
-        if collector:
-            cond.append("er.team_member = %(collector)s")
-            params["collector"] = collector
-        if work_order:
-            cond.append("er.work_order = %(work_order)s")
-            params["work_order"] = work_order
-        return {
-            row.work_order: flt(row.amount)
-            for row in frappe.db.sql(
-                """
-                SELECT er.work_order AS work_order, SUM(er.amount) AS amount
-                FROM `tabInstallation Expense Request` er
-                JOIN `tabJournal Entry` je ON je.name = er.journal_entry
-                WHERE {where}
-                GROUP BY er.work_order
-                """.format(where=" AND ".join(cond)),
-                params,
-                as_dict=True,
-            )
-        }
-
-    transport = paid_expenses(TRANSPORT_CATEGORIES)
-    other = paid_expenses(("Handling", "Other"))
-
     # Work orders to show: with a collector filter, only orders with
-    # revenue, compensation or expenses from that collector (labor
+    # revenue or compensation from that collector (labor
     # cannot be split by collector); without one, any order with
-    # revenue or any expense.
-    orders = set(revenue) | set(compensation) | set(transport) | set(other)
+    # revenue, labor or compensation.
+    orders = set(revenue) | set(compensation)
     if not collector:
         orders |= set(labor)
 
@@ -197,20 +160,13 @@ def execute(filters=None):
         {"label": _("Cash-Collected Revenue"), "fieldname": "revenue", "fieldtype": "Currency", "width": 130},
         {"label": _("Labor Cost"), "fieldname": "labor", "fieldtype": "Currency", "width": 130},
         {"label": _("Crew Compensation"), "fieldname": "compensation", "fieldtype": "Currency", "width": 140},
-        {"label": _("Transport Expenses"), "fieldname": "transport", "fieldtype": "Currency", "width": 140},
-        {"label": _("Other Expenses"), "fieldname": "other", "fieldtype": "Currency", "width": 130},
         {"label": _("Total Expenses"), "fieldname": "total_expenses", "fieldtype": "Currency", "width": 140},
         {"label": _("Net"), "fieldname": "net", "fieldtype": "Currency", "width": 130},
     ]
 
     data = []
     for name in sorted(orders):
-        total_expenses = (
-            flt(labor.get(name))
-            + flt(compensation.get(name))
-            + flt(transport.get(name))
-            + flt(other.get(name))
-        )
+        total_expenses = flt(labor.get(name)) + flt(compensation.get(name))
         data.append(
             {
                 "work_order": name,
@@ -219,18 +175,15 @@ def execute(filters=None):
                 "revenue": flt(revenue.get(name)),
                 "labor": flt(labor.get(name)),
                 "compensation": flt(compensation.get(name)),
-                "transport": flt(transport.get(name)),
-                "other": flt(other.get(name)),
                 "total_expenses": flt(total_expenses, 2),
                 "net": flt(flt(revenue.get(name)) - total_expenses, 2),
             }
         )
 
     message = _(
-        "Dates apply to the receipt date for revenue, the request date for expenses, "
+        "Dates apply to the receipt date for revenue, "
         "the execution date for compensation and the Timesheet detail date for labor. "
         "Labor is a work-order total and cannot be split by collector. Payroll "
-        "reconciliation, unlinked expenses "
-        "and overhead are excluded."
+        "reconciliation and overhead are excluded."
     )
     return columns, data, message

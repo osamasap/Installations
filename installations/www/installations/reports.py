@@ -4,6 +4,13 @@ from urllib.parse import quote
 
 from installations.installations.api.locale import apply_locale
 from installations.installations.api.management_reports import REPORT_GROUPS, TREASURY_REPORTS
+
+
+FINANCE_ROLES = {"Accounts User", "Accounts Manager", "System Manager"}
+
+
+def _finance(user=None):
+    return bool(FINANCE_ROLES.intersection(frappe.get_roles(user or frappe.session.user)))
 from installations.installations.api.schedule_access import _is_manager
 
 no_cache = 1
@@ -17,10 +24,8 @@ def get_context(context):
     # Accounts roles see only the treasury reports. Anyone else sees
     # nothing. Each Script Report enforces the same gate again in its
     # own execute(), so this page only decides what is listed.
-    from installations.installations.api.expense_requests import finance
-
     is_manager = _is_manager(frappe.session.user)
-    if not is_manager and not finance():
+    if not is_manager and not _finance():
         frappe.throw(
             _("Only installation managers or Accounts can view these reports."),
             frappe.PermissionError,

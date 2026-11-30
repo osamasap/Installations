@@ -3,9 +3,8 @@
 A slim top bar ("Installations" + a hamburger button) with a dropdown
 menu of the section pages. The menu lists ONLY the pages the current
 user is allowed to open (role / DocType-read checks), so a technician
-sees the map, his work orders, the warehouse, expense
-requests and the workflow guide — but never the Disbursement Permit or
-Settings, which his role cannot read.
+sees the map, his work orders, the warehouse and the workflow guide —
+but never Settings, which his role cannot read.
 
 The dropdown closes when a menu item is tapped (so the page is clear
 again), when tapping anywhere outside it, and on Escape.
@@ -36,13 +35,6 @@ NAV_ITEMS = [
 		"url": "/installations/warehouse",
 		"roles": {"System Manager", "Installation Manager"},
 		"icon": '<path d="M3 8l9-4 9 4v8l-9 4-9-4V8z"/><path d="M3 8l9 4 9-4M12 12v8"/>',
-	},
-	{
-		"key": "expense-requests",
-		"label": "Expense Requests",
-		"url": "/app/installation-expense-request",
-		"doctype": "Installation Expense Request",
-		"icon": '<path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3z"/><path d="M9 8h6M9 12h6"/>',
 	},
 	{
 		"key": "workflow",

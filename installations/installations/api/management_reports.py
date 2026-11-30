@@ -4,6 +4,13 @@ from frappe.utils import flt
 from installations.installations.api.schedule_access import _is_manager, date_conditions
 
 
+FINANCE_ROLES = {"Accounts User", "Accounts Manager", "System Manager"}
+
+
+def _finance(user=None):
+    return bool(FINANCE_ROLES.intersection(frappe.get_roles(user or frappe.session.user)))
+
+
 ROLES = ("Technician", "Driver", "Assistant")
 
 # Treasury reports (cash): installation managers AND Accounts roles.
@@ -46,7 +53,7 @@ REPORT_GROUPS = (
             ),
             (
                 "Revenues and Expenses",
-                "Collections vs expenses per work order and collector.",
+                "Revenue, labor and crew compensation per work order and collector.",
             ),
         ),
     ),
@@ -70,10 +77,9 @@ def get_report_groups():
     Profitability is System Manager only. Each Script Report enforces
     the same gate again in its own execute().
     """
-    from installations.installations.api.expense_requests import finance
 
     is_manager = _is_manager(frappe.session.user)
-    if not is_manager and not finance():
+    if not is_manager and not _finance():
         frappe.throw(
             frappe._("Only installation managers or Accounts can view these reports."),
             frappe.PermissionError,
@@ -100,9 +106,8 @@ def require_manager():
 
 def require_treasury():
     """Treasury reports: installation managers or Accounts roles."""
-    from installations.installations.api.expense_requests import finance
 
-    if not (_is_manager(frappe.session.user) or finance()):
+    if not (_is_manager(frappe.session.user) or _finance()):
         frappe.throw(
             frappe._("Only installation managers or Accounts can view treasury reports."),
             frappe.PermissionError,
@@ -185,22 +190,6 @@ def get_reports(from_date=None, to_date=None, member=None, role=None, work_order
         person["cash_pending"] += flt(row.amount)
     closed = performance(from_date, to_date, member, role, closed_only=True)
     totals = {role: sum(row.qty for row in closed if row.role == role) for role in ROLES}
-    expense_filters = date_conditions("request_date",from_date,to_date)
-    if work_order:
-        expense_filters.append(("work_order","=",work_order))
-    if member:
-        expense_filters.append(("team_member","=",member))
-    if role:
-        expense_filters.append(("requester_role","=",role))
-    expenses = frappe.get_all("Installation Expense Request",filters=expense_filters,fields=[
-        "name","request_date","team_member","requester_role","work_order","category",
-        "amount","details","status","journal_entry"],order_by="request_date desc, name desc")
-    names = dict(frappe.get_all("Installation Team Member",fields=["name","member_name"],as_list=True))
-    for row in expenses:
-        row.member_name = names.get(row.team_member) or row.team_member
-    expense_totals = {}
-    for row in expenses:
-        expense_totals[row.status] = flt(expense_totals.get(row.status)) + flt(row.amount)
-    return {"expenses":expenses,"expense_totals":expense_totals,"performance": rows, "people": sorted(people.values(), key=lambda row: (row["role"], row["member_name"])),
+    return {"performance": rows, "people": sorted(people.values(), key=lambda row: (row["role"], row["member_name"])),
             "totals": totals,
             "members": frappe.get_all("Installation Team Member", fields=["name", "member_name"], order_by="member_name")}

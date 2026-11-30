@@ -23,6 +23,17 @@ def _is_manager(user):
 	return bool(set(frappe.get_roles(user)) & set(MANAGER_ROLES))
 
 
+FINANCE_ROLES = {"Accounts User", "Accounts Manager", "System Manager"}
+
+
+def _finance(user=None):
+	return bool(FINANCE_ROLES.intersection(frappe.get_roles(user or frappe.session.user)))
+
+
+def _company_scope(user=None):
+	return frappe.get_list("Company", pluck="name", user=user or frappe.session.user)
+
+
 def get_member_login(member):
         doc = frappe.db.get_value("Installation Team Member", member, ["employee", "login_user"], as_dict=True)
         if not doc:
@@ -672,10 +683,9 @@ def receipt_query(user=None):
     user = user or frappe.session.user
     if _is_manager(user):
         return ""
-    from installations.installations.api.expense_requests import company_scope, finance
 
-    if finance(user):
-        companies = company_scope(user)
+    if _finance(user):
+        companies = _company_scope(user)
         if not companies:
             return "1 = 0"
         company_list = ", ".join(frappe.db.escape(company) for company in companies)
@@ -702,12 +712,11 @@ def receipt_permission(doc, user=None, permission_type=None, **kwargs):
     user = user or frappe.session.user
     if _is_manager(user):
         return True
-    from installations.installations.api.expense_requests import company_scope, finance
 
-    if finance(user):
+    if _finance(user):
         company = frappe.db.get_value(
             "Installation Work Order", doc.work_order, "installation_company"
         )
-        return company in company_scope(user)
+        return company in _company_scope(user)
     allowed = get_allowed_work_order_names(user)
     return (allowed is not None and doc.work_order in allowed) or doc.owner == user

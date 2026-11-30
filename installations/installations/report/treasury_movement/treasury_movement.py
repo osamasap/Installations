@@ -12,11 +12,9 @@ def execute(filters=None):
 
     Chronological cash movements in the installation custody account
     and the main cash account: collections in (settled Field Receipts,
-    dated by their Payment Entry), deposits (Contra Entry Journal
+    dated by their Payment Entry) and deposits (Contra Entry Journal
     Entries moving custody cash to main cash, one row out of custody
-    and one row into main cash per receipt) and expense disbursements
-    out (Cash Entry Journal Entries for approved Installation Expense
-    Requests, credited from a treasury cash account). Each account
+    and one row into main cash per receipt). Each account
     carries its own running balance; the opening balance is the net of
     the same movements before the From date.
     """
@@ -138,67 +136,6 @@ def execute(filters=None):
                     "amount_out": 0,
                 }
             )
-
-    # 3) Expense disbursements out: submitted Cash Entry Journal
-    # Entries for approved expense requests, credited from a cash
-    # account. Only the treasury accounts (custody / main cash) are
-    # shown.
-    dis_conditions = ["je.docstatus = 1"]
-    dis_params = {}
-    if collector:
-        dis_conditions.append("er.team_member = %(collector)s")
-        dis_params["collector"] = collector
-    if work_order:
-        dis_conditions.append("er.work_order = %(work_order)s")
-        dis_params["work_order"] = work_order
-    disbursements = frappe.db.sql(
-        """
-        SELECT je.name AS journal_entry, je.posting_date AS posting_date,
-            er.name AS request, er.amount AS amount, er.team_member AS collector,
-            er.work_order AS work_order
-        FROM `tabJournal Entry` je
-        JOIN `tabInstallation Expense Request` er ON er.name = je.custom_installation_expense_request
-        WHERE {where}
-        """.format(where=" AND ".join(dis_conditions)),
-        dis_params,
-        as_dict=True,
-    )
-    dis_names = sorted({row.journal_entry for row in disbursements})
-    credit_account = {}
-    if dis_names:
-        for parent, acc in frappe.db.sql(
-            """
-            SELECT parent, account FROM `tabJournal Entry Account`
-            WHERE parent IN %(names)s AND parenttype = 'Journal Entry' AND credit > 0
-            """,
-            {"names": dis_names},
-            as_dict=False,
-        ):
-            credit_account[parent] = acc
-    # Disbursements are paid from the main treasury cash account
-    # only (the shared installation cash account 1111 is gone).
-    treasury_accounts = {
-        frappe.db.get_single_value("Installation Settings", "main_cash_account"),
-    } - {None}
-    for row in disbursements:
-        cash = credit_account.get(row.journal_entry)
-        if not cash or cash not in treasury_accounts:
-            continue
-        if account and cash != account:
-            continue
-        rows.append(
-            {
-                "date": row.posting_date,
-                "account": cash,
-                "kind": 2,
-                "movement": _("Expense Disbursement"),
-                "reference": row.journal_entry,
-                "collector": row.collector,
-                "work_order": row.work_order,
-                "amount_in": 0,
-                "amount_out": flt(row.amount),
-            }
-        )
 
     # Opening balance per account: net of the same movements before
     # the From date (same account/collector/work-order filters).

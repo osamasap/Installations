@@ -1,12 +1,11 @@
-"""Cash custody + disbursement balance helpers.
+"""Cash custody balance helpers.
 
 The Installation Treasury page and the custody settlement (Reconcile
 Collector) were removed (Osama, 2026-11-30): collections now post
 straight to the collector's custody account via a draft Payment
-Entry, and deposits/disbursements are standard accounting entries.
-What stays here is what the collection and the Disbursement Permit
-still need: the collector's custody account, a GL balance reader,
-and the permit's disbursement balance.
+Entry, and deposits are standard accounting entries.
+What stays here is what collections still need: the collector's
+custody account and a GL balance reader.
 """
 
 import frappe
@@ -46,14 +45,3 @@ def account_balance(account):
         "SELECT COALESCE(SUM(debit - credit), 0) FROM `tabGL Entry` WHERE account = %s AND docstatus = 1",
         account,
     )[0][0], 2)
-
-
-@frappe.whitelist()
-def get_disbursement_cash_balance():
-    """Balance of the main treasury cash account a Disbursement
-    Permit will pay from, so the permit form shows the right
-    balance and warning."""
-    from installations.installations.api.expense_requests import disbursement_cash_account
-
-    settings = frappe.get_cached_doc("Installation Settings")
-    return {"balance": account_balance(disbursement_cash_account(settings))}

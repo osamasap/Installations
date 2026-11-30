@@ -43,15 +43,6 @@ def execute(filters=None):
     ):
         hours[name] += flt(duration)
         labor[name] += flt(cost)
-    requests = frappe.qb.DocType("Installation Expense Request")
-    journal = frappe.qb.DocType("Journal Entry")
-    disbursements = defaultdict(float)
-    for name, amount in (
-        frappe.qb.from_(requests).join(journal).on(journal.name==requests.journal_entry)
-        .select(requests.work_order,requests.amount)
-        .where((requests.status=="Paid")&(journal.docstatus==1)&requests.work_order.isnotnull()).run()
-    ):
-        disbursements[name] += flt(amount)
     compensation = defaultdict(float)
     for row in performance():
         compensation[row.work_order] += row.earned
@@ -64,7 +55,7 @@ def execute(filters=None):
         ("income","Invoiced Installation Revenue","Currency"),
         ("hours","Approved Hours","Float"),("labor","Recorded Time Cost","Currency"),
         ("compensation","Estimated Crew Compensation","Currency"),
-        ("paid_expenses","Paid Installation Expenses","Currency"),("direct","Recorded Direct Cost","Currency"),
+("direct","Recorded Direct Cost","Currency"),
         ("margin","Recorded Contribution Before Overheads","Currency"),
     ):
         columns.append({"label":_(label),"fieldname":field,"fieldtype":kind,"width":175})
@@ -72,8 +63,7 @@ def execute(filters=None):
         name = row.name
         row.income,row.hours,row.labor,row.compensation = (
             income[name],hours[name],labor[name],compensation[name])
-        row.paid_expenses = disbursements[name]
-        row.direct = row.labor + row.compensation + row.paid_expenses
+        row.direct = row.labor + row.compensation
         row.coverage = _("Bundle revenue allocation required") if row.sales_order else _("Linked invoice lines")
         row.margin = None if row.sales_order else row.income - row.direct
     return columns, orders, _("Direct-cost review only. Payroll reconciliation, unlinked expenses and overhead are excluded.")

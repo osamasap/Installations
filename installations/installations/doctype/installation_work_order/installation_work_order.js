@@ -66,18 +66,6 @@ frappe.ui.form.on("Installation Work Order", {
 				});
 			});
 		}
-		if (!frm.is_new() && frappe.model.can_create("Installation Expense Request")) {
-			frm.add_custom_button(__("Request Expense"), () => {
-				// Pre-fill the team member and the work order (Osama,
-				// 2026-11-27: approve-only) — the requester only enters
-				// the amount and the category. The first technician on
-				// the team is the one who spent the money.
-				const defaults = { work_order: frm.doc.name };
-				const team = (frm.doc.team || []).find((row) => row.technician);
-				if (team && team.technician) defaults.team_member = team.technician;
-				frappe.new_doc("Installation Expense Request", defaults);
-			});
-		}
 		// All Work Orders (Osama, 2026-11-30): the technician/driver
 		// page used to have a "Workflow Guide" button that opened the
 		// guide in a NEW tab. It now goes to the Work Order list

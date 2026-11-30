@@ -7,8 +7,6 @@ ACCOUNT_TYPES = {
     "service_income_account":"Income",
     "labor_expense_account":"Expense",
     "commission_expense_account":"Expense",
-    "transport_expense_account":"Expense",
-    "other_expense_account":"Expense",
 }
 
 
@@ -28,8 +26,7 @@ class InstallationSettings(Document):
         # Only the main treasury cash account is validated now: the
         # shared installation cash account 1111 was closed out and
         # the Separate/Linked treasury mode removed (Osama,
-        # 2026-11-30). Disbursements pay straight from the main
-        # treasury; custody is per technician.
+        # 2026-11-30). Custody is per technician.
         account = self.main_cash_account
         if not account:
             return
