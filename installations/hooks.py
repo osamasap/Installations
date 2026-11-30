@@ -190,9 +190,6 @@ website_path_resolver = "installations.installations.api.schedule_access.root_ho
 # Hook on document methods and events
 
 doc_events = {
-    "Material Request": {
-        "before_submit": "installations.installations.api.parts_handover.validate_managed_request",
-    },
     "Journal Entry": {
         "before_submit": [
             "installations.installations.api.expense_requests.validate_disbursement",
@@ -210,17 +207,6 @@ doc_events = {
     "Sales Invoice": {
         "before_validate": "installations.installations.api.job_costing.set_service_center",
         "before_submit": "installations.installations.api.billing.validate_invoice",
-    },
-    "Stock Entry": {
-        "before_validate": [
-            "installations.installations.api.warehouse.attach_request",
-            "installations.installations.api.job_costing.set_consumption_center",
-        ],
-        "before_submit": [
-            "installations.installations.api.parts_handover.validate_dispatch",
-            "installations.installations.api.custody.validate_movement",
-        ],
-        "before_cancel": "installations.installations.api.custody.validate_movement",
     },
 	"Sales Order": {
 		"on_submit": "installations.installations.api.sales_order.create_work_order",

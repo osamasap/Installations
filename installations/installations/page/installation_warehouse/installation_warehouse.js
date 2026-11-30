@@ -2,11 +2,10 @@
 // workspace — a .widget-group with a 3-column grid of .widget
 // links-widget-box groups, each a bold heading with plain link rows
 // (no bullets, no descriptions). Every link opens the native Frappe
-// form, list or report with its own filters. Roles are unchanged
-// (see installation_warehouse.json). One exception: deliveries waiting
-// for the technician to confirm receipt stay as plain link rows here,
-// because confirming receipt is an action, not a navigation — same
-// pattern as the treasury deposit rows.
+// form, list or report with its own filters. Spare-parts tracking was
+// removed (Osama, 2026-11-30): stock is handled in standard ERPNext,
+// so this page is plain navigation to the standard stock lists and
+// reports. No API call.
 frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -78,7 +77,7 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 	function list_link(label, doctype, filters) {
 		return {
 			label: __(label),
-			route: frappe.utils.generate_route({ type: "DocType", name: doctype, doc_view: "List" }),
+			route: frappe.utils.generate_route({ type: "DocType", name, doc_view: "List" }),
 			on_click: () => {
 				// Always reset route_options: a previous filtered click
 				// would otherwise leak its filters into this list.
@@ -88,102 +87,33 @@ frappe.pages["installation-warehouse"].on_page_load = function (wrapper) {
 		};
 	}
 
-	function form_link(label, doctype, name) {
-		return {
-			label,
-			route: `Form/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`,
-		};
-	}
+	const groups = [
+		{
+			title: "Stock",
+			links: [
+				list_link("Warehouse", "Warehouse"),
+				list_link("Item", "Item"),
+				report_link("Stock Balance", "Stock Balance"),
+				report_link("Stock Ledger", "Stock Ledger"),
+			],
+		},
+		{
+			title: "Stock Entries",
+			links: [
+				list_link("Stock Entry", "Stock Entry"),
+				list_link("Material Request", "Material Request"),
+				list_link("Delivery Note", "Delivery Note"),
+			],
+		},
+		{
+			title: "Purchasing",
+			links: [
+				list_link("Purchase Receipt", "Purchase Receipt"),
+				list_link("Purchase Order", "Purchase Order"),
+				list_link("Purchase Invoice", "Purchase Invoice"),
+			],
+		},
+	];
 
-	// Installation stock movements only: custody issue, consumption,
-	// custody return. The movement is a custom field on Stock Entry
-	// (see api/warehouse_overview.py).
-	const INSTALLATION_MOVEMENTS = ["Custody Issue", "Consumption", "Custody Return"];
-
-	async function load() {
-		body.empty().append($("<p>").addClass("text-muted").text(__("Loading warehouse data…")));
-		let data;
-		try {
-			const response = await frappe.call({
-				method: "installations.installations.api.warehouse_overview.get_warehouse_overview",
-			});
-			data = response.message || {};
-		} catch (e) {
-			body.empty().append($("<p>").addClass("text-muted").text(
-				__("Could not load warehouse data.")));
-			return;
-		}
-		body.empty();
-
-		const groups = [
-			{
-				title: "Custody Balances",
-				links: [
-					report_link("Stock Balance", "Stock Balance"),
-					list_link("All Stock Entries", "Stock Entry", { docstatus: ["=", 1], custom_installation_movement: ["in", INSTALLATION_MOVEMENTS] }),
-				],
-			},
-			{
-				title: "Deliveries Waiting for Receipt Confirmation",
-				links: [],
-			},
-			{
-				title: "All Deliveries",
-				links: [
-					list_link("Stock Entry", "Stock Entry", { docstatus: ["=", 1], custom_installation_movement: "Custody Issue" }),
-				],
-			},
-		];
-
-		// Deliveries still waiting for the technician to confirm receipt:
-		// one plain link row opens the Stock Entry form, a second plain
-		// link row confirms receipt (technician only, via can_accept).
-		const waiting = (data.deliveries || []).filter((row) => !row.received_by);
-		waiting.forEach((row) => {
-			groups[1].links.push(form_link(row.name, "Stock Entry", row.name));
-			if (row.can_accept) {
-				groups[1].links.push({
-					label: `${__("Confirm Spare Parts Receipt")} · ${row.name}`,
-					on_click: async () => {
-						try {
-							await frappe.call({
-								type: "POST",
-								method: "installations.installations.api.parts_handover.accept_delivery",
-								args: { work_order: row.work_order, stock_entry: row.name },
-							});
-							frappe.show_alert({ message: __("Spare parts receipt confirmed."), indicator: "green" });
-							await load();
-						} catch (err) {
-							frappe.msgprint(__("Could not confirm the spare parts receipt."));
-						}
-					},
-				});
-			}
-		});
-
-		// Material requests not yet dispatched (managers only:
-		// get_warehouse_overview returns requests_waiting for
-		// supervisors only).
-		if (data.requests_waiting !== undefined) {
-			groups.push({
-				title: "Requests Waiting",
-				links: [
-					list_link("Material Request", "Material Request", { docstatus: ["=", 1], material_request_type: "Material Transfer", custom_installation_work_order: ["is", "set"], status: ["!=", "Stopped"] }),
-				],
-			});
-		}
-
-		// Chronological stock movements (managers only:
-		// get_warehouse_overview returns movements for supervisors only).
-		if (data.movements !== undefined) {
-			groups.push({
-				title: "Movements",
-				links: [report_link("Stock Ledger", "Stock Ledger")],
-			});
-		}
-
-		widget_group(groups).appendTo(body);
-	}
-
-	load();
+	widget_group(groups).appendTo(body);
 };

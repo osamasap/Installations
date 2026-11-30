@@ -43,20 +43,6 @@ def validate_timesheet(doc, method=None):
         if row.hours <= 0 or row.base_costing_rate <= 0:
             frappe.throw(_("Enter approved hours and a positive costing rate for installation time."))
 
-
-def set_consumption_center(doc, method=None):
-    if doc.get("custom_installation_movement") != "Consumption" or not doc.get("custom_installation_work_order"):
-        return
-    work = frappe.get_doc("Installation Work Order", doc.custom_installation_work_order)
-    if work.installation_company and doc.company != work.installation_company:
-        frappe.throw(_("The stock entry company must match the installation work order."))
-    settings = get_installation_settings(doc.company)
-    for row in doc.items:
-        if work.installation_cost_center:
-            row.cost_center = work.installation_cost_center
-        if settings and settings.parts_expense_account:
-            row.expense_account = settings.parts_expense_account
-
 def set_service_center(doc, method=None):
     name = doc.get("custom_installation_work_order")
     if not name:

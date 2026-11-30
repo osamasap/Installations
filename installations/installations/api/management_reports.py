@@ -1,7 +1,5 @@
-from collections import defaultdict
-
 import frappe
-from frappe.utils import flt, getdate
+from frappe.utils import flt
 
 from installations.installations.api.schedule_access import _is_manager, date_conditions
 
@@ -139,88 +137,6 @@ def performance(from_date=None, to_date=None, member=None, role=None, closed_onl
     return rows
 
 
-def custody(from_date=None, to_date=None, work_order=None, item_code=None):
-    wo = frappe.qb.DocType("Installation Work Order")
-    se = frappe.qb.DocType("Stock Entry")
-    detail = frappe.qb.DocType("Stock Entry Detail")
-    query = (
-        frappe.qb.from_(se).join(wo).on(wo.name == se.custom_installation_work_order)
-        .join(detail).on(detail.parent == se.name)
-        .select(se.name.as_("stock_entry"), se.posting_date, wo.name.as_("work_order"),
-            wo.customer, se.custom_installation_movement.as_("movement"), detail.item_code,
-            detail.item_name, detail.transfer_qty.as_("qty"), detail.stock_uom.as_("uom"),
-            detail.s_warehouse, detail.t_warehouse, detail.material_request, detail.serial_and_batch_bundle,
-            se.custom_installation_received_by.as_("received_by"),se.custom_installation_received_at.as_("received_at"))
-        .where((se.docstatus == 1) & se.custom_installation_movement.isin(
-            ("Custody Issue", "Consumption", "Custody Return")))
-        .orderby(se.posting_date, se.posting_time, se.name, detail.idx)
-    )
-    # Compute balances across the whole custody history; date filters slice the displayed movements.
-    if work_order:
-        query = query.where(wo.name == work_order)
-    if item_code:
-        query = query.where(detail.item_code == item_code)
-    dates = date_conditions("posting_date", from_date, to_date)
-    balances = defaultdict(float)
-    output = []
-    for row in query.run(as_dict=True):
-        issue = row.movement == "Custody Issue"
-        key = (row.work_order, row.item_code, row.t_warehouse if issue else row.s_warehouse)
-        balances[key] += flt(row.qty) if issue else -flt(row.qty)
-        row.balance = flt(balances[key], 6)
-        if any(row.posting_date < date if op == ">=" else row.posting_date > date for _, op, date in dates):
-            continue
-        output.append(row)
-    attach_supply_references(output)
-    return output
-
-
-def attach_supply_references(rows):
-    bundle_names = {row.serial_and_batch_bundle for row in rows if row.serial_and_batch_bundle}
-    if not bundle_names:
-        return
-    entry = frappe.qb.DocType("Serial and Batch Entry")
-    bundle = frappe.qb.DocType("Serial and Batch Bundle")
-    stock = frappe.qb.DocType("Stock Entry")
-    tracking = defaultdict(set)
-    serials, batches = set(), set()
-    for parent, serial, batch in (
-        frappe.qb.from_(entry).select(entry.parent, entry.serial_no, entry.batch_no)
-        .where(entry.parent.isin(list(bundle_names))).run()
-    ):
-        if serial:
-            tracking[parent].add(("serial", serial))
-            serials.add(serial)
-        elif batch:
-            tracking[parent].add(("batch", batch))
-            batches.add(batch)
-    if not serials and not batches:
-        return
-    match = entry.serial_no.isin(list(serials)) if serials else entry.batch_no.isin(list(batches))
-    if serials and batches:
-        match |= entry.batch_no.isin(list(batches))
-    origins = defaultdict(list)
-    query = (
-        frappe.qb.from_(entry).join(bundle).on(entry.parent == bundle.name)
-        .left_join(stock).on((bundle.voucher_type == "Stock Entry") & (bundle.voucher_no == stock.name))
-        .select(entry.serial_no, entry.batch_no, bundle.item_code, bundle.voucher_type,
-                bundle.voucher_no, bundle.posting_datetime)
-        .where(match & (bundle.type_of_transaction == "Inward") & (bundle.docstatus == 1)
-               & (bundle.voucher_type.isin(("Purchase Receipt", "Purchase Invoice"))
-                  | (stock.purpose == "Material Receipt")))
-    )
-    for serial, batch, item, kind, voucher, posted in query.run():
-        if serial:
-            origins["serial", serial].append((item, kind, voucher, posted))
-        if batch:
-            origins["batch", batch].append((item, kind, voucher, posted))
-    for row in rows:
-        matches = {(kind, voucher) for key in tracking[row.serial_and_batch_bundle]
-            for item, kind, voucher, posted in origins[key]
-            if item == row.item_code and posted and getdate(posted) <= row.posting_date}
-        row.supply_references = [{"doctype": kind, "name": voucher} for kind, voucher in sorted(matches)]
-
-
 @frappe.whitelist()
 def get_reports(from_date=None, to_date=None, member=None, role=None, work_order=None, item_code=None):
     require_manager()
@@ -286,5 +202,5 @@ def get_reports(from_date=None, to_date=None, member=None, role=None, work_order
     for row in expenses:
         expense_totals[row.status] = flt(expense_totals.get(row.status)) + flt(row.amount)
     return {"expenses":expenses,"expense_totals":expense_totals,"performance": rows, "people": sorted(people.values(), key=lambda row: (row["role"], row["member_name"])),
-            "totals": totals, "custody": custody(from_date, to_date, work_order, item_code),
+            "totals": totals,
             "members": frappe.get_all("Installation Team Member", fields=["name", "member_name"], order_by="member_name")}

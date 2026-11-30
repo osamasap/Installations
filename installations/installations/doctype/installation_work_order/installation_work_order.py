@@ -76,25 +76,6 @@ class InstallationWorkOrder(Document):
 		from installations.installations.api.job_costing import set_order_costing
 
 		set_order_costing(self)
-		from installations.installations.doctype.installation_settings.installation_settings import apply_warehouse_defaults
-
-		apply_warehouse_defaults(self)
-		from installations.installations.api.parts_handover import validate_requested_parts
-
-		validate_requested_parts(self)
-		for row in self.get("used_parts", []):
-			if not frappe.db.get_value("Item", row.item_code, "is_stock_item") or row.qty <= 0:
-				frappe.throw(_("Select a stock item and a positive quantity for each used part."))
-		previous = self.get_doc_before_save()
-		if previous and previous.get("used_parts"):
-			from installations.installations.api.warehouse import posted_rows
-
-			complete = posted_rows(self.name)
-			current = {row.name: (row.item_code, row.qty) for row in self.used_parts}
-			for row in previous.used_parts:
-				if row.name in complete and current.get(row.name) != (row.item_code, row.qty):
-					frappe.throw(_("Cancel the stock entry before changing a posted usage row."))
-		self.validate_used_parts()
 		from installations.installations.api.visit_summary import update_service_prices
 
 		update_service_prices(self)
@@ -108,15 +89,6 @@ class InstallationWorkOrder(Document):
 		self.validate_collections()
 		self.apply_location_link()
 		if self.status in ("Closed", "Cancelled") and self.has_value_changed("status"):
-			from installations.installations.api.custody import validate_closure
-
-			validate_closure(self.name)
-			if self.get("used_parts"):
-				from installations.installations.api.warehouse import posted_rows
-
-				complete = posted_rows(self.name)
-				if any(row.name not in complete for row in self.used_parts):
-					frappe.throw(_("Post the recorded used parts before closing."))
 			if self.status == "Closed":
 				# Approval is required to close, whatever the job type:
 				# the old check only applied when installation_job_type
@@ -382,9 +354,7 @@ class InstallationWorkOrder(Document):
 				rebuild_cash_custody_journal_entry(self, row)
 
 	def validate_close_requirements(self):
-		"""Extra gates for closing (on top of approval, posted used
-		parts and the per-order zero parts custody, checked by the
-		caller).
+		"""Extra gates for closing (on top of approval).
 
 		- A submitted Sales Invoice must exist for the Work Order, unless
 		  a manager explicitly ticked Close Without Invoice.
@@ -418,77 +388,6 @@ class InstallationWorkOrder(Document):
 						"Link a submitted Sales Invoice to this work order, "
 						"or tick Close Without Invoice, before closing."
 					)
-				)
-
-	def validate_used_parts(self):
-		"""Each used part must be available in THIS work order's own
-		custody.
-
-		Custody is per work order: availability is the per-order balance
-		(get_balance(self.name)) for (item, custody warehouse) — issued
-		for this order, minus what this order already consumed or
-		returned. The custody warehouse Bin is NOT the source of truth:
-		it holds other orders' parts too.
-
-		Available for an item = that per-order balance, minus the
-		quantities of the same item in the other used_parts rows of this
-		order that are not yet posted. Rows already posted as
-		consumption are already deducted inside the balance itself, so
-		subtracting them again would wrongly block a second batch of
-		usage on the same order.
-
-		This validates availability only: it does NOT deduct stock. Stock
-		is deducted only by posting a consumption Stock Entry, so posting
-		remains a separate step.
-		"""
-		rows = self.get("used_parts", [])
-		if not rows:
-			return
-		custody = self.get("parts_custody_warehouse")
-		if not custody:
-			frappe.throw(
-				_("Set the team custody warehouse in Installation Settings before adding used parts."),
-				title=_("Custody warehouse required"),
-			)
-		from frappe.utils import flt
-
-		from installations.installations.api.custody import get_balance
-		from installations.installations.api.warehouse import posted_rows
-
-		posted = set() if self.is_new() else posted_rows(self.name)
-		# Quantities still to be posted, per item: only these reduce
-		# what is left of this order's custody balance.
-		pending_needed = {}
-		for row in rows:
-			if not row.get("item_code"):
-				frappe.throw(_("Select an item in every used part row."))
-			if flt(row.get("qty")) <= 0:
-				frappe.throw(_("Enter a positive quantity in every used part row."))
-			if not frappe.db.get_value("Item", row.item_code, "is_stock_item"):
-				frappe.throw(
-					_("Item {0} is not a stock item.").format(row.item_code),
-					title=_("Used part"),
-				)
-			if row.name not in posted:
-				pending_needed[row.item_code] = (
-					pending_needed.get(row.item_code, 0) + flt(row.qty)
-				)
-		balance = get_balance(self.name)
-		for item_code, qty in pending_needed.items():
-			available = flt(balance.get((item_code, custody), 0), 6)
-			if available <= 0:
-				frappe.throw(
-					_("Item {0} is not available in this work order's custody.").format(
-						item_code
-					),
-					title=_("Not in custody"),
-				)
-			if flt(qty) > available:
-				frappe.throw(
-					_(
-						"The quantity of {0} ({1}) is more than the available quantity in this work order's custody ({2})."
-					).format(item_code, qty, available),
-					title=_("Not enough in custody"),
 				)
 
 	def validate_service_scope(self):

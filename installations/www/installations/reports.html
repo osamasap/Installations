@@ -25,13 +25,12 @@ thead{background:#e7f3ef}section{margin-top:20px}small,p{color:#476274}.empty{pa
 <label>{{ _("From Date") }}<input type="date" name="from_date"></label><label>{{ _("To Date") }}<input type="date" name="to_date"></label>
 <label>{{ _("Role") }}<select name="role"><option value="">{{ _("All") }}</option><option value="Technician">{{ _("Technician") }}</option><option value="Driver">{{ _("Driver") }}</option><option value="Assistant">{{ _("Assistant") }}</option></select></label>
 <label>{{ _("Team Member") }}<select name="member"><option value="">{{ _("All") }}</option></select></label>
-<label>{{ _("Custody Work Order Number") }}<input name="work_order" placeholder="WO-"></label><label>{{ _("Custody Item Code") }}<input name="item_code"></label><button type="submit">{{ _("Run Reports") }}</button>
+<button type="submit">{{ _("Run Reports") }}</button>
 </form><p id="feedback" role="status"></p>
 <section id="totals"><h2>{{ _("Devices in Closed Work Orders") }}</h2><div class="cards" id="cards"></div><small>{{ _("Role totals reflect each member's contribution and may overlap for the same device.") }}</small></section>
 <section id="team"><h2>{{ _("Crew Compensation and Unsettled Collections") }}</h2><p>{{ _("Compensation is the approved quantity multiplied by the member's unit rate. Unsettled collections are receipts pending cashier approval. Payments to crew are handled separately.") }}</p><div class="scroll" id="people"></div></section>
 <section id="performance"><h2>{{ _("Performance Details") }}</h2><div class="scroll" id="execution"></div></section>
-<section id="stock"><h2>{{ _("Spare Parts Custody Movements") }}</h2><p>{{ _("Track the Material Request and Stock Entry by customer and Work Order. For serialized or batched items, open the tracking bundle or Stock Ledger to trace the source receipt.") }}</p>
-<div class="scroll" id="custody"></div></section>
+
 <section id="expenses"><h2>{{ _("Installation Expenses") }}</h2>
 <p>{{ _("Amounts are grouped by current request status. Date filters use the request date.") }}</p>
 <div class="cards" id="expense-totals"></div><div class="scroll" id="expense-requests" style="margin-top:10px"></div>
@@ -39,7 +38,7 @@ thead{background:#e7f3ef}section{margin-top:20px}small,p{color:#476274}.empty{pa
 </main>
 <script>
 const roles={Technician:{{ _("Technician") | tojson }},Driver:{{ _("Driver") | tojson }},Assistant:{{ _("Assistant") | tojson }}};
-const movements={"Custody Issue":{{ _("Custody Issue") | tojson }},"Consumption":{{ _("Consumption on Work Order") | tojson }},"Custody Return":{{ _("Return to Warehouse") | tojson }}};
+
 const format=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:6});
 const money=new Intl.NumberFormat(document.documentElement.lang,{minimumFractionDigits:2,maximumFractionDigits:2});
 const link=(value,path)=>{ if (!value) return ""; const a=document.createElement("a");a.href=path+encodeURIComponent(value);a.target="_top";a.textContent=value;return a; };
@@ -54,15 +53,6 @@ function table(host,rows,columns) {
     const cell=row.insertCell(), content=value(data);if(content instanceof Node)cell.append(content);else cell.textContent=content??"";
   }}
   el.append(t);
-}
-function upstream(row) {
-  if (!(row.supply_references || []).length) return link(row.item_code, "/app/query-report/Stock%20Ledger?item_code=");
-  const group = document.createElement("span");
-  for (const [index, source] of row.supply_references.entries()) {
-    if (index) group.append({{ _(", ") | tojson }});
-    group.append(link(source.name, "/app/" + source.doctype.toLowerCase().replaceAll(" ", "-") + "/"));
-  }
-  return group;
 }
 const expenseStates={"Pending Approval":{{ _("Pending Approval") | tojson }},
   "Approved":{{ _("Approved") | tojson }},"Rejected":{{ _("Rejected") | tojson }},"Paid":{{ _("Paid") | tojson }}};
@@ -103,13 +93,6 @@ function render(data) {
   table("execution",data.performance,[[{{ _("Date") | tojson }},r=>r.execution_date],[{{ _("Team Member") | tojson }},r=>r.member_name],[{{ _("Role") | tojson }},r=>roles[r.role]],
     [{{ _("Work Order") | tojson }},r=>link(r.work_order,"/app/installation-work-order/")],[{{ _("Customer") | tojson }},r=>r.customer],[{{ _("Execution Report") | tojson }},r=>r.report],
     [{{ _("Quantity") | tojson }},r=>format.format(r.qty)],[{{ _("Unit Rate") | tojson }},r=>money.format(r.unit_rate||0)],[{{ _("Amount Due") | tojson }},r=>money.format(r.earned)]]);
-  table("custody",data.custody,[[{{ _("Date") | tojson }},r=>r.posting_date],[{{ _("Movement") | tojson }},r=>movements[r.movement]],[{{ _("Item") | tojson }},r=>r.item_name||r.item_code],
-    [{{ _("Quantity") | tojson }},r=>format.format(r.qty)+" "+(r.uom||"")],[{{ _("Balance After Movement") | tojson }},r=>format.format(r.balance)],
-    [{{ _("Source Warehouse") | tojson }},r=>r.s_warehouse],[{{ _("Target Warehouse") | tojson }},r=>r.t_warehouse],[{{ _("Work Order") | tojson }},r=>link(r.work_order,"/app/installation-work-order/")],
-    [{{ _("Customer") | tojson }},r=>r.customer],[{{ _("Material Request") | tojson }},r=>link(r.material_request,"/app/material-request/")],
-    [{{ _("Stock Entry") | tojson }},r=>link(r.stock_entry,"/app/stock-entry/")],[{{ _("Serial or Batch") | tojson }},r=>link(r.serial_and_batch_bundle,"/app/serial-and-batch-bundle/")],[{{ _("Supply References") | tojson }},upstream],
-    [{{ _("Installation Received By") | tojson }},r=>link(r.received_by,"/app/installation-team-member/")],
-    [{{ _("Installation Received At") | tojson }},r=>r.received_at]]);
 }
 async function load(e) {
   e?.preventDefault();const form=document.getElementById("filters"), feedback=document.getElementById("feedback");

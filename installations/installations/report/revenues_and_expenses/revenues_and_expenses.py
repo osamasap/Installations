@@ -80,36 +80,6 @@ def execute(filters=None):
     ):
         revenue_collectors.setdefault(row.work_order, []).append(row.name or row.work_order)
 
-    # Parts: posted Stock Entry consumption cost per work order
-    # (same source as Installation Job Profitability).
-    cond, params = date_conditions("se.posting_date")
-    cond += [
-        "se.docstatus = 1",
-        "se.custom_installation_movement = 'Consumption'",
-        "gl.is_cancelled = 0",
-        "acc.root_type = 'Expense'",
-    ]
-    if work_order:
-        cond.append("se.custom_installation_work_order = %(work_order)s")
-        params["work_order"] = work_order
-    parts = {
-        row.work_order: flt(row.amount)
-        for row in frappe.db.sql(
-            """
-            SELECT se.custom_installation_work_order AS work_order,
-                SUM(gl.debit - gl.credit) AS amount
-            FROM `tabStock Entry` se
-            JOIN `tabGL Entry` gl ON gl.voucher_no = se.name AND gl.voucher_type = 'Stock Entry'
-            JOIN `tabAccount` acc ON acc.name = gl.account
-            WHERE {where}
-            GROUP BY se.custom_installation_work_order
-            """.format(where=" AND ".join(cond)),
-            params,
-            as_dict=True,
-        )
-        if row.work_order
-    }
-
     # Labor: submitted Timesheet costing per work order.
     cond, params = date_conditions("DATE(d.from_time)")
     cond += ["d.docstatus = 1", "d.custom_installation_work_order IS NOT NULL"]
@@ -192,12 +162,12 @@ def execute(filters=None):
     other = paid_expenses(("Handling", "Other"))
 
     # Work orders to show: with a collector filter, only orders with
-    # revenue, compensation or expenses from that collector (parts and
-    # labor cannot be split by collector); without one, any order with
+    # revenue, compensation or expenses from that collector (labor
+    # cannot be split by collector); without one, any order with
     # revenue or any expense.
     orders = set(revenue) | set(compensation) | set(transport) | set(other)
     if not collector:
-        orders |= set(parts) | set(labor)
+        orders |= set(labor)
 
     customers = {
         row.name: row.customer
@@ -225,7 +195,6 @@ def execute(filters=None):
         },
         {"label": _("Collectors"), "fieldname": "collectors", "fieldtype": "Data", "width": 180},
         {"label": _("Cash-Collected Revenue"), "fieldname": "revenue", "fieldtype": "Currency", "width": 130},
-        {"label": _("Parts Cost"), "fieldname": "parts", "fieldtype": "Currency", "width": 130},
         {"label": _("Labor Cost"), "fieldname": "labor", "fieldtype": "Currency", "width": 130},
         {"label": _("Crew Compensation"), "fieldname": "compensation", "fieldtype": "Currency", "width": 140},
         {"label": _("Transport Expenses"), "fieldname": "transport", "fieldtype": "Currency", "width": 140},
@@ -237,8 +206,7 @@ def execute(filters=None):
     data = []
     for name in sorted(orders):
         total_expenses = (
-            flt(parts.get(name))
-            + flt(labor.get(name))
+            flt(labor.get(name))
             + flt(compensation.get(name))
             + flt(transport.get(name))
             + flt(other.get(name))
@@ -249,7 +217,6 @@ def execute(filters=None):
                 "customer": customers.get(name),
                 "collectors": ", ".join(sorted(set(revenue_collectors.get(name, [])))),
                 "revenue": flt(revenue.get(name)),
-                "parts": flt(parts.get(name)),
                 "labor": flt(labor.get(name)),
                 "compensation": flt(compensation.get(name)),
                 "transport": flt(transport.get(name)),
@@ -261,9 +228,9 @@ def execute(filters=None):
 
     message = _(
         "Dates apply to the receipt date for revenue, the request date for expenses, "
-        "the execution date for compensation, the Stock Entry posting date for parts "
-        "and the Timesheet detail date for labor. Parts and labor are work-order totals "
-        "and cannot be split by collector. Payroll reconciliation, unlinked expenses "
+        "the execution date for compensation and the Timesheet detail date for labor. "
+        "Labor is a work-order total and cannot be split by collector. Payroll "
+        "reconciliation, unlinked expenses "
         "and overhead are excluded."
     )
     return columns, data, message

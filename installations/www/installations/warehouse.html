@@ -2,90 +2,27 @@
 <title>{{ _("Installation Warehouse") }}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f8fb;color:#183144;font:16px/1.5 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:18px}h1{margin:0 0 12px}
-nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button{font:inherit;padding:8px 12px;border:1px solid #a6bcc7;border-radius:7px;background:#fff;color:#183144}
-button[aria-pressed=true],button.action{background:#126b5d;color:#fff}button:disabled{opacity:.65}a{color:#126b5d}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}a{color:#126b5d}
 article{background:white;border:1px solid #cbdce3;border-radius:9px;padding:12px;margin:8px 0}h2{font-size:1.15rem;margin:0 0 3px}p{margin:4px 0}small{color:#496375}
 ul{padding-inline-start:23px;margin:10px 0}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;min-width:350px;text-align:start}td,th{text-align:start;padding:5px 8px;border-bottom:1px solid #dbe6ed}
 @media(max-width:600px){main{padding:12px}}
 </style></head><body>{{ mobile_nav | safe }}<main>
 <h1>{{ _("Installation Warehouse") }}</h1>
-<nav>
-<button type="button" data-view="pending">{{ _("Awaiting Technician Receipt") }}</button>
-<button type="button" data-view="received">{{ _("Received Deliveries") }}</button>
-<button type="button" data-view="balance">{{ _("Work Order Custody Balances") }}</button>
-</nav><p id="message" role="status"></p><div id="content"></div></main>
-<script>
-const csrf={{ csrf_token | tojson }};
-const endpoint="/api/method/installations.installations.api.parts_handover.";
-const labels={
-  loading:{{ _("Loading warehouse deliveries") | tojson }}, empty:{{ _("No deliveries or custody balances in this view.") | tojson }},
-  error:{{ _("Could not load warehouse deliveries.") | tojson }}, failed:{{ _("Could not confirm receipt. Refresh the page and try again.") | tojson }},
-  done:{{ _("Spare parts receipt confirmed.") | tojson }}, accept:{{ _("Confirm Spare Parts Receipt") | tojson }},
-  receivedBy:{{ _("Received by {0}") | tojson }}, request:{{ _("Material Request") | tojson }},
-  posting:{{ _("Stock Entry") | tojson }}, warehouse:{{ _("Team Custody Warehouse") | tojson }},
-  headings:[{{ _("Part") | tojson }},{{ _("Issued") | tojson }},{{ _("Used") | tojson }},{{ _("Returned") | tojson }},{{ _("Remaining") | tojson }}]
-};
-const content=document.getElementById("content"),message=document.getElementById("message");
-const buttons=Array.from(document.querySelectorAll("[data-view]")),number=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:6});
-let data={deliveries:[],orders:[]},view="pending";
-function el(tag,text){const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;}
-function workLink(row){
-  const link=el("a",[row.work_order,row.customer].filter(Boolean).join(" · "));
-  link.href="/app/installation-work-order/"+encodeURIComponent(row.work_order);
-  return link;
-}
-function deliveryCard(row){
-  const card=el("article"),title=el("h2");title.append(workLink(row));card.append(title);
-  card.append(el("small",[labels.request+" "+row.material_request,labels.posting+" "+row.name,row.posting_date].join(" · ")));
-  if(row.to_warehouse)card.append(el("p",labels.warehouse+" · "+row.to_warehouse));
-  const list=el("ul");
-  for(const item of row.parts)list.append(el("li",[item.item_name||item.item_code,number.format(item.transfer_qty),item.stock_uom].filter(Boolean).join(" · ")));
-  card.append(list);
-  if(row.received_by)card.append(el("p",labels.receivedBy.replace("{0}",row.received_by)+(row.received_at?" · "+row.received_at:"")));
-  if(row.can_accept){
-    const button=el("button",labels.accept);button.type="button";button.className="action";
-    button.onclick=()=>accept(row,button);card.append(button);
-  }
-  return card;
-}
-function balanceCard(row){
-  const card=el("article"),title=el("h2");title.append(workLink(row));card.append(title);
-  const wrapper=el("div");wrapper.className="scroll";
-  const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
-  for(const label of labels.headings){const cell=el("th",label);cell.scope="col";head.append(cell);}
-  for(const part of row.parts){
-    const tr=body.insertRow();
-    for(const value of [part.name||part.code,part.issued,part.used,part.returned,part.remaining]){
-      tr.insertCell().textContent=typeof value==="number"?number.format(value):value;
-    }
-  }
-  wrapper.append(table);card.append(wrapper);return card;
-}
-function render(){
-  content.replaceChildren();
-  for(const button of buttons)button.setAttribute("aria-pressed",String(button.dataset.view===view));
-  const rows=view==="balance"?data.orders:data.deliveries.filter(row=>Boolean(row.received_by)===(view==="received"));
-  if(!rows.length){content.append(el("p",labels.empty));return;}
-  for(const row of rows)content.append(view==="balance"?balanceCard(row):deliveryCard(row));
-}
-async function load(success){
-  message.textContent=labels.loading;
-  try{
-    const response=await fetch(endpoint+"get_my_warehouse",{headers:{Accept:"application/json"}});
-    if(!response.ok)throw new Error();
-    data=(await response.json()).message;render();message.textContent=success?labels.done:"";
-  }catch{message.textContent=labels.error;}
-}
-async function accept(row,button){
-  button.disabled=true;
-  try{
-    const response=await fetch(endpoint+"accept_delivery",{method:"POST",
-      headers:{Accept:"application/json","Content-Type":"application/json","X-Frappe-CSRF-Token":csrf},
-      body:JSON.stringify({work_order:row.work_order,stock_entry:row.name})});
-    if(!response.ok)throw new Error();
-    await load(true);
-  }catch{message.textContent=labels.failed;button.disabled=false;}
-}
-for(const button of buttons)button.onclick=()=>{view=button.dataset.view;render();};
-load(false);
-</script></body></html>
+<p>{{ _("Stock is handled in standard ERPNext. Open the stock lists below.") }}</p>
+<article><h2>{{ _("Stock") }}</h2><ul>
+<li><a href="/app/warehouse">{{ _("Warehouse") }}</a></li>
+<li><a href="/app/item">{{ _("Item") }}</a></li>
+<li><a href="/app/query-report/Stock%20Balance">{{ _("Stock Balance") }}</a></li>
+<li><a href="/app/query-report/Stock%20Ledger">{{ _("Stock Ledger") }}</a></li>
+</ul></article>
+<article><h2>{{ _("Stock Entries") }}</h2><ul>
+<li><a href="/app/stock-entry">{{ _("Stock Entry") }}</a></li>
+<li><a href="/app/material-request">{{ _("Material Request") }}</a></li>
+<li><a href="/app/delivery-note">{{ _("Delivery Note") }}</a></li>
+</ul></article>
+<article><h2>{{ _("Purchasing") }}</h2><ul>
+<li><a href="/app/purchase-receipt">{{ _("Purchase Receipt") }}</a></li>
+<li><a href="/app/purchase-order">{{ _("Purchase Order") }}</a></li>
+<li><a href="/app/purchase-invoice">{{ _("Purchase Invoice") }}</a></li>
+</ul></article>
+</main></body></html>

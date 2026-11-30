@@ -25,7 +25,6 @@ frappe.ui.form.on("Installation Settings", {
         setup(frm) {
                 for (const [field, root_type] of Object.entries({
                         service_income_account: "Income",
-                        parts_expense_account: "Expense",
                         labor_expense_account: "Expense",
                         commission_expense_account: "Expense",
                         transport_expense_account: "Expense",
@@ -43,9 +42,6 @@ frappe.ui.form.on("Installation Settings", {
                         frm.set_query(field, () => ({ filters: {
                                 company: frm.doc.company || "", account_type: "Cash", is_group: 0, disabled: 0,
                         } }));
-                }
-                for (const field of ["source_warehouse", "custody_warehouse"]) {
-                        frm.set_query(field, () => ({ filters: { is_group: 0, disabled: 0 } }));
                 }
         },
 });

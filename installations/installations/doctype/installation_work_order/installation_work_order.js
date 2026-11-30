@@ -95,7 +95,6 @@ frappe.ui.form.on("Installation Work Order", {
 		if (frm.is_new() && !(frm.doc.team || []).length) {
 			frm.add_child("team");
 		}
-		bind_materials_query(frm);
 		// The team is the crew that executed the work. Only a
 		// supervisor may change it — and once the work is finished
 		// (Done - Pending Approval or Closed) not even a supervisor
@@ -107,11 +106,6 @@ frappe.ui.form.on("Installation Work Order", {
 			render_visit_summary(frm);
 		} catch (e) {
 			console.error("Installation Work Order: visit summary failed", e);
-		}
-		try {
-			render_parts_summary(frm);
-		} catch (e) {
-			console.error("Installation Work Order: parts summary failed", e);
 		}
 		if (!frm.is_new()) {
 			const name = frm.doc.name;
@@ -405,23 +399,6 @@ function apply_workflow_action(frm, action) {
 		callback() {
 			frm.reload_doc();
 		},
-	});
-}
-
-// The Used Parts picker must only list items that actually exist in
-// the team custody warehouse (stock in parts_custody_warehouse), so the
-// technician cannot pick an item the team does not have. The server-side
-// validate() is the backstop (a typed-in value bypasses the picker), so
-// both layers together make the rule airtight. The query reads the
-// warehouse fresh on every open, so it follows a warehouse change.
-function bind_materials_query(frm) {
-	const field = frm.fields_dict.used_parts;
-	if (!field || !field.grid) return;
-	frm.set_query("item_code", "used_parts", function () {
-		return {
-			query: "installations.installations.api.warehouse.get_custody_items",
-			filters: { warehouse: frm.doc.parts_custody_warehouse || "" },
-		};
 	});
 }
 
@@ -807,92 +784,6 @@ frappe.ui.form.on("Installation Additional Service", {
 });
 
 
-async function render_parts_summary(frm) {
-        const panel = frm.fields_dict.parts_summary?.$wrapper;
-        if (!panel) return;
-        panel.empty();
-        for (const field of ["parts_source_warehouse", "parts_custody_warehouse"]) {
-                frm.set_query(field, () => ({ filters: { is_group: 0, disabled: 0 } }));
-        }
-        if (frm.is_new()) {
-                panel.text(__("Save the work order before requesting spare parts."));
-                return;
-        }
-        const name = frm.doc.name;
-        const open = !["Closed", "Cancelled"].includes(frm.doc.status);
-        const actions = $("<div>").addClass("mb-2");
-        const add = (label, method) => $("<button>", { type: "button", text: __(label) })
-                .addClass("btn btn-default btn-sm me-2").appendTo(actions).on("click", async () => {
-                        // The entry is prepared fully from the recorded used
-                        // parts, so the warehouse person only reviews and
-                        // submits it (approve-only, no data entry). We call
-                        // the method directly and open the returned draft
-                        // with frappe.new_doc: frappe.model.open_mapped_doc
-                        // only opened the Stock Entry list instead of the
-                        // prepared entry.
-                        const response = await frappe.call({
-                                method: "installations.installations.api.warehouse." + method,
-                                args: { source_name: name },
-                        });
-                        const doc = response.message;
-                        if (doc && doc.doctype) frappe.new_doc(doc.doctype, doc);
-                });
-        const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
-        frm.set_df_property("requested_parts", "read_only", !supervisor || !open);
-        frm.set_query("item_code", "requested_parts", () => ({ filters: { is_stock_item: 1, disabled: 0 } }));
-        if (open && supervisor && frm.doc.requested_parts?.length) {
-                const approve = $("<button>", { type: "button", text: __("Approve and Post Parts Request") })
-                        .addClass("btn btn-primary btn-sm me-2").appendTo(actions);
-                approve.on("click", async () => {
-                        approve.prop("disabled", true);
-                        try {
-                                if (frm.is_dirty()) await frm.save();
-                                const result = await frappe.call({
-                                        type: "POST",
-                                        method: "installations.installations.api.parts_handover.approve_parts",
-                                        args: { work_order: name },
-                                });
-                                frappe.show_alert({message: __("Material Request {0} created — waiting for the storekeeper's approval", [result.message]), indicator: "green"});
-                                await frm.reload_doc();
-                        } finally {
-                                approve.prop("disabled", false);
-                        }
-                });
-        }
-        if (open && frappe.model.can_create("Stock Entry")) {
-                add("Prepare consumption entry", "make_consumption");
-                add("Prepare return of remaining parts", "make_return");
-        }
-        panel.append(actions);
-        const handovers = $("<div>").appendTo(panel);
-        render_installation_handovers(frm, handovers, name);
-        const summary_response = await frappe.call({
-                method: "installations.installations.api.warehouse.stock_summary",
-                args: { work_order: name },
-        });
-        if (frm.doc.name !== name || !document.contains(actions[0])) return;
-        const rows = summary_response.message || [];
-        if (!rows.length) {
-                panel.append($("<div>").addClass("text-muted").text(__("No spare parts have been issued for this order.")));
-                return;
-        }
-        const table = $("<table>").addClass("table table-sm mb-0");
-        const headings = $("<tr>").appendTo($("<thead>").appendTo(table));
-        for (const label of ["Part", "UOM", "Issued", "Used", "Returned", "Remaining", "Pending usage", "Expected return"]) {
-                $("<th>").text(__(label)).appendTo(headings);
-        }
-        const body = $("<tbody>").appendTo(table);
-        for (const row of rows) {
-                const line = $("<tr>").appendTo(body);
-                for (const value of [row.name || row.code, row.uom, row.issued, row.used,
-                                     row.returned, row.remaining, row.pending, row.expected_return]) {
-                        $("<td>").text(value ?? "").appendTo(line);
-                }
-        }
-        panel.append($("<div>").addClass("table-responsive").append(table));
-}
-
-
 function configure_installation_job_type(frm) {
         const linked = Boolean(frm.doc.sales_order);
         frm.set_df_property("installation_job_type", "read_only", linked ? 1 : 0);
@@ -905,48 +796,6 @@ function configure_installation_job_type(frm) {
         }
 }
 
-
-async function render_installation_handovers(frm, panel, name) {
-        const response = await frappe.call({
-                method: "installations.installations.api.parts_handover.get_handover",
-                args: { work_order: name },
-        });
-        if (frm.doc.name !== name || !document.contains(panel[0])) return;
-        panel.empty();
-        const data = response.message;
-        for (const request of data.requests) {
-                $("<div>").addClass("mb-2").text([
-                        request.name, __(request.status), request.custom_installation_technician_names
-                ].filter(Boolean).join(" · ")).appendTo(panel);
-        }
-        for (const row of data.dispatches) {
-                const section = $("<div>").addClass("border rounded p-2 mb-2").appendTo(panel);
-                $("<strong>").text(row.name).appendTo(section);
-                $("<div>").text(row.received_by ? __("Received by {0}", [row.received_by]) :
-                        __("Awaiting Technician Receipt")).appendTo(section);
-                const list = $("<ul>").appendTo(section);
-                for (const item of row.parts) {
-                        $("<li>").text(`${item.item_name || item.item_code} · ${item.transfer_qty} ${item.stock_uom || ""}`).appendTo(list);
-                }
-                if (row.can_accept) {
-                        const button = $("<button>", {type: "button", text: __("Confirm Spare Parts Receipt")})
-                                .addClass("btn btn-primary btn-sm").appendTo(section);
-                        button.on("click", async () => {
-                                button.prop("disabled", true);
-                                try {
-                                        await frappe.call({
-                                                type: "POST",
-                                                method: "installations.installations.api.parts_handover.accept_delivery",
-                                                args: {work_order: name, stock_entry: row.name},
-                                        });
-                                        await render_installation_handovers(frm, panel, name);
-                                } finally {
-                                        button.prop("disabled", false);
-                                }
-                        });
-                }
-        }
-}
 
 /* ------------------------------------------------------------------ */
 /* Technician / Driver navigation lockdown (role-based, 2026-11-30).   */

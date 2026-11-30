@@ -35,18 +35,6 @@ def execute(filters=None):
         if order.sales_order and sale and item != order.service_item:
             continue
         income[name] += flt(amount)
-    stock = frappe.qb.DocType("Stock Entry")
-    gl = frappe.qb.DocType("GL Entry")
-    account = frappe.qb.DocType("Account")
-    materials = defaultdict(float)
-    for name, debit, credit in (
-        frappe.qb.from_(stock).join(gl).on((stock.name==gl.voucher_no)&(gl.voucher_type=="Stock Entry"))
-        .join(account).on(account.name==gl.account)
-        .select(stock.custom_installation_work_order,gl.debit,gl.credit)
-        .where((stock.docstatus==1)&(stock.custom_installation_movement=="Consumption")
-            &(gl.is_cancelled==0)&(account.root_type=="Expense")).run()
-    ):
-        materials[name] += flt(debit)-flt(credit)
     details = frappe.qb.DocType("Timesheet Detail")
     hours, labor = defaultdict(float), defaultdict(float)
     for name, duration, cost in (
@@ -73,7 +61,7 @@ def execute(filters=None):
         {"label":_("Revenue Coverage"),"fieldname":"coverage","fieldtype":"Data","width":250},
     ]
     for field, label, kind in (
-        ("income","Invoiced Installation Revenue","Currency"),("material","Posted Material Cost","Currency"),
+        ("income","Invoiced Installation Revenue","Currency"),
         ("hours","Approved Hours","Float"),("labor","Recorded Time Cost","Currency"),
         ("compensation","Estimated Crew Compensation","Currency"),
         ("paid_expenses","Paid Installation Expenses","Currency"),("direct","Recorded Direct Cost","Currency"),
@@ -82,10 +70,10 @@ def execute(filters=None):
         columns.append({"label":_(label),"fieldname":field,"fieldtype":kind,"width":175})
     for row in orders:
         name = row.name
-        row.income,row.material,row.hours,row.labor,row.compensation = (
-            income[name],materials[name],hours[name],labor[name],compensation[name])
+        row.income,row.hours,row.labor,row.compensation = (
+            income[name],hours[name],labor[name],compensation[name])
         row.paid_expenses = disbursements[name]
-        row.direct = row.material + row.labor + row.compensation + row.paid_expenses
+        row.direct = row.labor + row.compensation + row.paid_expenses
         row.coverage = _("Bundle revenue allocation required") if row.sales_order else _("Linked invoice lines")
         row.margin = None if row.sales_order else row.income - row.direct
     return columns, orders, _("Direct-cost review only. Payroll reconciliation, unlinked expenses and overhead are excluded.")

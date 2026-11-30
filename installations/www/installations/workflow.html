@@ -27,7 +27,7 @@ thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;fon
 </head>
 <body>{{ mobile_nav | safe }}<main>
 <header><h1>{{ _("Installation and External Maintenance Workflow") }}</h1>
-<p>{{ _("Operating guide from Sales Order or customer request through field work, stock custody and collection. Includes verification results from the FSM trial site.") }}</p></header>
+<p>{{ _("Operating guide from Sales Order or customer request through field work and collection. Includes verification results from the FSM trial site.") }}</p></header>
 <nav aria-label="{{ _('Guide sections') | e }}">
 <a href="#map">{{ _("Workflows") }}</a><a href="#documents">{{ _("Documents and responsibilities") }}</a><a href="#performance">{{ _("Performance and compensation") }}</a><a href="#verification">{{ _("Test results") }}</a>
 <a href="/app/installation-work-order">{{ _("Work Orders") }}</a></nav>
@@ -36,8 +36,8 @@ thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;fon
 <figure><figcaption>{{ _("Installation included in the sale") }}</figcaption><ol class="flow"><li>{{ _("Submit the Sales Order") }}</li><li>{{ _("One linked Work Order") }}</li><li>{{ _("Sales items and bundle components without prices") }}</li></ol></figure>
 <figure><figcaption>{{ _("External installation or maintenance") }}</figcaption><ol class="flow"><li>{{ _("Select the customer and service item") }}</li><li>{{ _("External Work Order") }}</li><li>{{ _("Record additional services and agreed prices") }}</li></ol></figure>
 </div>
-<figure style="margin-top:12px"><figcaption>{{ _("Field work and stock settlement") }}</figcaption>
-<ol class="flow"><li>{{ _("Schedule and assign the crew") }}</li><li>{{ _("Request parts and transfer to custody") }}</li><li>{{ _("Visit and record parts used") }}</li><li>{{ _("Submit consumption") }}</li><li>{{ _("Return remaining parts") }}</li><li>{{ _("Approve the report and close the work order") }}</li></ol></figure>
+<figure style="margin-top:12px"><figcaption>{{ _("Field work") }}</figcaption>
+<ol class="flow"><li>{{ _("Schedule and assign the crew") }}</li><li>{{ _("Approve the report and close the work order") }}</li></ol></figure>
 <figure style="margin-top:12px"><figcaption>{{ _("Billing and collection") }}</figcaption>
 <ol class="flow"><li>{{ _("Review billable amounts") }}</li><li>{{ _("Create or link a Sales Invoice") }}</li><li>{{ _("Record a field receipt") }}</li><li>{{ _("Reconcile and allocate the payment") }}</li></ol></figure>
 </section>
@@ -46,13 +46,11 @@ thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;fon
 <tr><td>{{ _("Sales") }}</td><td>{{ _("Submitted Sales Order") }}</td><td>{{ _("A configured installation item or bundle creates one Work Order. Sales lines retain their sequence, item, quantity, unit and warehouse. Bundle components are listed separately. Included installation remains part of the sale price.") }}</td></tr>
 <tr><td>{{ _("Customer Service") }}</td><td>{{ _("External Work Order") }}</td><td>{{ _("Select the customer, job type and service item. If there is a quotation, record the customer approval and reference. External Work Orders are currently created manually.") }}</td></tr>
 <tr><td>{{ _("Installation Supervisor") }}</td><td>{{ _("Crew assignment") }}</td><td>{{ _("Enter the site, date and technician. Add a driver or assistant as needed. The visit summary shows the customer, phone, address, installations and collection amounts.") }}</td></tr>
-<tr><td>{{ _("Supervisor and Warehouse") }}</td><td>{{ _("Material Request and Stock Transfer") }}</td><td>{{ _("Select the source and custody warehouses. Submit the linked transfer after handing over the parts to record the quantities on the Work Order.") }}</td></tr>
 <tr><td>{{ _("Technician and Supervisor") }}</td><td>{{ _("Execution Report and Additional Services") }}</td><td>{{ _("Record actual quantities, roles, work notes and photos when needed. Additional services use selling prices with a manual override and line total. Record customer approval in the row details before billing.") }}</td></tr>
-<tr><td>{{ _("Technician and Warehouse") }}</td><td>{{ _("Consumption and Custody Return") }}</td><td>{{ _("Record used parts, including parts used for additional work. The system calculates the expected return. The warehouse submits consumption and the return of unused parts. Consumption posts the cost under perpetual inventory. Returns restore warehouse stock.") }}</td></tr>
-<tr><td>{{ _("Accounts") }}</td><td>{{ _("Sales Invoice when billable") }}</td><td>{{ _("Use the existing invoice for included installation that has already been billed. Start a draft from the Work Order for remaining sales lines, external work and approved extras. Charge for parts as agreed, and check the stock movement to avoid issuing the same part twice.") }}</td></tr>
+<tr><td>{{ _("Accounts") }}</td><td>{{ _("Sales Invoice when billable") }}</td><td>{{ _("Use the existing invoice for included installation that has already been billed. Start a draft from the Work Order for remaining sales lines, external work and approved extras.") }}</td></tr>
 <tr><td>{{ _("Technician or Driver") }}</td><td>{{ _("Field Collection Receipt") }}</td><td>{{ _("Select an assigned collector. Cash is the default. Enter the amount at the top of the Work Order. It appears as received and stays pending settlement until Accounts confirms it.") }}</td></tr>
 <tr><td>{{ _("Cashier and Accounts") }}</td><td>{{ _("Payment Entry and receipt settlement") }}</td><td>{{ _("Match the amount, customer and payment method, then link the submitted Payment Entry. Allocate it to the invoice or record an advance if the invoice has not been issued.") }}</td></tr>
-<tr><td>{{ _("Supervisor and Accounts") }}</td><td>{{ _("Closure and financial review") }}</td><td>{{ _("Close the work order after approving the execution report and settling stock custody. Accounts separately reviews billing, collection and the customer balance.") }}</td></tr>
+<tr><td>{{ _("Supervisor and Accounts") }}</td><td>{{ _("Closure and financial review") }}</td><td>{{ _("Close the work order after approving the execution report. Accounts separately reviews billing, collection and the customer balance.") }}</td></tr>
 </tbody></table></div></section>
 <section id="performance"><h2>{{ _("Performance and compensation") }}</h2>
 <div class="grid">
@@ -68,7 +66,6 @@ thead{background:#e4f2ee}tbody tr:last-child td{border:0}.pass{color:#096149;fon
 <div class="scroll"><table><thead><tr><th>{{ _("Workflow") }}</th><th>{{ _("Verification criteria") }}</th><th>{{ _("Result") }}</th></tr></thead><tbody>
 <tr><td>{{ _("Sales Order and bundle") }}</td><td>{{ _("Submitted a Sales Order in ERPNext, confirmed one Work Order and checked the copied sales lines, bundle components, customer and installation count.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
 <tr><td>{{ _("Assignment and closure") }}</td><td>{{ _("Assigned a technician, driver and assistant, approved the execution report and closed the order after meeting the conditions.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
-<tr><td>{{ _("Spare Parts Custody") }}</td><td>{{ _("Requested and transferred three parts, posted consumption of two with its ledger entry, and returned one. The final custody balance was zero.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
 <tr><td>{{ _("Additional service pricing") }}</td><td>{{ _("Loaded a selling price, overrode the rate to 150 for two units and verified a total of 300 in the invoice draft.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
 <tr><td>{{ _("Billing") }}</td><td>{{ _("Created a sales-linked draft and submitted an external-service invoice. Verified that the mapped draft did not update stock a second time.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
 <tr><td>{{ _("Driver collection") }}</td><td>{{ _("Recorded a field receipt, linked the invoice Payment Entry, settled the receipt and verified Cash as the default.") }}</td><td class="pass">{{ _("Passed") }}</td></tr>
