@@ -68,8 +68,13 @@ frappe.ui.form.on("Installation Work Order", {
 				frappe.new_doc("Installation Expense Request", defaults);
 			});
 		}
-		frm.add_custom_button(__("Workflow Guide"), () => {
-			window.open("/installations/workflow", "_blank", "noopener");
+		// All Work Orders (Osama, 2026-11-30): the technician/driver
+		// page used to have a "Workflow Guide" button that opened the
+		// guide in a NEW tab. It now goes to the Work Order list
+		// (all the orders this user can see) in the SAME tab, via the
+		// Desk router — no new tab.
+		frm.add_custom_button(__("All Work Orders"), () => {
+			frappe.set_route("List", "Installation Work Order");
 		});
 
 		bind_location_link(frm);
