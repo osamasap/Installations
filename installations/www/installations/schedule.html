@@ -736,11 +736,26 @@ function drawTimeline(data){
 // the form from the URL.
 function openWorkOrder(order){
   // The schedule page is embedded in an iframe inside the Desk
-  // "installation-schedule" page, so navigate the TOP window —
-  // navigating window.location here would load the Work Order form
-  // INSIDE the iframe, under the Desk sidebar, duplicating it.
-  // When the page is opened standalone, window.top === window.
-  window.top.location.href="/app/installation-work-order/"+encodeURIComponent(order.work_order);
+  // "installation-schedule" page. When inside the Desk, use the
+  // Desk router (frappe.set_route) — one in-app route change, no
+  // full page reload, no URL normalisation redirects, and the
+  // Installations sidebar stays visible because we stay in the
+  // workspace context. window.top.frappe is reachable because the
+  // iframe is same-origin. When the page is opened standalone (no
+  // Desk), fall back to a full navigation to the form URL WITH the
+  // workspace segment (/desk/installations/...) so the sidebar shows
+  // there too — the plain /app/... URL normalises to a workspace-less
+  // route and the sidebar disappears.
+  const name = order.work_order;
+  try {
+    if (window.top !== window && window.top.frappe && typeof window.top.frappe.set_route === "function") {
+      window.top.frappe.set_route("Form", "Installation Work Order", name);
+      return;
+    }
+  } catch (e) {
+    // cross-origin or no Desk — fall through to full navigation
+  }
+  window.top.location.href = "/desk/installations/installation-work-order/" + encodeURIComponent(name);
 }
 
 // Managers drag a timeline bar sideways to move a work order to
