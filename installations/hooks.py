@@ -34,12 +34,19 @@ app_license = "mit"
 # ------------------
 
 # include js, css files in header of desk.html
-# (Technician/driver lockdown is NOT loaded here: app_include_js runs
-# in <head> before frappe.session/user exist, so the guard silently
-# did nothing. The lockdown now lives in the Work Order doctype
-# script, which loads after the Desk boot on the WO list/form.)
+# Global navigation lockdown (technician + supervisor), 2026-11-30.
+# Loads on EVERY Desk page via app_include_js — this is the backstop
+# for SPA navigation: the Desk changes routes client-side (no full
+# page load), so the server-side before_request guard never runs when
+# the user clicks the module/app switcher. Without this, a technician
+# who clicks the Accounts icon lands on the Chart of Accounts (they
+# hold Account READ for the Collections tab) and can roam the Desk.
+# The script waits for frappe.session/user (retry loop) because
+# app_include_js loads in <head> before they exist. It only acts for
+# a pure technician/driver or an Installations supervisor; everyone
+# else is unaffected.
+app_include_js = "/assets/installations/js/tech_lockdown.js"
 # app_include_css = "/assets/installations/css/installations.css"
-# app_include_js = "/assets/installations/js/installations.js"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/installations/css/installations.css"
