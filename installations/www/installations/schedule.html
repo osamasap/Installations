@@ -38,6 +38,65 @@ button:active{transform:scale(.96);filter:brightness(.88)}
 .gantt-legend span{display:inline-flex;align-items:center;gap:6px}
 .gantt-legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
 .can-drag .gantt-bar{cursor:ew-resize;touch-action:none}
+/* Resource Gantt (manager scheduling dashboard): KPI cards, resource
+panel + day/month timeline, details popup. Plain Frappe styling. */
+.rg-kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.rg-kpi{flex:1 1 120px;min-width:110px;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px}
+.rg-kpi .rg-kpi-num{font-size:22px;font-weight:700;line-height:1.2}
+.rg-kpi .rg-kpi-label{font-size:12px;color:#486475;margin-top:2px}
+.rg-kpi.rg-kpi-total{background:#eff6ff}.rg-kpi.rg-kpi-done{background:#f0fdf4}
+.rg-kpi.rg-kpi-progress{background:#eff6ff}.rg-kpi.rg-kpi-sched{background:#fffbeb}
+.rg-kpi.rg-kpi-overdue{background:#fef2f2}.rg-kpi.rg-kpi-overdue .rg-kpi-num{color:#dc2626}
+.rg-kpi.rg-kpi-unassigned{background:#f8fafc}.rg-kpi.rg-kpi-conflict{background:#fef2f2}
+.rg-kpi.rg-kpi-conflict .rg-kpi-num{color:#dc2626}
+.rg-toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.rg-toolbar button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+.rg-toolbar button:hover{background:#f3f4f6}
+.rg-layout{display:flex;gap:12px;align-items:stretch}
+.rg-panel{flex:none;width:260px;background:#fff;border:1px solid #cadbe0;border-radius:8px;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100dvh - 320px)}
+.rg-panel h3{margin:0;padding:10px 12px;font-size:14px;border-block-end:1px solid #e5e7eb}
+.rg-panel-search{padding:8px 12px;border-block-end:1px solid #e5e7eb}
+.rg-panel-search input{width:100%;padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:13px}
+.rg-panel-actions{display:flex;gap:6px;padding:8px 12px;border-block-end:1px solid #e5e7eb;flex-wrap:wrap}
+.rg-panel-actions button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer}
+.rg-panel-list{overflow-y:auto;padding:4px 0}
+.rg-group-head{display:flex;align-items:center;gap:6px;padding:8px 12px;font-weight:700;font-size:13px;cursor:pointer;background:#f8fafc;border-block-start:1px solid #e5e7eb}
+.rg-group-head:first-child{border-block-start:0}
+.rg-group-head .rg-count{margin-inline-start:auto;font-weight:400;color:#486475;font-size:12px}
+.rg-member{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 28px;font-size:13px}
+.rg-member input{flex:none}
+.rg-member .rg-mname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rg-member .rg-mcount{margin-inline-start:auto;color:#486475;font-size:12px;flex:none}
+.rg-member .rg-mrole{color:#486475;font-size:12px}
+.rg-area{flex:1;min-width:0}
+.rg-area .gantt{max-height:calc(100dvh - 320px)}
+.rg-bar{cursor:pointer}
+.rg-bar.status-open,.rg-bar.status-assigned{background:#d97706}
+.rg-bar.status-in-progress{background:#2563eb}
+.rg-bar.status-done,.rg-bar.status-closed{background:#16a34a}
+.rg-bar.status-done-pending-approval{background:#16a34a}
+.rg-bar.status-cancelled{background:#9ca3af}
+.rg-bar.rg-overdue{box-shadow:inset 0 0 0 2px #dc2626}
+.rg-bar.rg-conflict{box-shadow:inset 0 0 0 2px #dc2626;background-image:repeating-linear-gradient(-45deg,rgba(255,255,255,.25) 0 6px,transparent 6px 12px)}
+.gantt-today{background:#eff6ff}
+.rg-unassigned{margin-top:12px;background:#fff;border:1px solid #cadbe0;border-radius:8px}
+.rg-unassigned summary{padding:10px 12px;font-weight:700;font-size:14px;cursor:pointer}
+.rg-unassigned ul{list-style:none;margin:0;padding:0 12px 10px}
+.rg-unassigned li{padding:6px 0;border-block-start:1px solid #e5e7eb;font-size:13px;cursor:pointer}
+.rg-unassigned li:hover{color:#7e22ce}
+.rg-unassigned li .rg-u-meta{color:#486475;font-size:12px}
+.rg-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}
+.rg-modal{background:#fff;border-radius:10px;max-width:520px;width:100%;max-height:85dvh;overflow:auto;padding:18px}
+.rg-modal h2{margin:0 0 4px;font-size:18px}
+.rg-modal .rg-m-sub{color:#486475;font-size:13px;margin-bottom:12px}
+.rg-modal dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin:0 0 14px}
+.rg-modal dt{font-weight:700;color:#374151}
+.rg-modal dd{margin:0;overflow-wrap:anywhere}
+.rg-modal .rg-m-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.rg-modal .rg-m-actions button{border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 12px;font-size:14px;cursor:pointer}
+.rg-modal .rg-m-actions button.rg-primary{background:#7e22ce;border-color:#7e22ce;color:#fff}
+.rg-modal .rg-m-warn{color:#dc2626;font-size:13px;margin-bottom:10px}
+@media (max-width:900px){.rg-layout{flex-direction:column}.rg-panel{width:100%;max-height:260px}}
 .empty{padding:10px;color:#486475}
 #load-status{margin:0}
 #load-status:empty{display:none}
@@ -175,7 +234,7 @@ h1{display:none}
 </div>
 </div>
 <nav aria-label="{{ _('Schedule views') | e }}">
-<button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button>
+<button type="button" data-view="map">{{ _("Map") }}</button><button type="button" data-view="calendar">{{ _("Calendar") }}</button><button type="button" data-view="list">{{ _("Grid") }}</button><button type="button" data-view="timeline">{{ _("Team Timeline") }}</button><button type="button" data-view="gantt">{{ _("Resource Gantt") }}</button>
 </nav>
 <div id="views">
 <div id="map-view" hidden><div id="map-wrap">
@@ -225,7 +284,39 @@ const labels={
   team:{{ _("Team") | tojson }},
   showUnlocated:{{ _("Show work orders without a location") | tojson }},
   unlocatedSuffix:{{ _("work order(s) without location") | tojson }},
-  mapLoadFailed:{{ _("Failed to load work orders") | tojson }}
+  mapLoadFailed:{{ _("Failed to load work orders") | tojson }},
+  resourceGantt:{{ _("Resource Gantt") | tojson }},
+  totalOrders:{{ _("Total Work Orders") | tojson }},
+  completedOrders:{{ _("Completed") | tojson }},
+  inProgressOrders:{{ _("In Progress") | tojson }},
+  scheduledOrders:{{ _("Scheduled") | tojson }},
+  overdueOrders:{{ _("Overdue") | tojson }},
+  unassignedOrders:{{ _("Unassigned") | tojson }},
+  conflictsLabel:{{ _("Conflicts") | tojson }},
+  resourcesLabel:{{ _("Resources") | tojson }},
+  searchResources:{{ _("Search resources") | tojson }},
+  expandAll:{{ _("Expand All") | tojson }},
+  collapseAll:{{ _("Collapse All") | tojson }},
+  selectAll:{{ _("Select All") | tojson }},
+  clearSelection:{{ _("Clear") | tojson }},
+  openWorkOrderBtn:{{ _("Open Work Order") | tojson }},
+  closeBtn:{{ _("Close") | tojson }},
+  exportCsv:{{ _("Export CSV") | tojson }},
+  customerLabel:{{ _("Customer") | tojson }},
+  serviceLabel:{{ _("Service") | tojson }},
+  jobTypeLabel:{{ _("Job Type") | tojson }},
+  dateLabel:{{ _("Date") | tojson }},
+  timeLabel:{{ _("Time") | tojson }},
+  statusLabel:{{ _("Status") | tojson }},
+  teamLabel:{{ _("Team") | tojson }},
+  addressLabel:{{ _("Address") | tojson }},
+  notesLabel:{{ _("Notes") | tojson }},
+  conflictNote:{{ _("Overlapping work orders for this member") | tojson }},
+  overdueNote:{{ _("Overdue") | tojson }},
+  noResources:{{ _("No resources in this period") | tojson }},
+  unassignedSection:{{ _("Unassigned Work Orders") | tojson }},
+  showAll:{{ _("Show all") | tojson }},
+  hideAll:{{ _("Hide") | tojson }}
 };
 const selectors=Array.from(document.querySelectorAll("[data-view]"));
 const modeButtons=Array.from(document.querySelectorAll("[data-mode]"));
@@ -573,6 +664,410 @@ function drawGrid(data){
 }
 function timeMinutes(value){const [h,m]=value.split(":").map(Number);return 60*h+m;}
 function minutesToTime(minutes){return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");}
+// ---------- Resource Gantt (manager scheduling dashboard) ----------
+// Read-only in this release (Osama, 2026-11-30): KPI cards, a
+// resource panel (grouped by role, searchable, checkboxes), a
+// day/month timeline with bars positioned by actual start/end times,
+// a details popup, conflict indicators (informational only) and a
+// CSV export. No drag-and-drop here; bars open the Work Order.
+// Managers only — this page is manager-only (Desk page roles +
+// the technician guard), so no extra role check is needed.
+let ganttChecked=null; // Set of member ids shown; null = all
+let ganttPanelSearch="";
+let ganttCollapsed=new Set();
+let ganttCurrentData=null;
+let ganttAreaEl=null;
+let ganttPopupEl=null;
+
+function rgStatusClass(status){
+  return "status-"+String(status||"").toLowerCase().replace(/[^a-z]+/g,"-").replace(/^-|-$/g,"");
+}
+
+function ganttConflictOrders(data){
+  const bad=new Set();
+  const byMemberDay=new Map();
+  for(const o of data){
+    for(const p of (o.team||[])){
+      const key=p.id+"|"+o.scheduled_date;
+      if(!byMemberDay.has(key))byMemberDay.set(key,[]);
+      byMemberDay.get(key).push(o);
+    }
+  }
+  for(const orders of byMemberDay.values()){
+    const sorted=orders.slice().sort((a,b)=>{
+      const ta=a.scheduled_start_time||"09:00", tb=b.scheduled_start_time||"09:00";
+      return ta<tb?-1:ta>tb?1:0;
+    });
+    for(let i=0;i<sorted.length;i++){
+      for(let j=i+1;j<sorted.length;j++){
+        if((sorted[j].scheduled_start_time||"09:00")<(sorted[i].scheduled_end_time||"10:00")){
+          bad.add(sorted[i].work_order);bad.add(sorted[j].work_order);
+        } else break;
+      }
+    }
+  }
+  return bad;
+}
+
+function computeGanttKpis(data){
+  const todayStr=iso(new Date());
+  const seen=new Set();
+  let total=0,done=0,progress=0,sched=0,overdue=0,unassigned=0;
+  for(const o of data){
+    if(seen.has(o.work_order))continue;
+    seen.add(o.work_order);total++;
+    if(o.status==="Closed"||o.status==="Done - Pending Approval")done++;
+    else if(o.status==="In Progress")progress++;
+    else if(o.status==="Open"||o.status==="Assigned")sched++;
+    if(o.status!=="Closed"&&o.status!=="Cancelled"&&o.scheduled_date<todayStr)overdue++;
+    if(!(o.team&&o.team.length))unassigned++;
+  }
+  return {total,done,progress,sched,overdue,unassigned,conflicts:ganttConflictOrders(data).size};
+}
+
+function buildGanttKpis(k){
+  const wrap=element("div",null,"rg-kpis");
+  const items=[
+    [k.total,labels.totalOrders,"rg-kpi-total"],
+    [k.done,labels.completedOrders,"rg-kpi-done"],
+    [k.progress,labels.inProgressOrders,"rg-kpi-progress"],
+    [k.sched,labels.scheduledOrders,"rg-kpi-sched"],
+    [k.overdue,labels.overdueOrders,"rg-kpi-overdue"],
+    [k.unassigned,labels.unassignedOrders,"rg-kpi-unassigned"],
+    [k.conflicts,labels.conflictsLabel,"rg-kpi-conflict"],
+  ];
+  for(const [num,label,cls] of items){
+    const card=element("div",null,"rg-kpi "+cls);
+    card.append(element("div",String(num),"rg-kpi-num"));
+    card.append(element("div",label,"rg-kpi-label"));
+    wrap.append(card);
+  }
+  return wrap;
+}
+
+function ganttMembers(data){
+  const byId=new Map();
+  for(const o of records){
+    for(const p of (o.team||[])){
+      if(!byId.has(p.id))byId.set(p.id,{id:p.id,name:p.name||p.id,role:p.role||"",count:0});
+    }
+  }
+  for(const o of data){
+    for(const p of (o.team||[])){
+      const m=byId.get(p.id);
+      if(m)m.count++;
+    }
+  }
+  return [...byId.values()].sort((a,b)=>(a.name||"").localeCompare(b.name||"",language));
+}
+
+function renderGanttPanel(panel,data){
+  panel.replaceChildren();
+  panel.append(element("h3",labels.resourcesLabel));
+  const searchWrap=element("div",null,"rg-panel-search");
+  const searchInput=element("input");
+  searchInput.type="search";
+  searchInput.placeholder=labels.searchResources;
+  searchInput.value=ganttPanelSearch;
+  searchInput.oninput=()=>{ganttPanelSearch=searchInput.value;renderGanttPanel(panel,data);};
+  searchWrap.append(searchInput);
+  panel.append(searchWrap);
+  const actions=element("div",null,"rg-panel-actions");
+  const expandBtn=element("button",labels.expandAll);
+  expandBtn.onclick=()=>{ganttCollapsed.clear();renderGanttPanel(panel,data);};
+  const collapseBtn=element("button",labels.collapseAll);
+  collapseBtn.onclick=()=>{for(const r of ["Technician","Driver","Assistant"])ganttCollapsed.add(r);renderGanttPanel(panel,data);};
+  const selectBtn=element("button",labels.selectAll);
+  selectBtn.onclick=()=>{ganttChecked=null;renderGanttPanel(panel,data);renderGanttArea();};
+  const clearBtn=element("button",labels.clearSelection);
+  clearBtn.onclick=()=>{ganttChecked=new Set();renderGanttPanel(panel,data);renderGanttArea();};
+  actions.append(expandBtn,collapseBtn,selectBtn,clearBtn);
+  panel.append(actions);
+  const list=element("div",null,"rg-panel-list");
+  const members=ganttMembers(data);
+  const term=ganttPanelSearch.trim().toLocaleLowerCase(language);
+  const filtered=term?members.filter(m=>(m.name||"").toLocaleLowerCase(language).includes(term)):members;
+  const groups=[["Technician",labels.Technician],["Driver",labels.Driver],["Assistant",labels.Assistant]];
+  let any=false;
+  for(const [role,roleLabel] of groups){
+    const groupMembers=filtered.filter(m=>m.role===role);
+    if(!groupMembers.length)continue;
+    any=true;
+    const head=element("div",null,"rg-group-head");
+    head.append(element("span",ganttCollapsed.has(role)?"▸":"▾"));
+    head.append(document.createTextNode(" "+roleLabel));
+    head.append(element("span",String(groupMembers.length),"rg-count"));
+    head.onclick=()=>{
+      if(ganttCollapsed.has(role))ganttCollapsed.delete(role);else ganttCollapsed.add(role);
+      renderGanttPanel(panel,data);
+    };
+    list.append(head);
+    if(ganttCollapsed.has(role))continue;
+    for(const m of groupMembers){
+      const row=element("label",null,"rg-member");
+      const cb=element("input");
+      cb.type="checkbox";
+      cb.checked=ganttChecked===null||ganttChecked.has(m.id);
+      cb.onchange=()=>{
+        if(ganttChecked===null)ganttChecked=new Set(members.map(x=>x.id));
+        if(cb.checked)ganttChecked.add(m.id);else ganttChecked.delete(m.id);
+        renderGanttArea();
+      };
+      row.append(cb,element("span",m.name,"rg-mname"),element("span",String(m.count),"rg-mcount"));
+      list.append(row);
+    }
+  }
+  if(!any)list.append(element("p",labels.noResources,"empty"));
+  panel.append(list);
+}
+
+function renderGanttArea(){
+  const area=ganttAreaEl, data=ganttCurrentData;
+  if(!area||!data)return;
+  area.replaceChildren();
+  const isDay=state.mode==="day";
+  const {from,to}=effectiveRange();
+  const dayCount=isDay?1:Math.round((to-from)/86400000)+1;
+  const dayWidth=100/dayCount;
+  const dayIndex=date=>Math.round((new Date(date+"T00:00:00")-from)/86400000);
+  const todayStr=iso(new Date());
+  let lo=480,hi=1080;
+  for(const o of data){
+    if(o.scheduled_start_time&&o.scheduled_end_time){
+      const s=timeMinutes(o.scheduled_start_time), e=timeMinutes(o.scheduled_end_time);
+      if(e>s){lo=Math.min(lo,Math.floor(s/60)*60);hi=Math.max(hi,Math.ceil(e/60)*60);}
+    }
+  }
+  const span=hi-lo;
+  const conflicts=ganttConflictOrders(data);
+  const members=ganttMembers(data).filter(m=>ganttChecked===null||ganttChecked.has(m.id));
+  const ordersByMember=new Map();
+  for(const o of data){
+    for(const p of (o.team||[])){
+      if(!ordersByMember.has(p.id))ordersByMember.set(p.id,[]);
+      ordersByMember.get(p.id).push(o);
+    }
+  }
+  if(!members.length||!data.length){
+    area.append(element("p",labels.noPeriod,"empty"));
+    return;
+  }
+  const gantt=element("div",null,"gantt");
+  const inner=element("div",null,"gantt-inner");
+  inner.style.minWidth=Math.max(860,190+dayCount*72)+"px";
+  gantt.append(inner);
+  const head=element("div",null,"gantt-row");
+  head.append(element("div",labels.resourcesLabel,"gantt-member"));
+  const ruler=element("div",null,"gantt-ruler");
+  if(isDay){
+    for(let h=lo;h<=hi;h+=60){
+      const tick=element("span",minutesToTime(h));
+      tick.style.insetInlineStart=((h-lo)/span*100)+"%";
+      ruler.append(tick);
+    }
+  } else {
+    for(let i=0;i<dayCount;i++){
+      const d=addDays(from,i);
+      const tick=element("span",String(d.getDate()));
+      tick.style.insetInlineStart=(i*dayWidth)+"%";
+      tick.title=d.toLocaleDateString(language,{weekday:"long",day:"numeric",month:"long"});
+      if(iso(d)===todayStr)tick.classList.add("gantt-today");
+      ruler.append(tick);
+    }
+  }
+  head.append(ruler);inner.append(head);
+  const nowMin=new Date().getHours()*60+new Date().getMinutes();
+  const showNow=isDay&&iso(state.day)===todayStr&&nowMin>=lo&&nowMin<=hi;
+  for(const m of members){
+    const orders=ordersByMember.get(m.id)||[];
+    if(!orders.length)continue;
+    const row=element("div",null,"gantt-row");
+    const cell=element("div",null,"gantt-member");
+    cell.append(document.createTextNode(m.name));
+    cell.append(element("small",labels[m.role]||m.role));
+    row.append(cell);
+    const track=element("div",null,"gantt-track");
+    const lineCount=isDay?Math.round((hi-lo)/60)+1:dayCount;
+    for(let i=0;i<lineCount;i++){
+      const line=element("div",null,"gantt-line");
+      line.style.insetInlineStart=isDay?((i*60)/span*100)+"%":(i*dayWidth)+"%";
+      track.append(line);
+    }
+    if(!isDay){
+      const ti=dayIndex(todayStr);
+      if(ti>=0&&ti<dayCount){
+        const hl=element("div",null,"gantt-today");
+        hl.style.position="absolute";hl.style.top="0";hl.style.bottom="0";
+        hl.style.insetInlineStart=(ti*dayWidth)+"%";hl.style.width=dayWidth+"%";
+        hl.style.background="#eff6ff";hl.style.opacity=".6";
+        track.append(hl);
+      }
+    }
+    if(showNow){
+      const nowLine=element("div");
+      nowLine.style.position="absolute";nowLine.style.top="0";nowLine.style.bottom="0";
+      nowLine.style.insetInlineStart=((nowMin-lo)/span*100)+"%";nowLine.style.width="2px";
+      nowLine.style.background="#dc2626";nowLine.style.zIndex="2";
+      track.append(nowLine);
+    }
+    const items=orders.map(o=>{
+      const s=new Date(o.scheduled_date+"T"+(o.scheduled_start_time||"09:00")+":00").getTime();
+      const e=new Date(o.scheduled_date+"T"+(o.scheduled_end_time||"10:00")+":00").getTime();
+      return {o,s,e:Math.max(e,s+15*60000)};
+    }).sort((a,b)=>a.s-b.s);
+    const laneEnd=[];
+    for(const it of items){
+      let lane=0;
+      while(lane<laneEnd.length&&laneEnd[lane]>it.s)lane++;
+      if(lane===laneEnd.length)laneEnd.push(it.e);else laneEnd[lane]=it.e;
+      it.lane=lane;
+    }
+    const lanes=Math.max(1,laneEnd.length);
+    track.style.minHeight=(lanes*42+16)+"px";
+    for(const it of items){
+      const o=it.o;
+      const sMin=timeMinutes(o.scheduled_start_time||"09:00");
+      const eMin=timeMinutes(o.scheduled_end_time||"10:00");
+      let left,width;
+      if(isDay){
+        left=(sMin-lo)/span*100;
+        width=Math.max(1.5,(eMin-sMin)/span*100);
+      } else {
+        const di=dayIndex(o.scheduled_date);
+        if(di<0||di>=dayCount)continue;
+        left=(di+(sMin-lo)/span)*dayWidth;
+        width=Math.max(0.8,(eMin-sMin)/span*dayWidth);
+      }
+      const bar=element("div",o.work_order+" · "+(o.customer||""),"gantt-bar rg-bar "+rgStatusClass(o.status));
+      if(o.status!=="Closed"&&o.status!=="Cancelled"&&o.scheduled_date<todayStr)bar.classList.add("rg-overdue");
+      if(conflicts.has(o.work_order))bar.classList.add("rg-conflict");
+      bar.style.insetInlineStart=left+"%";
+      bar.style.width=width+"%";
+      bar.style.top=(8+it.lane*42)+"px";
+      bar.setAttribute("role","button");
+      bar.tabIndex=0;
+      bar.title=[o.work_order,o.customer||"",o.scheduled_date+" "+(o.scheduled_start_time||"")+(o.scheduled_end_time?" – "+o.scheduled_end_time:""),(labels[o.status]||o.status),(o.team||[]).map(p=>p.name).join(", ")].filter(Boolean).join(" · ");
+      bar.addEventListener("click",()=>showGanttPopup(o));
+      bar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();showGanttPopup(o);}});
+      track.append(bar);
+    }
+    row.append(track);inner.append(row);
+  }
+  area.append(gantt);
+}
+
+function closeGanttPopup(){
+  if(ganttPopupEl){ganttPopupEl.remove();ganttPopupEl=null;}
+  document.removeEventListener("keydown",ganttPopupEsc,true);
+}
+function ganttPopupEsc(e){if(e.key==="Escape")closeGanttPopup();}
+function showGanttPopup(order){
+  closeGanttPopup();
+  const conflicts=ganttConflictOrders(ganttCurrentData||[]);
+  const todayStr=iso(new Date());
+  const isOverdue=order.status!=="Closed"&&order.status!=="Cancelled"&&order.scheduled_date<todayStr;
+  const isConflict=conflicts.has(order.work_order);
+  const overlay=element("div",null,"rg-modal-overlay");
+  const modal=element("div",null,"rg-modal");
+  modal.append(element("h2",order.work_order));
+  modal.append(element("div",(order.customer||"")+" · "+order.scheduled_date,"rg-m-sub"));
+  if(isOverdue||isConflict){
+    const warn=element("div",null,"rg-m-warn");
+    warn.textContent=(isOverdue?labels.overdueNote:"")+((isOverdue&&isConflict)?" — ":"")+(isConflict?labels.conflictNote:"");
+    modal.append(warn);
+  }
+  const dl=element("dl");
+  const addRow=(label,value)=>{
+    if(value===undefined||value===null||value==="")return;
+    dl.append(element("dt",label));
+    dl.append(element("dd",String(value)));
+  };
+  addRow(labels.customerLabel,order.customer);
+  addRow(labels.serviceLabel,order.service_item_name);
+  addRow(labels.jobTypeLabel,order.installation_job_type);
+  addRow(labels.dateLabel,order.scheduled_date);
+  addRow(labels.timeLabel,[order.scheduled_start_time,order.scheduled_end_time].filter(Boolean).join(" – "));
+  addRow(labels.statusLabel,labels[order.status]||order.status);
+  const teamByRole={};
+  for(const p of (order.team||[])){(teamByRole[p.role]=teamByRole[p.role]||[]).push(p.name);}
+  for(const role of ["Technician","Driver","Assistant"]){
+    if(teamByRole[role])addRow(labels[role]||role,teamByRole[role].join(", "));
+  }
+  addRow(labels.addressLabel,order.customer_address);
+  addRow(labels.notesLabel,order.notes);
+  modal.append(dl);
+  const actions=element("div",null,"rg-m-actions");
+  const openBtn=element("button",labels.openWorkOrderBtn,"rg-primary");
+  openBtn.onclick=()=>{closeGanttPopup();openWorkOrder(order);};
+  const closeBtn=element("button",labels.closeBtn);
+  closeBtn.onclick=closeGanttPopup;
+  actions.append(openBtn,closeBtn);
+  modal.append(actions);
+  overlay.append(modal);
+  overlay.addEventListener("click",e=>{if(e.target===overlay)closeGanttPopup();});
+  document.body.append(overlay);
+  ganttPopupEl=overlay;
+  document.addEventListener("keydown",ganttPopupEsc,true);
+  openBtn.focus();
+}
+
+function exportGanttCsv(data){
+  const rows=[["Work Order","Customer","Date","Start","End","Status","Team"]];
+  for(const o of data){
+    rows.push([o.work_order,o.customer||"",o.scheduled_date,o.scheduled_start_time||"",o.scheduled_end_time||"",o.status,(o.team||[]).map(p=>p.name).join("; ")]);
+  }
+  const csv=rows.map(r=>r.map(v=>'"'+String(v||"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  const blob=new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="resource-gantt-"+iso(new Date())+".csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function drawGantt(data){
+  ganttCurrentData=data;
+  content.replaceChildren();
+  content.append(buildGanttKpis(computeGanttKpis(data)));
+  const toolbar=element("div",null,"rg-toolbar");
+  const exportBtn=element("button",labels.exportCsv);
+  exportBtn.onclick=()=>exportGanttCsv(data);
+  toolbar.append(exportBtn);
+  content.append(toolbar);
+  const layout=element("div",null,"rg-layout");
+  const panel=element("aside",null,"rg-panel");
+  const area=element("div",null,"rg-area");
+  layout.append(panel,area);
+  content.append(layout);
+  ganttAreaEl=area;
+  renderGanttPanel(panel,data);
+  renderGanttArea();
+  const unassigned=data.filter(o=>!(o.team&&o.team.length));
+  if(unassigned.length){
+    const details=element("details",null,"rg-unassigned");
+    details.append(element("summary",labels.unassignedSection+" ("+unassigned.length+")"));
+    const ul=element("ul");
+    for(const o of unassigned){
+      const li=element("li");
+      li.append(element("span",o.work_order+" · "+(o.customer||"")));
+      li.append(element("span","  "+o.scheduled_date+" · "+(labels[o.status]||o.status),"rg-u-meta"));
+      li.onclick=()=>openWorkOrder(o);
+      ul.append(li);
+    }
+    details.append(ul);
+    content.append(details);
+  }
+  const legend=element("div",null,"gantt-legend");
+  for(const [color,label] of [["#d97706",labels.scheduledOrders],["#2563eb",labels.inProgressOrders],["#16a34a",labels.completedOrders],["#9ca3af",labels.Cancelled]]){
+    const item=element("span"), dot=element("i");
+    dot.style.background=color;
+    item.append(dot,document.createTextNode(label));
+    legend.append(item);
+  }
+  legend.append(element("span","— "+labels.overdueNote+" / "+labels.conflictsLabel));
+  content.append(legend);
+}
+
 async function rescheduleWorkOrder(order,newStart,duration,allowConflict,newDate){
   const note=document.getElementById("load-status");
   const day=newDate||order.scheduled_date;
@@ -645,6 +1140,7 @@ function draw(){
   if(view==="timeline"&&state.mode==="day"){
     data=data.filter(order=>order.scheduled_date===iso(state.day));
   }
+  if(view==="gantt"){drawGantt(data);return;}
   if(!data.length){content.append(element("p",view==="timeline"&&state.mode==="day"?labels.noDay:labels.noPeriod,"empty"));return;}
   if(view==="list"){drawGrid(data);return;}
   if(view==="timeline"){drawTimeline(data);return;}

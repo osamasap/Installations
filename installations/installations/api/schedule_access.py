@@ -115,6 +115,8 @@ def calendar_events(from_date, to_date):
     each row carries the Work Order's customer, status, scheduled
     date/times and team. An unscheduled Work Order shows on its
     creation date, 09:00-10:00, the same default the Map uses.
+    The Resource Gantt view also reads the customer address, service
+    name, job type and notes for its details popup.
     """
     from frappe.utils import add_days, get_datetime, getdate
 
@@ -131,7 +133,7 @@ def calendar_events(from_date, to_date):
     rows = frappe.get_all(
         "Installation Work Order",
         filters=filters,
-        fields=["name", "customer", "status", "scheduled_date", "scheduled_start_time", "scheduled_end_time", "creation"],
+        fields=["name", "customer", "customer_address", "service_item_name", "installation_job_type", "notes", "status", "scheduled_date", "scheduled_start_time", "scheduled_end_time", "creation"],
         order_by="scheduled_date asc, name asc",
     )
     if not rows:
@@ -188,6 +190,10 @@ def calendar_events(from_date, to_date):
                 "name": row.name,
                 "work_order": row.name,
                 "customer": row.customer,
+                "customer_address": row.customer_address or "",
+                "service_item_name": row.service_item_name or "",
+                "installation_job_type": row.installation_job_type or "",
+                "notes": row.notes or "",
                 "scheduled_date": str(day),
                 "scheduled_start_time": start_time,
                 "scheduled_end_time": end_time,
