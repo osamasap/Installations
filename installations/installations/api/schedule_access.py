@@ -387,6 +387,27 @@ _TECH_ALLOWED_PREFIXES = (
 )
 
 
+def _is_own_user_form(path, user):
+    """True when the path is the signed-in user's OWN User form.
+
+    A pure technician/driver (and a supervisor) may open their own
+    User form (/app/user/<own email>) to change their language, time
+    zone or password — the site default is Arabic, but each user may
+    switch if they want. They may NOT open the User list or any
+    other user's form. The User name IS the email, so compare the
+    last segment (URL-decoded) to the session user exactly.
+    """
+    if not user or user in ("Guest", "Administrator"):
+        return False
+    from urllib.parse import unquote
+
+    p = unquote(path or "").strip("/ ")
+    for prefix in ("app/user/", "desk/user/"):
+        if p.startswith(prefix):
+            return p[len(prefix):] == user
+    return False
+
+
 def _is_allowed_tech_path(path):
     """True when a pure technician/driver may open this (stripped) path.
 
@@ -496,9 +517,15 @@ def technician_desk_guard():
     if not req_path.startswith(("app/", "desk")):
         return
     if _is_pure_technician(user):
+        # Own User form is allowed (language / password change).
+        if _is_own_user_form(req_path, user):
+            return
         if not _is_allowed_tech_path(req_path):
             raise _DeskRedirect("/app/installation-work-order")
     elif _is_installations_supervisor(user):
+        # Own User form is allowed (language / password change).
+        if _is_own_user_form(req_path, user):
+            return
         if not _is_allowed_supervisor_path(req_path):
             raise _DeskRedirect("/installations/schedule")
 

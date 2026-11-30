@@ -64,8 +64,24 @@
 		return true;
 	}
 
+	function is_own_user_form(path) {
+		// Own User form only: /app/user/<own email> (or /desk/user/...).
+		// The User name IS the email. Compare the last segment
+		// (URL-decoded) to the session user exactly.
+		if (!window.frappe || !frappe.session) return false;
+		var user = frappe.session.user;
+		if (!user || user === "Guest" || user === "Administrator") return false;
+		var p = "";
+		try { p = decodeURIComponent(path || window.location.pathname || ""); } catch (e) { p = path || window.location.pathname || ""; }
+		p = p.replace(/^\/+|\/+$/g, "");
+		if (p.indexOf("app/user/") === 0) return p.slice("app/user/".length) === user;
+		if (p.indexOf("desk/user/") === 0) return p.slice("desk/user/".length) === user;
+		return false;
+	}
+
 	function is_allowed_tech_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;
@@ -78,6 +94,7 @@
 
 	function is_allowed_supervisor_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		if (p.indexOf("installations/") === 0) return true;
 		if (p.indexOf("app/installation-") === 0) return true;
