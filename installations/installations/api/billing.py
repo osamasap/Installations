@@ -20,14 +20,20 @@ def make_invoice(source_name):
         return invoice
 
     if work.sales_order:
-        from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
-
+        # A WO from a Sales Order: the SO items are invoiced through
+        # the Sales Order itself, so the WO invoice is ONLY the
+        # approved additional services (the difference) — never the
+        # SO items again (Osama, 2026-11-30). If there is no approved
+        # additional service, there is nothing to invoice from the
+        # WO and make_invoice throws below ("no remaining items");
+        # close with Close Without Invoice instead.
         order = frappe.get_doc("Sales Order", work.sales_order)
         order.check_permission("read")
-        invoice = (
-            make_sales_invoice(order.name) if order.per_billed < 100
-            else frappe.get_doc({"doctype": "Sales Invoice", "customer": work.customer, "company": order.company})
-        )
+        invoice = frappe.get_doc({
+            "doctype": "Sales Invoice",
+            "customer": work.customer,
+            "company": order.company,
+        })
     elif work.installation_job_type in ("External Installation", "External Maintenance"):
         if frappe.db.exists("Sales Invoice", {
             "custom_installation_work_order": work.name, "docstatus": 1,

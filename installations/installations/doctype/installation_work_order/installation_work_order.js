@@ -47,6 +47,16 @@ frappe.ui.form.on("Installation Work Order", {
 			frm.add_custom_button(__("Close"), () => {
 				apply_workflow_action(frm, "Close");
 			});
+			frm.add_custom_button(__("Close Without Invoice"), async () => {
+				// The flag lives in the Close tab, which is easy to miss,
+				// so this button ticks it and closes in one press (Osama,
+				// 2026-11-30). apply_workflow reloads the document from
+				// the database, discarding unsaved changes, so the flag
+				// is saved first and the workflow action runs after it.
+				frm.set_value("close_without_invoice", 1);
+				await frm.save();
+				apply_workflow_action(frm, "Close");
+			});
 		}
 		if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
 			frm.add_custom_button(__("Create Invoice Draft"), () => {
