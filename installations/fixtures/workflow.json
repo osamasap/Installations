@@ -4,7 +4,7 @@
   "doctype": "Workflow",
   "document_type": "Installation Work Order",
   "is_active": 1,
-  "modified": "2026-11-25 00:00:00.000000",
+  "modified": "2026-11-29 21:51:29.000000",
   "modified_by": "Administrator",
   "module": "Installations",
   "name": "Installation Work Order",
@@ -48,7 +48,7 @@
     "update_value": ""
    },
    {
-    "allow_edit": "System Manager",
+    "allow_edit": "Installation Manager",
     "doc_status": "0",
     "doctype": "Workflow Document State",
     "message": "",
@@ -255,6 +255,24 @@
     "doctype": "Workflow Transition",
     "next_state": "Cancelled",
     "state": "In Progress"
+   },
+   {
+    "action": "Reopen",
+    "allow_self_approval": 0,
+    "allowed": "Installation Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Closed"
+   },
+   {
+    "action": "Reopen",
+    "allow_self_approval": 0,
+    "allowed": "System Manager",
+    "condition": "",
+    "doctype": "Workflow Transition",
+    "next_state": "In Progress",
+    "state": "Closed"
    }
   ],
   "workflow_name": "Installation Work Order",
