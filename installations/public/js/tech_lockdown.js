@@ -106,7 +106,7 @@
 
 	function go_to_schedule() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/installations/schedule";
+		window.location.href = "/desk/installations";
 	}
 
 	function inject_css() {

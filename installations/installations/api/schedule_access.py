@@ -529,7 +529,7 @@ def technician_desk_guard():
         if _is_own_user_form(req_path, user):
             return
         if not _is_allowed_supervisor_path(req_path):
-            raise _DeskRedirect("/installations/schedule")
+            raise _DeskRedirect("/desk/installations")
 
 
 class _DeskRedirect(HTTPException):
@@ -582,10 +582,11 @@ def root_home_redirect(path):
 
     # Installations supervisor: Installations section only. Any other
     # page (another module, /desk itself, /app/<other doctype>)
-    # redirects to the Schedule, their home.
+    # redirects to the Installations workspace, their home (the
+    # workspace shows the sidebar; the www Schedule has none).
     if user != "Guest" and _is_installations_supervisor(user):
         if not _is_allowed_supervisor_path(path):
-            frappe.redirect("/installations/schedule")
+            frappe.redirect("/desk/installations")
         return resolve_path(path)
 
     if path.strip("/ ") in ("", "index") and user != "Guest":
@@ -614,7 +615,7 @@ def technician_home_page(user):
     if "Installation Technician" in roles and not _is_manager(user):
         return "/desk/installations/installation-work-order"
     if "Installation Manager" in roles and "System Manager" not in roles:
-        return "/installations/schedule"
+        return "/desk/installations"
     return None
 
 
