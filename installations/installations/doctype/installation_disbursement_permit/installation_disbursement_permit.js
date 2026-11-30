@@ -9,25 +9,19 @@ function refresh_total(frm) {
 
 function refresh_balance_warning(frm) {
 	// Warn the treasurer right on the form when the permit total is
-	// more than the funding cash account holds; submitting is blocked
-	// server-side, so this is the early visible signal. Only warn when
-	// a real request is on the permit (a row with an expense request
-	// picked) — the grid always shows one empty row, and a total of
-	// zero is not a shortfall. In Linked mode the funding account is
-	// the main treasury, so the message names it.
+	// more than the main treasury cash account holds; submitting is
+	// blocked server-side, so this is the early visible signal.
+	// Only warn when a real request is on the permit (a row with an
+	// expense request picked) — the grid always shows one empty row,
+	// and a total of zero is not a shortfall.
 	const total = flt(frm.doc.total_amount || 0);
 	const balance = flt(frm.doc.treasury_balance || 0);
 	const hasRequests = (frm.doc.requests || []).some((row) => row.expense_request);
 	if (frm.doc.docstatus === 0 && hasRequests && total > balance) {
-		const message = frm._disbursement_linked
-			? __(
-					"Main treasury balance is {0}, less than this permit total {1}. Fund the main treasury before submitting.",
-					[format_currency(balance), format_currency(total)]
-				)
-			: __(
-					"Installation treasury balance is {0}, less than this permit total {1}. Fund the treasury before submitting.",
-					[format_currency(balance), format_currency(total)]
-				);
+		const message = __(
+			"Main treasury balance is {0}, less than this permit total {1}. Fund the main treasury before submitting.",
+			[format_currency(balance), format_currency(total)]
+		);
 		frm.dashboard.set_headline(message);
 	} else if (frm.dashboard) {
 		frm.dashboard.clear_headline();
@@ -35,15 +29,13 @@ function refresh_balance_warning(frm) {
 }
 
 function refresh_treasury_balance(frm) {
-	// Show the live balance of the cash account this permit will
-	// disburse from (installation cash in Separate mode, main
-	// treasury in Linked mode) next to the total, so the treasurer
+	// Show the live balance of the main treasury cash account this
+	// permit will disburse from next to the total, so the treasurer
 	// sees it before saving or submitting.
 	frappe.call({
 		method: "installations.installations.api.installation_treasury.get_disbursement_cash_balance",
 		callback: (r) => {
 			if (r.message) {
-				frm._disbursement_linked = !!r.message.linked;
 				frm.set_value("treasury_balance", flt(r.message.balance, 2));
 				refresh_balance_warning(frm);
 			}

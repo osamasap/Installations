@@ -39,7 +39,7 @@ frappe.ui.form.on("Installation Settings", {
                 frm.set_query("installation_cost_center", () => ({ filters: {
                         company: frm.doc.company || "", is_group: 0, disabled: 0,
                 } }));
-                for (const field of ["installation_cash_account", "main_cash_account"]) {
+                for (const field of ["main_cash_account"]) {
                         frm.set_query(field, () => ({ filters: {
                                 company: frm.doc.company || "", account_type: "Cash", is_group: 0, disabled: 0,
                         } }));

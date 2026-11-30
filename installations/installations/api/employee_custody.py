@@ -41,12 +41,16 @@ def create_employee_custody_account(employee):
     if not company:
         frappe.throw(_("Set the employee's company first."))
     # Parent: the Cash In Hand group that already holds the
-    # installation custody accounts for this company, else any Cash
-    # group for the company.
+    # per-technician custody accounts for this company (e.g. the
+    # 1113-1116 accounts under 1100), else any Cash group for the
+    # company. The shared installation cash account 1111 is gone
+    # (Osama, 2026-11-30) and must not be used as the parent source.
     parent = None
-    shared = frappe.db.get_single_value("Installation Settings", "installation_cash_account")
-    if shared:
-        parent = frappe.db.get_value("Account", shared, "parent_account")
+    member_account = frappe.db.get_value(
+        "Installation Team Member", {"custody_account": ["is", "set"]}, "custody_account"
+    )
+    if member_account:
+        parent = frappe.db.get_value("Account", member_account, "parent_account")
         if parent:
             parent_company = frappe.db.get_value("Account", parent, "company")
             if parent_company != company:

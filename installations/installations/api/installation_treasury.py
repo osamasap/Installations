@@ -13,17 +13,17 @@ import frappe
 from frappe import _
 from frappe.utils import flt
 
-from installations.installations.doctype.installation_settings.installation_settings import get_installation_settings
-
 
 def custody_account_for(collector, company=None):
     """Cash custody account for one collector (technician/driver).
 
     The member's own custody account when one is linked on their
     Installation Team Member record, else the linked Employee's
-    custody account (one person, one account), else the shared
-    installation cash account from Installation Settings. Cash
-    receipts settle into this account.
+    custody account (one person, one account). There is NO shared
+    department fallback any more: the shared Installation Treasury
+    account 1111 was closed out (Osama, 2026-11-30) and custody is
+    per technician only. A collector with no linked custody account
+    cannot record a collection until one is linked for them.
     """
     account = frappe.db.get_value("Installation Team Member", collector, "custody_account")
     if account:
@@ -33,11 +33,10 @@ def custody_account_for(collector, company=None):
         account = frappe.db.get_value("Employee", employee, "custody_account")
         if account:
             return account
-    if company:
-        settings = get_installation_settings(company)
-        if settings:
-            return settings.installation_cash_account
-    return frappe.db.get_single_value("Installation Settings", "installation_cash_account")
+    member_name = frappe.db.get_value("Installation Team Member", collector, "member_name") or collector
+    frappe.throw(
+        _("Link a custody account for {0} before recording a collection.").format(member_name)
+    )
 
 
 def account_balance(account):
@@ -51,15 +50,10 @@ def account_balance(account):
 
 @frappe.whitelist()
 def get_disbursement_cash_balance():
-    """Balance of the cash account a Disbursement Permit will pay
-    from (installation cash in Separate mode, main treasury cash in
-    Linked mode), plus whether the mode is Linked, so the permit
-    form shows the right balance and warning."""
+    """Balance of the main treasury cash account a Disbursement
+    Permit will pay from, so the permit form shows the right
+    balance and warning."""
     from installations.installations.api.expense_requests import disbursement_cash_account
 
     settings = frappe.get_cached_doc("Installation Settings")
-    linked = bool(settings) and (settings.get("treasury_mode") or "Separate") == "Linked"
-    return {
-        "balance": account_balance(disbursement_cash_account(settings)),
-        "linked": linked,
-    }
+    return {"balance": account_balance(disbursement_cash_account(settings))}

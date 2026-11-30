@@ -36,18 +36,20 @@ class InstallationSettings(Document):
         self.validate_treasury_accounts()
 
     def validate_treasury_accounts(self):
-        accounts = (self.installation_cash_account, self.main_cash_account)
-        if not any(accounts):
+        # Only the main treasury cash account is validated now: the
+        # shared installation cash account 1111 was closed out and
+        # the Separate/Linked treasury mode removed (Osama,
+        # 2026-11-30). Disbursements pay straight from the main
+        # treasury; custody is per technician.
+        account = self.main_cash_account
+        if not account:
             return
-        if not all(accounts) or accounts[0] == accounts[1]:
-            frappe.throw(_("Choose two different cash accounts for installation custody and the main treasury."))
-        currency = frappe.db.get_value("Company",self.company,"default_currency")
-        for account in accounts:
-            values=frappe.db.get_value("Account",account,
-                ["company","is_group","disabled","account_type","account_currency"],as_dict=True)
-            if (not values or values.company!=self.company or values.is_group or values.disabled
-                    or values.account_type!="Cash" or values.account_currency!=currency):
-                frappe.throw(_("Use active cash accounts in the company currency for both treasury accounts."))
+        currency = frappe.db.get_value("Company", self.company, "default_currency")
+        values = frappe.db.get_value("Account", account,
+            ["company", "is_group", "disabled", "account_type", "account_currency"], as_dict=True)
+        if (not values or values.company != self.company or values.is_group or values.disabled
+                or values.account_type != "Cash" or values.account_currency != currency):
+            frappe.throw(_("Use an active cash account in the company currency for the main treasury."))
 
 
     def validate_accounts(self):

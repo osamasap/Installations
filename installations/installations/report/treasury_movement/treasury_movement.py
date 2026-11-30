@@ -175,8 +175,9 @@ def execute(filters=None):
             as_dict=False,
         ):
             credit_account[parent] = acc
+    # Disbursements are paid from the main treasury cash account
+    # only (the shared installation cash account 1111 is gone).
     treasury_accounts = {
-        frappe.db.get_single_value("Installation Settings", "installation_cash_account"),
         frappe.db.get_single_value("Installation Settings", "main_cash_account"),
     } - {None}
     for row in disbursements:
@@ -198,79 +199,6 @@ def execute(filters=None):
                 "amount_out": flt(row.amount),
             }
         )
-
-    # 4) Funding transfers in: submitted Contra Entry Journal Entries
-    # that move cash from the main treasury into the installation
-    # custody account (debit installation cash, credit main cash).
-    # One row into custody and one row out of main cash per entry.
-    # (The reverse direction is a deposit, handled above.) Funding
-    # transfers have no collector or work order, so they are only
-    # shown when neither filter is set. Funding is a Separate-mode
-    # concept only (Osama, 2026-11-27): in Linked mode the
-    # disbursement comes straight from the main treasury, so there
-    # is no installation treasury to fund — the section is skipped.
-    if not collector and not work_order:
-        mode = frappe.db.get_single_value("Installation Settings", "treasury_mode") or "Separate"
-        if mode == "Linked":
-            funding = []
-        else:
-            inst_acct = frappe.db.get_single_value(
-                "Installation Settings", "installation_cash_account"
-            )
-            main_acct = frappe.db.get_single_value(
-                "Installation Settings", "main_cash_account"
-            )
-            if inst_acct and main_acct and inst_acct != main_acct:
-                funding = frappe.db.sql(
-                    """
-                    SELECT je.name AS journal_entry, je.posting_date AS posting_date,
-                        SUM(d.debit) AS amount
-                    FROM `tabJournal Entry` je
-                    JOIN `tabJournal Entry Account` d
-                        ON d.parent = je.name AND d.parenttype = 'Journal Entry'
-                        AND d.account = %(installation)s AND d.debit > 0
-                    JOIN `tabJournal Entry Account` c
-                        ON c.parent = je.name AND c.parenttype = 'Journal Entry'
-                        AND c.account = %(main)s AND c.credit > 0
-                    WHERE je.docstatus = 1 AND je.voucher_type = 'Contra Entry'
-                        AND NOT EXISTS (
-                            SELECT 1 FROM `tabInstallation Treasury Receipt` tr
-                            WHERE tr.parent = je.name AND tr.parenttype = 'Journal Entry'
-                        )
-                    GROUP BY je.name, je.posting_date
-                    """,
-                    {"installation": inst_acct, "main": main_acct},
-                    as_dict=True,
-                )
-                for row in funding:
-                    if not account or account == inst_acct:
-                        rows.append(
-                            {
-                                "date": row.posting_date,
-                                "account": inst_acct,
-                                "kind": 3,
-                                "movement": _("Funding Transfer"),
-                                "reference": row.journal_entry,
-                                "collector": None,
-                                "work_order": None,
-                                "amount_in": flt(row.amount),
-                                "amount_out": 0,
-                            }
-                        )
-                    if not account or account == main_acct:
-                        rows.append(
-                            {
-                                "date": row.posting_date,
-                                "account": main_acct,
-                                "kind": 3,
-                                "movement": _("Funding Transfer"),
-                                "reference": row.journal_entry,
-                                "collector": None,
-                                "work_order": None,
-                                "amount_in": 0,
-                                "amount_out": flt(row.amount),
-                            }
-                        )
 
     # Opening balance per account: net of the same movements before
     # the From date (same account/collector/work-order filters).

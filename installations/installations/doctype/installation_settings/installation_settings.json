@@ -93,32 +93,11 @@
    "description": "Reference for other installation expenses."
   },
   {
-   "fieldname": "treasury_section",
-   "label": "Installation Treasury",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "installation_cash_account",
-   "label": "Installation Cash Custody Account",
-   "fieldtype": "Link",
-   "options": "Account",
-   "permlevel": 1
-  },
-  {
    "fieldname": "main_cash_account",
    "label": "Main Treasury Cash Account",
    "fieldtype": "Link",
    "options": "Account",
    "permlevel": 1
-  },
-  {
-   "fieldname": "treasury_mode",
-   "label": "Installation Treasury Mode",
-   "fieldtype": "Select",
-   "options": "Separate\nLinked",
-   "default": "Separate",
-   "permlevel": 1,
-   "description": "Separate: disbursements are paid from the installation cash account and checked against its balance. Linked: disbursements are paid straight from the main treasury cash account and checked against its balance."
   },
   {
    "fieldname": "map_section",
@@ -159,10 +138,7 @@
   "commission_expense_account",
   "transport_expense_account",
   "other_expense_account",
-  "treasury_section",
-  "installation_cash_account",
   "main_cash_account",
-  "treasury_mode",
   "map_section",
   "map_coverage",
   "map_tiles_last_updated",

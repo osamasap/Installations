@@ -129,16 +129,15 @@ def review(request_name, decision, notes=None):
 
 
 def disbursement_cash_account(settings=None):
-    """Cash account a disbursement is paid from. Separate mode pays
-    from the installation cash account; Linked mode pays straight
-    from the main treasury cash account. Defaults to Separate when
-    the setting is not set (older settings rows)."""
+    """Cash account a disbursement is paid from: always the main
+    treasury cash account. The Separate/Linked treasury mode and
+    the shared installation cash account 1111 were removed
+    (Osama, 2026-11-30); disbursements come straight from the
+    main treasury."""
     settings = settings or frappe.get_cached_doc("Installation Settings")
     if not settings:
         return None
-    if (settings.get("treasury_mode") or "Separate") == "Linked":
-        return settings.main_cash_account
-    return settings.installation_cash_account
+    return settings.main_cash_account
 
 
 def posting_accounts(request):
@@ -153,9 +152,7 @@ def posting_accounts(request):
         frappe.throw(_("Set the installation cost center before disbursement."))
     cash = disbursement_cash_account(settings)
     if not cash:
-        if settings and (settings.get("treasury_mode") or "Separate") == "Linked":
-            frappe.throw(_("Set the main treasury cash account in Installation Settings."))
-        frappe.throw(_("Set the installation cash account in Installation Settings."))
+        frappe.throw(_("Set the main treasury cash account in Installation Settings."))
     return expense, center, cash
 
 
