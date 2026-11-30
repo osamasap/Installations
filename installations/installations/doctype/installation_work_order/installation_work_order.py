@@ -239,6 +239,54 @@ class InstallationWorkOrder(Document):
 
 	def on_update(self):
 		self.sync_collection_payment_entries()
+		self.create_close_draft_entries()
+
+	def create_close_draft_entries(self):
+		"""When the order closes, make a draft receipt Payment Entry
+		directly for any collection that does not have one yet (Osama,
+		2026-11-30). The approval/close is not linked to the money:
+		the draft goes from the customer to the collector's custody
+		account, and Accounts reviews and submits it afterwards.
+
+		Only runs on the transition TO Closed. Direct Collections
+		rows already get their draft voucher from
+		sync_collection_payment_entries; this covers the Field
+		Receipt rows (mirrored in the tab), which settle through the
+		receipt and otherwise have no voucher until the cashier
+		settles them by hand. A receipt that already has a voucher,
+		or a non-cash receipt with no configured default account,
+		is left alone (the failure is logged, never blocks the
+		close).
+		"""
+		if self.status != "Closed":
+			return
+		previous = self.get_doc_before_save()
+		if previous and previous.get("status") == "Closed":
+			return
+		from installations.installations.doctype.installation_field_receipt.installation_field_receipt import (
+			settle_receipt,
+		)
+
+		for receipt in frappe.get_all(
+			"Installation Field Receipt",
+			filters={"work_order": self.name, "docstatus": 0},
+			fields=["name", "payment_entry"],
+		):
+			if receipt.get("payment_entry"):
+				continue
+			try:
+				settle_receipt(receipt.name)
+			except Exception:
+				# The close must not be blocked by a money problem
+				# (e.g. a cheque mode with no default account) —
+				# Accounts sees the error and creates the voucher
+				# by hand from the receipt.
+				frappe.log_error(
+					"Close draft entry failed for receipt {0} on {1}".format(
+						receipt.name, self.name
+					),
+					"Installation Work Order close draft entry",
+				)
 
 	def sync_collection_payment_entries(self):
 		"""Create (or rebuild) the draft receipt Payment Entry for each
@@ -291,18 +339,21 @@ class InstallationWorkOrder(Document):
 
 	def validate_close_requirements(self):
 		"""Extra gates for closing (on top of approval, posted used
-		parts and the per-order zero custody balance, checked by the
+		parts and the per-order zero parts custody, checked by the
 		caller).
 
 		- A submitted Sales Invoice must exist for the Work Order, unless
 		  a manager explicitly ticked Close Without Invoice.
-		- No unsettled draft Field Receipt may remain: money the collector
-		  still holds must be settled before the order closes.
-		- Financial custody: every submitted Field Receipt must have its
-		  settlement Payment Entry submitted, and every cash receipt
-		  must also have its cash deposited to the main treasury
-		  (submitted treasury Journal Entry). No money may still sit
-		  with the collector or in the custody cash account.
+		- The money is NOT a close gate (Osama, 2026-11-30): the
+		  approval/close is not linked to the money being supplied.
+		  When the order closes, a draft receipt Payment Entry is
+		  created directly for any unsettled collection (see
+		  create_close_draft_entries, called from on_update) — from
+		  the customer to the collector's custody account — and
+		  Accounts reviews and submits it afterwards. So a draft
+		  Field Receipt, a Collections row whose voucher is still a
+		  draft, or cash not yet deposited to the main treasury does
+		  NOT block closing.
 		"""
 		if not self.get("close_without_invoice"):
 			has_invoice = frappe.db.exists(
@@ -324,56 +375,6 @@ class InstallationWorkOrder(Document):
 						"or tick Close Without Invoice, before closing."
 					)
 				)
-		unsettled = frappe.get_all(
-			"Installation Field Receipt",
-			filters={"work_order": self.name, "docstatus": 0},
-			limit_page_length=1,
-		)
-		if unsettled:
-			frappe.throw(
-				_("Settle the draft field receipts for this work order before closing.")
-			)
-		# Collections tab: every row's receipt Payment Entry must be
-		# submitted (approved by Accounts) before the order closes —
-		# a draft voucher means money was recorded but not approved.
-		for row in self.get("collections") or []:
-			if not row.payment_entry:
-				frappe.throw(
-					_("Approve the receipt entries for this work order's collections before closing.")
-				)
-			pe_status = frappe.db.get_value("Payment Entry", row.payment_entry, "docstatus")
-			if pe_status != 1:
-				frappe.throw(
-					_("Approve the receipt entries for this work order's collections before closing.")
-				)
-		# Financial custody gate: submitted receipts must be fully
-		# settled into the custody account, and cash must be deposited
-		# to the main treasury. Cancelled receipts (docstatus 2) are
-		# ignored. Non-cash receipts need no treasury deposit — a
-		# submitted Payment Entry is enough for them.
-		receipts = frappe.get_all(
-			"Installation Field Receipt",
-			filters={"work_order": self.name, "docstatus": 1},
-			fields=["name", "payment_entry", "custody_cash_account", "treasury_entry"],
-		)
-		for receipt in receipts:
-			if not receipt.get("payment_entry") or frappe.db.get_value(
-				"Payment Entry", receipt.payment_entry, "docstatus"
-			) != 1:
-				frappe.throw(
-					_("Submit the settlement payment for receipt {0} before closing.").format(
-						receipt.name
-					)
-				)
-			if receipt.get("custody_cash_account"):
-				if not receipt.get("treasury_entry") or frappe.db.get_value(
-					"Journal Entry", receipt.treasury_entry, "docstatus"
-				) != 1:
-					frappe.throw(
-						_(
-							"Deposit the collected cash to the main treasury before closing (receipt {0})."
-						).format(receipt.name)
-					)
 
 	def validate_used_parts(self):
 		"""Each used part must be available in THIS work order's own
