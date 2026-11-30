@@ -11,6 +11,7 @@
 """
 
 import frappe
+from werkzeug.exceptions import HTTPException
 
 
 MANAGER_ROLES = ("System Manager", "Installation Manager")
@@ -406,12 +407,17 @@ def technician_desk_guard():
     assets, login/logout and the Work Order routes themselves are
     never redirected, so legitimate backend requests keep working.
 
-    MUST raise a werkzeug HTTPException (Found, 302), NOT
-    frappe.redirect(): frappe.redirect() raises frappe.exceptions.
-    Redirect, a plain Exception, which the app's except-block sends
-    to handle_exception() and renders as a "301: uncaught exception"
-    error page. A werkzeug Found IS an HTTPException, so the app
-    returns a proper redirect response instead.
+    MUST raise a werkzeug HTTPException, NOT frappe.redirect():
+    frappe.redirect() raises frappe.exceptions.Redirect, a plain
+    Exception, which the app's except-block sends to
+    handle_exception() and renders as a "301: uncaught exception"
+    error page. And werkzeug.exceptions.Found does NOT exist in this
+    Werkzeug version (removed; only the redirect() helper remains),
+    so importing it raises ImportError and breaks EVERY Desk page
+    with a 500. The fix is a tiny local HTTPException subclass whose
+    get_response() returns a 302 redirect Response — the app's
+    except-block calls get_response() on any HTTPException, so the
+    browser gets a proper redirect instead of an error page.
     """
     user = frappe.session.user
     if user == "Guest" or not _is_pure_technician(user):
@@ -419,9 +425,27 @@ def technician_desk_guard():
     # Only page loads to Desk routes; never touch API/asset requests.
     req_path = (frappe.request.path or "").strip("/")
     if req_path.startswith(("app/", "desk")) and not _is_allowed_tech_path(req_path):
-        from werkzeug.exceptions import Found
+        raise _DeskRedirect("/app/installation-work-order")
 
-        raise Found("/app/installation-work-order")
+
+class _DeskRedirect(HTTPException):
+    """302 redirect usable from a before_request hook.
+
+    A minimal werkzeug HTTPException: the app's except-block calls
+    get_response() on it and returns the redirect Response. Only
+    used by technician_desk_guard().
+    """
+
+    code = 302
+
+    def __init__(self, location):
+        super().__init__()
+        self.location = location
+
+    def get_response(self, environ=None):
+        from werkzeug.wrappers import Response
+
+        return Response("", status=self.code, headers={"Location": self.location})
 
 
 def root_home_redirect(path):
