@@ -104,6 +104,8 @@
 		if (p.indexOf("app/report/") === 0) return true;
 		if (p === "desk/installations") return true;
 		if (p.indexOf("desk/installations/") === 0) return true;
+		if (p === "app/installations") return true;
+		if (p.indexOf("app/installations/") === 0) return true;
 		if (p === "desk/installation-work-order") return true;
 		if (p.indexOf("desk/installation-work-order/") === 0) return true;
 		return false;

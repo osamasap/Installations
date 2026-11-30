@@ -452,12 +452,14 @@ _SUPERVISOR_ALLOWED_PATHS = (
     "desk/installations",
     "desk/installation-work-order",
     "desk/installations/installation-work-order",
+    "app/installations",
     "app/installation-work-order",
     "app/dashboard-view/Installations",
 )
 _SUPERVISOR_ALLOWED_PREFIXES = (
     "installations/",
     "app/installation-",
+    "app/installations/",
     "app/dashboard-view/Installations/",
     "app/query-report/",
     "app/report/",
