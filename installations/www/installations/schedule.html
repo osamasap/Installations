@@ -11,11 +11,33 @@ a{color:#126b5d}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1
 button{transition:transform .08s ease,filter .15s ease;touch-action:manipulation}
 button:hover{filter:brightness(.96)}
 button:active{transform:scale(.96);filter:brightness(.88)}
-.timeline{display:grid;gap:10px}.lane{border-inline-start:4px solid #468d89;padding-inline-start:9px}
 .grid-table{overflow:auto;background:white;border:1px solid #cadbe0;border-radius:8px}.grid-table table{border-collapse:collapse;width:100%;min-width:540px;text-align:start}
 .grid-table td,.grid-table th{padding:7px 9px;text-align:start;border-block-end:1px solid #dbe6ec}
-.track{background:#e8eff3;height:10px;border-radius:8px;position:relative;margin:.4rem 0}.track>span{height:100%;position:absolute;background:#249280;border-radius:8px}
-.can-drag .track>span{cursor:ew-resize;touch-action:none}
+/* Team Timeline as a time ruler (Osama, 2026-11-30): one row per team
+   member, an hour ruler across the top, each work order a bar
+   positioned by its start/end time. Frappe style: white, light
+   borders, standard status colours. The ruler and the bars share one
+   time scale (insetInlineStart, so it reads correctly in RTL too). */
+.gantt{background:#fff;border:1px solid #cadbe0;border-radius:8px;overflow:auto}
+.gantt-inner{min-width:860px}
+.gantt-row{display:flex;align-items:stretch;border-block-start:1px solid #e5e7eb}
+.gantt-row:first-child{border-block-start:0}
+.gantt-member{flex:none;width:190px;padding:12px 14px;font-weight:700;border-inline-end:1px solid #e5e7eb;overflow-wrap:anywhere}
+.gantt-member small{display:block;font-weight:400;color:#486475;font-size:12px}
+.gantt-ruler{flex:1;position:relative;height:34px;background:#f8fafc}
+.gantt-ruler span{position:absolute;top:8px;font-size:12px;font-weight:700;color:#486475;padding-inline-start:4px;white-space:nowrap}
+.gantt-track{flex:1;position:relative;min-height:58px}
+.gantt-line{position:absolute;top:0;bottom:0;width:1px;background:#e5e7eb}
+.gantt-bar{position:absolute;top:12px;height:34px;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:700;color:#fff;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;text-decoration:none;display:block}
+.gantt-bar:hover{filter:brightness(.96)}
+.gantt-bar.status-open,.gantt-bar.status-assigned{background:#2563eb}
+.gantt-bar.status-in-progress{background:#ea580c}
+.gantt-bar.status-done,.gantt-bar.status-closed{background:#16a34a}
+.gantt-bar.status-cancelled{background:#9ca3af}
+.gantt-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#486475;margin-top:10px}
+.gantt-legend span{display:inline-flex;align-items:center;gap:6px}
+.gantt-legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.can-drag .gantt-bar{cursor:ew-resize;touch-action:none}
 .empty{padding:10px;color:#486475}
 #load-status{margin:0}
 #load-status:empty{display:none}
@@ -200,6 +222,7 @@ const labels={
   moveFailed:{{ _("Could not move the work order") | tojson }},
   workOrders:{{ _("work order(s)") | tojson }},
   acUnits:{{ _("air conditioners") | tojson }},
+  team:{{ _("Team") | tojson }},
   showUnlocated:{{ _("Show work orders without a location") | tojson }},
   unlocatedSuffix:{{ _("work order(s) without location") | tojson }},
   mapLoadFailed:{{ _("Failed to load work orders") | tojson }}
@@ -550,43 +573,6 @@ function drawGrid(data){
 }
 function timeMinutes(value){const [h,m]=value.split(":").map(Number);return 60*h+m;}
 function minutesToTime(minutes){return String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");}
-function addDuration(item,order){
-  if(!order.scheduled_start_time||!order.scheduled_end_time)return;
-  const start=timeMinutes(order.scheduled_start_time), end=timeMinutes(order.scheduled_end_time);
-  if(end<=start)return;
-  const track=element("div",null,"track"),bar=element("span");
-  track.setAttribute("aria-hidden","true");
-  bar.style.insetInlineStart=start/14.4+"%";bar.style.width=(end-start)/14.4+"%";
-  track.append(bar);item.append(track);
-  if(isManager)bindTimeDrag(track,bar,order,start,end-start);
-}
-// Managers drag the duration bar sideways on the Team Timeline to move a
-// work order to another time the same day (snapped to 15 minutes). The
-// server checks for double-bookings and the move is confirmed first when
-// a team member is already booked at the new time.
-function bindTimeDrag(track,bar,order,startMin,duration){
-  let dragging=false, dragX=0, dragStart=startMin, moved=0;
-  bar.addEventListener("pointerdown",e=>{
-    e.preventDefault();bar.setPointerCapture(e.pointerId);
-    dragging=true;dragX=e.clientX;dragStart=startMin;moved=startMin;
-  });
-  bar.addEventListener("pointermove",e=>{
-    if(!dragging)return;
-    const width=track.getBoundingClientRect().width||1;
-    const next=Math.round((dragStart+(e.clientX-dragX)/width*1440)/15)*15;
-    moved=Math.max(0,Math.min(1440-duration,next));
-    bar.style.insetInlineStart=moved/14.4+"%";
-  });
-  bar.addEventListener("pointerup",()=>{
-    if(!dragging)return;
-    dragging=false;
-    if(moved===startMin){bar.style.insetInlineStart=startMin/14.4+"%";return;}
-    rescheduleWorkOrder(order,moved,duration,false);
-  });
-  bar.addEventListener("pointercancel",()=>{
-    dragging=false;bar.style.insetInlineStart=startMin/14.4+"%";
-  });
-}
 async function rescheduleWorkOrder(order,newStart,duration,allowConflict){
   const note=document.getElementById("load-status");
   const startsOn=order.scheduled_date+" "+minutesToTime(newStart)+":00";
@@ -660,27 +646,111 @@ function draw(){
   }
   if(!data.length){content.append(element("p",view==="timeline"&&state.mode==="day"?labels.noDay:labels.noPeriod,"empty"));return;}
   if(view==="list"){drawGrid(data);return;}
+  if(view==="timeline"){drawTimeline(data);return;}
+}
+
+// Team Timeline as a time ruler (Osama, 2026-11-30): one row per team
+// member, an hour ruler across the top (08:00-18:00, extended when an
+// order falls outside it), each work order a bar positioned by its
+// start/end time and coloured by status. Clicking a bar opens the
+// work order; a manager drags a bar sideways to move it (snapped to
+// 15 minutes, same server check as before).
+function drawTimeline(data){
   const grouped=new Map();
   for(const order of data){
     const members=order.team.length?order.team:[{id:"",name:labels.unassigned}];
     for(const member of members){
-      if(!grouped.has(member.id))grouped.set(member.id,{name:member.name||member.id,orders:[]});
+      if(!grouped.has(member.id))grouped.set(member.id,{name:member.name||member.id,role:member.role||"",orders:[]});
       grouped.get(member.id).orders.push(order);
     }
   }
-  const lanes=element("div",null,"timeline");
-  for(const {name,orders} of grouped.values()){
-    const lane=element("section",null,"lane");
-    lane.append(element("h2",name));
-    const list=element("div",null,"list");
-    for(const order of orders){
-      const item=card(order);
-      if(view==="timeline")addDuration(item,order);
-      list.append(item);
+  let lo=480, hi=1080;
+  for(const order of data){
+    if(order.scheduled_start_time&&order.scheduled_end_time){
+      const s=timeMinutes(order.scheduled_start_time), e=timeMinutes(order.scheduled_end_time);
+      if(e>s){lo=Math.min(lo,Math.floor(s/60)*60);hi=Math.max(hi,Math.ceil(e/60)*60);}
     }
-    lane.append(list);lanes.append(lane);
   }
-  content.append(lanes);
+  const span=hi-lo;
+  const pos=min=>Math.max(0,Math.min(100,(min-lo)/span*100));
+  const statusClass=status=>"status-"+String(status||"").toLowerCase().replace(/[^a-z]+/g,"-").replace(/^-|-$/g,"");
+  const gantt=element("div",null,"gantt"), inner=element("div",null,"gantt-inner");
+  gantt.append(inner);
+  const head=element("div",null,"gantt-row");
+  head.append(element("div",labels.team,"gantt-member"));
+  const ruler=element("div",null,"gantt-ruler");
+  for(let h=lo;h<=hi;h+=60){
+    const tick=element("span",minutesToTime(h));
+    tick.style.insetInlineStart=pos(h)+"%";
+    ruler.append(tick);
+  }
+  head.append(ruler);inner.append(head);
+  for(const {name,role,orders} of grouped.values()){
+    const row=element("div",null,"gantt-row");
+    const member=element("div",null,"gantt-member");
+    member.append(document.createTextNode(name));
+    if(role)member.append(element("small",labels[role]||role));
+    row.append(member);
+    const track=element("div",null,"gantt-track");
+    for(let h=lo;h<=hi;h+=60){
+      const line=element("div",null,"gantt-line");
+      line.style.insetInlineStart=pos(h)+"%";
+      track.append(line);
+    }
+    for(const order of orders){
+      if(!order.scheduled_start_time||!order.scheduled_end_time)continue;
+      const start=timeMinutes(order.scheduled_start_time), end=timeMinutes(order.scheduled_end_time);
+      if(end<=start)continue;
+      const s=Math.max(lo,start), e=Math.min(hi,end);
+      if(e<=s)continue;
+      const bar=element("a",order.work_order+" · "+(order.customer||""),"gantt-bar "+statusClass(order.status));
+      bar.href="/app/installation-work-order/"+encodeURIComponent(order.work_order);
+      bar.title=[order.work_order,order.customer||"",[order.scheduled_start_time,order.scheduled_end_time].filter(Boolean).join(" – "),(labels[order.status]||order.status)].filter(Boolean).join(" · ");
+      bar.style.insetInlineStart=pos(s)+"%";
+      bar.style.width=Math.max(2,pos(e)-pos(s))+"%";
+      track.append(bar);
+      if(isManager)bindGanttDrag(track,bar,order,start,end-start,lo,span);
+    }
+    row.append(track);inner.append(row);
+  }
+  content.append(gantt);
+  const legend=element("div",null,"gantt-legend");
+  for(const [color,labelKey] of [["#ea580c","In Progress"],["#16a34a","Done - Pending Approval"],["#2563eb","Open"],["#16a34a","Closed"]]){
+    const item=element("span"), dot=element("i");
+    dot.style.background=color;
+    item.append(dot,document.createTextNode(labels[labelKey]||labelKey));
+    legend.append(item);
+  }
+  content.append(legend);
+}
+
+// Managers drag a timeline bar sideways to move a work order to
+// another time the same day (snapped to 15 minutes). The track spans
+// lo..lo+span minutes; the server checks for double-bookings and the
+// move is confirmed first when a team member is already booked.
+function bindGanttDrag(track,bar,order,startMin,duration,lo,span){
+  let dragging=false, dragX=0, dragStart=startMin, moved=0;
+  const place=min=>{bar.style.insetInlineStart=Math.max(0,Math.min(100,(min-lo)/span*100))+"%";};
+  bar.addEventListener("pointerdown",e=>{
+    e.preventDefault();bar.setPointerCapture(e.pointerId);
+    dragging=true;dragX=e.clientX;dragStart=startMin;moved=startMin;
+  });
+  bar.addEventListener("pointermove",e=>{
+    if(!dragging)return;
+    const width=track.getBoundingClientRect().width||1;
+    const next=Math.round((dragStart+(e.clientX-dragX)/width*span)/15)*15;
+    moved=Math.max(lo,Math.min(lo+span-duration,next));
+    place(moved);
+  });
+  bar.addEventListener("pointerup",()=>{
+    if(!dragging)return;
+    dragging=false;
+    if(moved===startMin){place(startMin);return;}
+    rescheduleWorkOrder(order,moved,duration,false);
+  });
+  bar.addEventListener("pointercancel",()=>{
+    dragging=false;place(startMin);
+  });
 }
 async function load() {
   const r=effectiveRange();
