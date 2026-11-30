@@ -319,7 +319,12 @@ override_doctype_dashboards = {
 
 # Request Events
 # ----------------
-# before_request = ["installations.utils.before_request"]
+# Technician/driver navigation lockdown (2026-11-30): catches Desk
+# routes (/app/..., /desk...) that bypass the website_path_resolver
+# hook. Redirects a pure technician/driver from any Desk page other
+# than the Work Order list/form back to the list. API calls, assets
+# and login/logout are never redirected.
+before_request = ["installations.installations.api.schedule_access.technician_desk_guard"]
 # after_request = ["installations.utils.after_request"]
 
 # Job Events

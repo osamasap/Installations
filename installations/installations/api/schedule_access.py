@@ -380,13 +380,39 @@ _TECH_ALLOWED_PREFIXES = (
 
 
 def _is_allowed_tech_path(path):
-    """True when a pure technician/driver may open this (stripped) path."""
+    """True when a pure technician/driver may open this (stripped) path.
+
+    NOTE: the root ("" / "index") is deliberately NOT allowed — a pure
+    technician hitting the root is redirected to the Work Order list
+    (their home), not shown the blank Desktop.
+    """
     p = path.strip("/ ")
-    if p in ("", "index", "login", "logout", "api"):
+    if p in ("login", "logout", "api"):
         return True
     if p in _TECH_ALLOWED_PATHS:
         return True
     return p.startswith(_TECH_ALLOWED_PREFIXES)
+
+
+def technician_desk_guard():
+    """Server-side guard for Desk routes, run as a `before_request` hook.
+
+    The `website_path_resolver` hook only intercepts website (www)
+    pages — Desk routes (/app/..., /desk...) bypass it, so a direct
+    URL such as /app/user opened the Users page for a technician.
+    This hook catches every request: when a pure technician/driver
+    loads a Desk page that is not the Work Order list/form, redirect
+    them back to the Work Order list. API calls (/api/...), static
+    assets, login/logout and the Work Order routes themselves are
+    never redirected, so legitimate backend requests keep working.
+    """
+    user = frappe.session.user
+    if user == "Guest" or not _is_pure_technician(user):
+        return
+    # Only page loads to Desk routes; never touch API/asset requests.
+    req_path = (frappe.request.path or "").strip("/")
+    if req_path.startswith(("app/", "desk")) and not _is_allowed_tech_path(req_path):
+        frappe.redirect("/app/installation-work-order")
 
 
 def root_home_redirect(path):

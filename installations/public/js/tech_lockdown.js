@@ -126,11 +126,33 @@
 		}
 	}
 
-	// Run once the Desk is ready, and again on every route change
-	// (the Desk is a single-page app; the body class must survive it).
+	// Run once the Desk is ready. `app_include_js` files load in the
+	// <head> BEFORE frappe.session/frappe.user are populated, so an
+	// early init() sees no user and silently does nothing. Wait until
+	// the session and roles are actually available, retrying briefly,
+	// then apply the lockdown and the route guard.
+	function init_when_ready(tries) {
+		tries = tries || 0;
+		var ready =
+			window.frappe &&
+			frappe.session &&
+			frappe.session.user &&
+			frappe.user &&
+			typeof frappe.user.has_role === "function";
+		if (ready) {
+			apply_lockdown();
+			install_route_guard();
+			return;
+		}
+		if (tries < 50) {
+			setTimeout(function () {
+				init_when_ready(tries + 1);
+			}, 200);
+		}
+	}
+
 	function init() {
-		apply_lockdown();
-		install_route_guard();
+		init_when_ready(0);
 	}
 
 	if (document.readyState === "loading") {
@@ -138,10 +160,11 @@
 	} else {
 		init();
 	}
-	// The Desk boots after this file loads; re-run once it is ready.
-	if (window.frappe) {
-		frappe.after_ajax ? frappe.after_ajax(init) : setTimeout(init, 500);
+	// frappe.ready fires once the Desk boot finishes; use it when
+	// available, and fall back to the retry loop above.
+	if (window.frappe && typeof frappe.ready === "function") {
+		frappe.ready(init);
 	} else {
-		setTimeout(init, 500);
+		setTimeout(init, 300);
 	}
 })();
