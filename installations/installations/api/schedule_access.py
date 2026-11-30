@@ -369,10 +369,17 @@ def _is_pure_technician(user):
 _TECH_ALLOWED_PATHS = (
     "app/installation-work-order",
     "desk/installations/installation-work-order",
+    # The Desk ALSO serves the Work Order list at /desk/<doctype>
+    # (without the workspace segment) — the URL Firefox normalises
+    # to. Without this the guard redirects /app/... -> /desk/... ->
+    # /app/... in an infinite loop ("The page isn't redirecting
+    # properly", 2026-11-30).
+    "desk/installation-work-order",
 )
 _TECH_ALLOWED_PREFIXES = (
     "app/installation-work-order/",
     "desk/installations/installation-work-order/",
+    "desk/installation-work-order/",
     "api/",
     "assets/",
     "files/",
