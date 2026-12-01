@@ -86,20 +86,55 @@ def installation_count_for(work):
 def visit_summary(work):
     installation_count = installation_count_for(work)
 
-    receipts = frappe.get_all("Installation Field Receipt",
-        filters={"work_order": work.name, "docstatus": ["<", 2]},
+    # The received amount is the total of the Collections tab rows
+    # (Osama, 2026-12-01): every collection from the customer is a
+    # row there, whatever the payment mode. Field Receipts are only a
+    # legacy mirror — a row recorded through record_collection has no
+    # receipt at all, so summing receipts showed 0 on orders like
+    # WO-2026-00053 even though the money was collected.
+    rows = work.get("collections") or []
+    received = sum(flt(row.amount) for row in rows)
+    receipt_names = [row.field_receipt for row in rows if row.field_receipt]
+    # Legacy orphan receipts: a Field Receipt with no mirroring
+    # Collections row (its row was deleted, or the receipt was made
+    # standalone in the old flow). It is still money collected from
+    # the customer, so it counts once here — never double-counted,
+    # because mirrored receipts are already in the rows above
+    # (WO-2026-00014: IFR-2026-00001, 250, has no row).
+    orphans = frappe.get_all("Installation Field Receipt",
+        filters={"work_order": work.name, "docstatus": ["<", 2],
+                 "name": ["not in", receipt_names]} if receipt_names else
+                {"work_order": work.name, "docstatus": ["<", 2]},
         fields=["amount", "docstatus", "payment_entry"])
-    received = sum(flt(row.amount) for row in receipts)
-    unsettled = sum(flt(row.amount) for row in receipts if row.docstatus == 0)
-    # Collected but not yet deposited/settled: a receipt counts as settled
-    # only when it is submitted AND its settlement Payment Entry is
-    # submitted. Everything else (a draft receipt, or a receipt whose
-    # payment is still a draft) is money the collector still holds.
-    pe_names = [row.payment_entry for row in receipts if row.docstatus == 1 and row.payment_entry]
+    received += sum(flt(row.amount) for row in orphans)
+    # Collected but not yet deposited/settled: a row counts as settled
+    # only when its receipt Payment Entry is submitted. Cash sits in
+    # the collector's custody (submitted custody Journal Entry) until
+    # it is deposited, so a cash row counts as not deposited; a
+    # non-cash row counts once Accounts submits its draft receipt.
+    # A row mirrored from a legacy Field Receipt settles through the
+    # receipt instead (submitted receipt with a submitted Payment
+    # Entry). Unsettled is the same total: money already collected
+    # but not yet applied to the invoice, so the amount still to
+    # collect is reduced by it (a submitted receipt Payment Entry
+    # already reduces the invoice outstanding, so it is not
+    # subtracted twice).
+    pe_names = [row.payment_entry for row in rows if row.payment_entry]
+    pe_names += [row.payment_entry for row in orphans if row.payment_entry]
     submitted_pes = set(frappe.get_all("Payment Entry",
         filters={"name": ["in", pe_names], "docstatus": 1}, pluck="name")) if pe_names else set()
-    not_deposited = sum(flt(row.amount) for row in receipts
+    settled_receipts = set(frappe.get_all("Installation Field Receipt",
+        filters={"name": ["in", receipt_names], "docstatus": 1,
+                 "payment_entry": ["in", list(submitted_pes)]},
+        pluck="name")) if receipt_names and submitted_pes else set()
+    def _is_settled(row):
+        if row.field_receipt:
+            return row.field_receipt in settled_receipts
+        return row.payment_entry in submitted_pes
+    not_deposited = sum(flt(row.amount) for row in rows if not _is_settled(row))
+    not_deposited += sum(flt(row.amount) for row in orphans
         if not (row.docstatus == 1 and row.payment_entry in submitted_pes))
+    unsettled = not_deposited
     names = set(frappe.get_all("Sales Invoice",
         filters={"custom_installation_work_order": work.name, "docstatus": 1, "is_return": 0},
         pluck="name"))

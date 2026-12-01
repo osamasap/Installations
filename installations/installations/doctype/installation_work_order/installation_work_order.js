@@ -37,8 +37,15 @@ frappe.ui.form.on("Installation Work Order", {
 				// apply_workflow reloads the document from the database,
 				// discarding unsaved changes, so the approval reset is
 				// saved first and the workflow action runs after it.
+				// Only save when the form is actually dirty: frm.save()
+				// with no changes never settles its promise (Frappe's
+				// save.js "No changes" path never calls the callback),
+				// so awaiting it here would hang the button forever
+				// and the workflow action would never run.
 				frm.set_value("work_approved", 0);
-				await frm.save();
+				if (frm.is_dirty()) {
+					await frm.save();
+				}
 				apply_workflow_action(frm, "Return Work");
 			});
 		}
@@ -52,8 +59,12 @@ frappe.ui.form.on("Installation Work Order", {
 				// 2026-11-30). apply_workflow reloads the document from
 				// the database, discarding unsaved changes, so the flag
 				// is saved first and the workflow action runs after it.
+				// Only save when the form is actually dirty (see Return
+				// Work above): frm.save() with no changes never settles.
 				frm.set_value("close_without_invoice", 1);
-				await frm.save();
+				if (frm.is_dirty()) {
+					await frm.save();
+				}
 				apply_workflow_action(frm, "Close");
 			});
 		}
