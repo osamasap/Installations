@@ -146,6 +146,19 @@
 			"body.supervisor-locked .dock { display: none !important; }",
 "#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-logout:hover { background: #4c2270; }",
+			// Notification bell next to the Logout button (technician
+			// only, Osama 2026-12-01). Both lockdown files inject the
+			// same "tech-lockdown-css" id, so this MUST stay identical
+			// to tech_lockdown.js — whichever file injects first wins,
+			// and the bell (created by tech_lockdown.js) needs these
+			// rules to be positioned and coloured. Without them the
+			// bell is an unstyled static button at the bottom of the
+			// page (seen 2026-12-01: "مش موجوده").
+			"#tech-lockdown-bell { position: fixed; top: 10px; z-index: 1050; padding: 6px 10px; line-height: 0; color: #6c7680; background: #fff; border: 1px solid #d1d8dd; border-radius: 6px; cursor: pointer; }",
+			"#tech-lockdown-bell:hover { background: #f5f7fa; }",
+			"#tech-lockdown-bell.has-unread { color: #d92d20; background: #fef3f2; border-color: #d92d20; }",
+			"#tech-lockdown-bell .tech-bell-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }",
+			"#tech-lockdown-notif-dropdown { position: fixed; top: 48px; right: 12px; z-index: 1051; width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; background: #fff; border: 1px solid #d1d8dd; border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 14px 16px; }",
 		].join("\n");
 		var style = document.createElement("style");
 		style.id = "tech-lockdown-css";

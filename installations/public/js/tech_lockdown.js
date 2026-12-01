@@ -199,10 +199,19 @@
 		unread = Number(unread) || 0;
 		badge.textContent = unread > 99 ? "99+" : String(unread);
 		badge.style.display = unread > 0 ? "" : "none";
+		// The colours are set inline as well as by the .has-unread
+		// class: the bell must look right even if the injected
+		// stylesheet is the stale one (see the CSS note above).
 		if (unread > 0) {
 			bell.classList.add("has-unread");
+			bell.style.color = "#d92d20";
+			bell.style.background = "#fef3f2";
+			bell.style.borderColor = "#d92d20";
 		} else {
 			bell.classList.remove("has-unread");
+			bell.style.color = "#6c7680";
+			bell.style.background = "#fff";
+			bell.style.borderColor = "#d1d8dd";
 		}
 	}
 
@@ -258,6 +267,21 @@
 				}
 				var dd = document.createElement("div");
 				dd.id = "tech-lockdown-notif-dropdown";
+				// Critical layout inline (same reason as the bell):
+				// the dropdown must open in the right place even if
+				// the injected stylesheet is stale.
+				dd.style.position = "fixed";
+				dd.style.top = "48px";
+				dd.style.right = "12px";
+				dd.style.zIndex = "1051";
+				dd.style.width = "min(360px, calc(100vw - 24px))";
+				dd.style.maxHeight = "60vh";
+				dd.style.overflowY = "auto";
+				dd.style.background = "#fff";
+				dd.style.border = "1px solid #d1d8dd";
+				dd.style.borderRadius = "10px";
+				dd.style.boxShadow = "0 8px 24px rgba(16,24,40,.18)";
+				dd.style.padding = "14px 16px";
 				dd.innerHTML = html;
 				dd.addEventListener("click", function (e) {
 					var mark_all = e.target.closest(".tech-notif-mark-all");
@@ -306,7 +330,21 @@
 		bell.id = "tech-lockdown-bell";
 		bell.type = "button";
 		bell.title = __("Notifications");
-		bell.innerHTML = BELL_SVG + '<span class="tech-bell-badge" style="display:none">0</span>';
+		// Critical layout/appearance inline: the bell must sit next
+		// to Logout and look like a button even if the injected
+		// stylesheet is the stale one (the list lockdown file injects
+		// the same style id and can win the race).
+		bell.style.position = "fixed";
+		bell.style.top = "10px";
+		bell.style.zIndex = "1050";
+		bell.style.padding = "6px 10px";
+		bell.style.lineHeight = "0";
+		bell.style.color = "#6c7680";
+		bell.style.background = "#fff";
+		bell.style.border = "1px solid #d1d8dd";
+		bell.style.borderRadius = "6px";
+		bell.style.cursor = "pointer";
+		bell.innerHTML = BELL_SVG + '<span class="tech-bell-badge" style="display:none;position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;border:2px solid #fff;background:#d92d20;color:#fff;font-size:11px;font-weight:700;line-height:14px;text-align:center">0</span>';
 		bell.addEventListener("click", function (e) {
 			e.stopPropagation();
 			var dd = document.getElementById("tech-lockdown-notif-dropdown");
