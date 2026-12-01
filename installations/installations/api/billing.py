@@ -50,14 +50,16 @@ def make_invoice(source_name):
     else:
         frappe.throw(_("Set the work order type before billing."))
 
-    # Only manually added, customer-approved services are invoiced
-    # here. Rows from the Sales Order (source "Sales Order") are already
-    # on the order's own invoice — invoicing them again would charge
-    # the customer twice for the same service.
+    # Only manually added services are invoiced here. Rows from the
+    # Sales Order (source "Sales Order") are already on the order's own
+    # invoice — invoicing them again would charge the customer twice
+    # for the same service. A manual service the supervisor added with
+    # a price is invoiced (Osama, 2026-12-01) — the supervisor entering
+    # it with a price is the approval.
     for row in work.get("additional_services", []):
         if row.get("source") == "Sales Order":
             continue
-        if row.customer_approved and not frappe.db.exists("Sales Invoice Item", {
+        if not frappe.db.exists("Sales Invoice Item", {
             "custom_installation_service_row": row.name, "docstatus": 1,
         }):
             invoice.append("items", {
@@ -71,7 +73,7 @@ def make_invoice(source_name):
     invoice.update_stock = 0
     invoice.run_method("set_missing_values")
     approved = {row.name: row for row in work.additional_services
-                if row.customer_approved and row.get("source") != "Sales Order"}
+                if row.get("source") != "Sales Order"}
     for item in invoice.items:
         service = approved.get(item.get("custom_installation_service_row"))
         if service and service.currency:
@@ -102,7 +104,7 @@ def validate_invoice(doc, method=None):
         }, "name", for_update=True):
             frappe.throw(_("This external work order already has a submitted invoice."))
     approved = {row.name: row for row in work.get("additional_services", [])
-                if row.customer_approved and row.get("source") != "Sales Order"}
+                if row.get("source") != "Sales Order"}
     used = set()
     for item in doc.items:
         if (not doc.update_stock and not item.sales_order

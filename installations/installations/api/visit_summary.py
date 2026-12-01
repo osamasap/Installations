@@ -65,15 +65,19 @@ def set_services_totals(work):
 
 
 def uninvoiced_manual_services_total(work):
-    """Customer-approved manual services not yet on a submitted invoice.
+    """Manual services not yet on a submitted invoice.
 
     These are extra money the customer owes on top of the order, so they
     increase the amount to collect. A row already invoiced (a submitted
     Sales Invoice Item points at it) is excluded, so it is never counted
-    twice — the invoice outstanding already carries it."""
+    twice — the invoice outstanding already carries it. The supervisor
+    adding a manual service with a price is the approval (Osama,
+    2026-12-01) — the Customer Approved checkbox is kept as a record,
+    it does not gate the amount, because a priced service the supervisor
+    entered is money the customer owes."""
     total = 0
     for row in work.get("additional_services") or []:
-        if not row.get("customer_approved") or row.get("source") == "Sales Order":
+        if row.get("source") == "Sales Order":
             continue
         if frappe.db.exists(
             "Sales Invoice Item",

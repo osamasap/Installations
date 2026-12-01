@@ -42,7 +42,9 @@
    "fieldname": "customer_approved",
    "label": "Customer Approved",
    "fieldtype": "Check",
-   "idx": 4
+   "idx": 4,
+   "in_list_view": 1,
+   "columns": 1
   },
   {
    "fieldname": "approval_reference",
