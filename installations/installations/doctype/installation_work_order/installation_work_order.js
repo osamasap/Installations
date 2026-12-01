@@ -643,24 +643,36 @@ function ensure_location_compact(frm) {
 			// Hide the Geolocation field's "Location" label — it sits
 			// between the link input and the map.
 			'[data-fieldname="location"] .control-label { display: none !important; }',
-			// Separator between the team and the location (Osama,
-			// 2026-12-01): a divider line above the location input so
-			// the location block reads as its own section, apart from
-			// the team table. The link field is forced to span the full
-			// row width, otherwise the divider only covers the field's
-			// own (narrower) column instead of the whole form width.
-			'[data-fieldname="location_link"].frappe-control { grid-column: 1 / -1 !important; border-top: 1px solid #d1d8dd !important; padding-top: 16px !important; margin-top: 16px !important; }',
-			// Gap between the link input and the map (Osama, 2026-12-01):
-			// the input stuck right against the map looked bad, so the
-			// map sits clearly below the input with a visible gap. The
-			// frame that grouped them as one box is gone.
-			// No space below the map (Osama, 2026-12-01): the distance
-			// from the map down to Save is 0.
-			'[data-fieldname="location"].frappe-control { margin-top: 24px !important; margin-bottom: 0 !important; padding-bottom: 0 !important; }',
+			// The divider between team and location is the Section Break
+			// section_break_location in the doctype (full-width by
+			// nature), so no CSS border is needed on the link field.
+			'[data-fieldname="location_link"].frappe-control { grid-column: 1 / -1 !important; margin-top: 0 !important; margin-bottom: 0 !important; padding-bottom: 0 !important; }',
+			// No gap between the English hint and the map (Osama,
+			// 2026-12-01): the map sits directly under the hint text
+			// whose last words are "on save" — distance 0. Pulled up
+			// 20px (25px clipped the bottom of "on save").
+			'[data-fieldname="location"].frappe-control { margin-top: -20px !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }',
 			'[data-fieldname="notes"].frappe-control { margin-top: 0 !important; padding-top: 0 !important; }',
 		].join("\n");
 		document.head.appendChild(style);
 	}
+}
+
+// Distinctive section labels (Osama, 2026-12-01): the main labels on
+// the Supervisor tab — Location link, Team, Services, Customer, Job
+// Type — are bold, slightly larger and coloured so each block stands out.
+function ensure_distinct_labels() {
+	if (document.getElementById("inst-distinct-labels")) return;
+	const style = document.createElement("style");
+	style.id = "inst-distinct-labels";
+	style.textContent = [
+		'[data-fieldname="location_link"] .control-label,',
+		'[data-fieldname="team"] .control-label,',
+		'[data-fieldname="additional_services"] .control-label,',
+		'[data-fieldname="customer"] .control-label,',
+		'[data-fieldname="installation_job_type"] .control-label { font-weight: 700 !important; font-size: 15px !important; color: #1a5fb4 !important; }',
+	].join("\n");
+	document.head.appendChild(style);
 }
 
 // Services shown in the What to Do tab, under the bundle components
@@ -728,6 +740,7 @@ function render_visit_summary(frm) {
 	ensure_work_done_compact();
 	ensure_services_table_style();
 	ensure_location_compact(frm);
+	ensure_distinct_labels();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
 	// Notes (Osama, 2026-12-01): first shrunk to a quarter, then doubled
