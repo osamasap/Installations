@@ -44,6 +44,30 @@ def _service_item_for(doc):
     return INSTALLATION_SERVICE_ITEM
 
 
+def _service_rows_for(doc):
+    """The Work Order's Services table rows from the Sales Order: the
+    non-stock items in the Services group, as read-only rows (source
+    "Sales Order"). Their rate is the Sales Order rate (manual price),
+    so the price list never overwrites it on save."""
+    rows = []
+    for row in doc.items:
+        item = frappe.db.get_value(
+            "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
+        )
+        if item and item.item_group == "Services" and not item.is_stock_item:
+            rows.append(
+                {
+                    "service_item": row.item_code,
+                    "qty": row.qty,
+                    "unit_rate": row.rate,
+                    "line_amount": row.amount,
+                    "manual_price": 1,
+                    "source": "Sales Order",
+                }
+            )
+    return rows
+
+
 def _so_location(doc):
     """The Work Order location from the Sales Order's Installation Location.
 
@@ -108,6 +132,7 @@ def _build_work_order_doc(doc):
         "location": location,
         "location_link": so_link,
         "sales_items": sales_items(doc),
+        "additional_services": _service_rows_for(doc),
         "bundle_components": [
             {
                 "bundle_item": row.parent_item,

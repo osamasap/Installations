@@ -100,6 +100,7 @@ frappe.ui.form.on("Installation Work Order", {
 		frm.set_df_property("team", "read_only", !supervisor || ["Done - Pending Approval", "Closed", "Cancelled"].includes(frm.doc.status));
 		frm.set_df_property("work_approved", "read_only", !supervisor);
 		configure_collections_grid(frm);
+		update_services_totals(frm);
 		try {
 			render_visit_summary(frm);
 		} catch (e) {
@@ -147,6 +148,13 @@ frappe.ui.form.on("Installation Work Order", {
 	// may re-render the map, dropping the marker listener).
 	location(frm) {
 		bind_location_pin_navigation(frm);
+	},
+	// The Services table totals update live as rows are added or removed.
+	additional_services_add(frm) {
+		update_services_totals(frm);
+	},
+	additional_services_remove(frm) {
+		update_services_totals(frm);
 	},
 });
 
@@ -758,12 +766,31 @@ function update_additional_service_total(cdt, cdn) {
         return frappe.model.set_value(cdt, cdn, "line_amount", flt(row.qty) * flt(row.unit_rate));
 }
 
+// Services table totals (Osama, 2026-12-01): the total of all services
+// and the manual part (not from the Sales Order), shown live under the
+// table as the supervisor adds services. The server recomputes the same
+// totals on save (set_services_totals), so this is the live display,
+// not the only source. Values are only written when they changed, so
+// calling this on refresh never marks the form dirty.
+function update_services_totals(frm) {
+	if (!frm.fields_dict.services_total) return;
+	let total = 0;
+	let manual = 0;
+	for (const row of frm.doc.additional_services || []) {
+		const amount = flt(row.line_amount);
+		total += amount;
+		if (row.source !== "Sales Order") manual += amount;
+	}
+	if (flt(frm.doc.services_total) !== total) frm.set_value("services_total", total);
+	if (flt(frm.doc.manual_services_total) !== manual) frm.set_value("manual_services_total", manual);
+}
+
 frappe.ui.form.on("Installation Additional Service", {
         qty(frm, cdt, cdn) {
-                return update_additional_service_total(cdt, cdn);
+                return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
         },
         unit_rate(frm, cdt, cdn) {
-                return update_additional_service_total(cdt, cdn);
+                return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
         },
         async service_item(frm, cdt, cdn) {
                 const row = locals[cdt][cdn];
@@ -778,6 +805,7 @@ frappe.ui.form.on("Installation Additional Service", {
                         unit_rate: response.message.rate ?? 0,
                         currency: response.message.currency,
                 });
+                update_services_totals(frm);
         },
 });
 

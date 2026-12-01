@@ -13,7 +13,20 @@
    "options": "Item",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 3
+   "columns": 3,
+   "read_only_depends_on": "eval:doc.source=='Sales Order'",
+   "idx": 1
+  },
+  {
+   "fieldname": "source",
+   "label": "Source",
+   "fieldtype": "Select",
+   "options": "Sales Order\nManual",
+   "default": "Manual",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "idx": 2
   },
   {
    "fieldname": "qty",
@@ -21,17 +34,21 @@
    "fieldtype": "Float",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "read_only_depends_on": "eval:doc.source=='Sales Order'",
+   "idx": 3
   },
   {
    "fieldname": "customer_approved",
    "label": "Customer Approved",
-   "fieldtype": "Check"
+   "fieldtype": "Check",
+   "idx": 4
   },
   {
    "fieldname": "approval_reference",
    "label": "Approval Reference",
-   "fieldtype": "Small Text"
+   "fieldtype": "Small Text",
+   "idx": 5
   },
   {
    "fieldname": "unit_rate",
@@ -40,7 +57,9 @@
    "options": "currency",
    "in_list_view": 1,
    "columns": 2,
-   "permlevel": 1
+   "permlevel": 1,
+   "read_only_depends_on": "eval:doc.source=='Sales Order'",
+   "idx": 6
   },
   {
    "fieldname": "line_amount",
@@ -50,12 +69,14 @@
    "read_only": 1,
    "in_list_view": 1,
    "columns": 2,
-   "permlevel": 1
+   "permlevel": 1,
+   "idx": 7
   },
   {
    "fieldname": "manual_price",
    "label": "Manual Price",
-   "fieldtype": "Check"
+   "fieldtype": "Check",
+   "idx": 8
   },
   {
    "fieldname": "currency",
@@ -63,26 +84,29 @@
    "fieldtype": "Link",
    "options": "Currency",
    "hidden": 1,
-   "read_only": 1
+   "read_only": 1,
+   "idx": 9
   },
   {
    "fieldname": "notes",
    "label": "Notes",
    "fieldtype": "Small Text",
    "in_list_view": 1,
-   "columns": 2
+   "columns": 2,
+   "idx": 10
   }
  ],
  "field_order": [
   "service_item",
+  "source",
   "qty",
+  "customer_approved",
+  "approval_reference",
   "unit_rate",
   "line_amount",
   "manual_price",
   "currency",
-  "notes",
-  "customer_approved",
-  "approval_reference"
+  "notes"
  ],
  "permissions": []
 }

@@ -72,13 +72,15 @@ class InstallationWorkOrder(Document):
 			)
 			if not (reopening and is_manager):
 				frappe.throw(_("A closed or cancelled work order cannot be changed."))
+		self.sync_service_item_from_services()
 		self.validate_service_scope()
 		from installations.installations.api.job_costing import set_order_costing
 
 		set_order_costing(self)
-		from installations.installations.api.visit_summary import update_service_prices
+		from installations.installations.api.visit_summary import update_service_prices, set_services_totals
 
 		update_service_prices(self)
+		set_services_totals(self)
 		self.set_service_item_name()
 		self.apply_technician_defaults()
 		self.auto_schedule_end_time()
@@ -458,6 +460,20 @@ class InstallationWorkOrder(Document):
 				frappe.throw(_("Enter a positive quantity in additional service row {0}.").format(row.idx))
 			if row.customer_approved and not (row.approval_reference or "").strip():
 				frappe.throw(_("Record customer approval for additional service row {0}.").format(row.idx))
+
+	def sync_service_item_from_services(self):
+		"""The single service item is hidden from the form (the Services
+		table is the source of truth now, Osama 2026-12-01). Keep it in
+		sync so billing and validation — which still read it — keep
+		working. For a Sales Order order it is already set from the
+		Sales Order; for an external order it comes from the first
+		Services row, so the supervisor picks the service by adding a
+		row instead of a separate field."""
+		if self.get("service_item"):
+			return
+		rows = self.get("additional_services") or []
+		if rows and rows[0].get("service_item"):
+			self.service_item = rows[0].service_item
 
 	def set_service_item_name(self):
 		# Show the service item by its name, not its code. fetch_from covers

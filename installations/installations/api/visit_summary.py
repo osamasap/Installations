@@ -51,6 +51,39 @@ def update_service_prices(work):
         row.line_amount = flt(flt(row.unit_rate) * flt(row.qty), row.precision("line_amount"))
 
 
+def set_services_totals(work):
+    """Total of the Services table and the manual (not from the Sales
+    Order) part, shown under the table on the Supervisor tab (Osama,
+    2026-12-01). The Services table holds both the order's services
+    (read-only rows, source "Sales Order") and the manually added
+    services; only the manual part is extra money on top of the order."""
+    rows = work.get("additional_services") or []
+    work.services_total = sum(flt(row.line_amount) for row in rows)
+    work.manual_services_total = sum(
+        flt(row.line_amount) for row in rows if row.get("source") != "Sales Order"
+    )
+
+
+def uninvoiced_manual_services_total(work):
+    """Customer-approved manual services not yet on a submitted invoice.
+
+    These are extra money the customer owes on top of the order, so they
+    increase the amount to collect. A row already invoiced (a submitted
+    Sales Invoice Item points at it) is excluded, so it is never counted
+    twice — the invoice outstanding already carries it."""
+    total = 0
+    for row in work.get("additional_services") or []:
+        if not row.get("customer_approved") or row.get("source") == "Sales Order":
+            continue
+        if frappe.db.exists(
+            "Sales Invoice Item",
+            {"custom_installation_service_row": row.name, "docstatus": 1},
+        ):
+            continue
+        total += flt(row.line_amount)
+    return total
+
+
 def installation_count_for(work):
     """Number of AC units to install on a Work Order (the same count the
     banner and the map show). Override wins; else the qty of sales items
@@ -147,12 +180,19 @@ def visit_summary(work):
     invoices = frappe.get_all("Sales Invoice", filters={"name": ["in", list(names)],
         "docstatus": 1, "is_return": 0, "customer": work.customer, "currency": currency},
         fields=["outstanding_amount"]) if names else []
+    # Manually added services (Osama, 2026-12-01) increase the amount
+    # to collect: they are extra money on top of the order, so they are
+    # added to the amount due until they are invoiced (then the invoice
+    # outstanding carries them and they drop out of this addition).
+    manual_extra = uninvoiced_manual_services_total(work)
     if invoices:
-        due = sum(flt(row.outstanding_amount) for row in invoices) - unsettled
+        due = sum(flt(row.outstanding_amount) for row in invoices) - unsettled + manual_extra
         basis = "Submitted invoices"
     elif work.get("collection_target_set"):
-        due = flt(work.collection_target) - received
+        due = flt(work.collection_target) - received + manual_extra
         basis = "Collection target"
+    elif manual_extra:
+        due, basis = manual_extra, "Additional services"
     else:
         # No submitted invoice and no collection target: do not fall back
         # to the Sales Order total. The order value is only an estimate
