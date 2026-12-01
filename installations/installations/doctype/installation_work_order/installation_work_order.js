@@ -631,9 +631,10 @@ function ensure_services_table_style() {
 }
 
 // Location link + map (Osama, 2026-12-01): no "Location" label between
-// the link input and the map, the two stuck together, and the link's
-// hint above the textbox instead of below it (Frappe renders the
-// description below the input by default, so it is moved in the DOM).
+// the link input and the map, and a clear gap from the input down to
+// the map. The Arabic label ("رابط الموقع") stays above the textbox
+// and the English hint stays below it (Frappe's default position —
+// it was moved above once, then moved back).
 function ensure_location_compact(frm) {
 	if (!document.getElementById("inst-location-compact")) {
 		const style = document.createElement("style");
@@ -642,22 +643,23 @@ function ensure_location_compact(frm) {
 			// Hide the Geolocation field's "Location" label — it sits
 			// between the link input and the map.
 			'[data-fieldname="location"] .control-label { display: none !important; }',
+			// Separator between the team and the location (Osama,
+			// 2026-12-01): a divider line above the location input so
+			// the location block reads as its own section, apart from
+			// the team table. The link field is forced to span the full
+			// row width, otherwise the divider only covers the field's
+			// own (narrower) column instead of the whole form width.
+			'[data-fieldname="location_link"].frappe-control { grid-column: 1 / -1 !important; border-top: 1px solid #d1d8dd !important; padding-top: 16px !important; margin-top: 16px !important; }',
 			// Gap between the link input and the map (Osama, 2026-12-01):
 			// the input stuck right against the map looked bad, so the
 			// map sits clearly below the input with a visible gap. The
 			// frame that grouped them as one box is gone.
-			'[data-fieldname="location"].frappe-control { margin-top: 24px !important; }',
+			// No space below the map (Osama, 2026-12-01): the distance
+			// from the map down to Save is 0.
+			'[data-fieldname="location"].frappe-control { margin-top: 24px !important; margin-bottom: 0 !important; padding-bottom: 0 !important; }',
+			'[data-fieldname="notes"].frappe-control { margin-top: 0 !important; padding-top: 0 !important; }',
 		].join("\n");
 		document.head.appendChild(style);
-	}
-	const link = frm.fields_dict.location_link;
-	if (link && link.$wrapper) {
-		const help = link.$wrapper.find(".help-box, .description").first();
-		const input = link.$wrapper.find(".control-input").first();
-		if (help.length && input.length) {
-			// insertBefore is a no-op when the hint is already there.
-			help.insertBefore(input);
-		}
 	}
 }
 
