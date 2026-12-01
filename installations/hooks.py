@@ -200,6 +200,13 @@ doc_events = {
 	"Sales Order": {
 		"on_submit": "installations.installations.api.sales_order.create_work_order",
 		"on_cancel": "installations.installations.api.sales_order.cancel_work_orders"
+	},
+	"Payment Entry": {
+		# The receipt of the money is approved when Accounts submits
+		# the receipt Payment Entry (Osama, 2026-12-01) — the hook
+		# notifies the work-order crew; payments with no installation
+		# work order are ignored inside the handler.
+		"on_submit": "installations.installations.api.technician_notifications.notify_money_receipt_approved",
 	}
 }
 

@@ -225,7 +225,41 @@ class InstallationWorkOrder(Document):
 		self.sync_collection_payment_entries()
 		self.create_close_draft_entries()
 		self.create_finish_work_vouchers()
+		# Before auto-assign: the team-add on an Open order is not a
+		# reassignment yet (the assignment notification fires when the
+		# order actually becomes Assigned, in the second on_update from
+		# apply_workflow) — see notify_team_changes().
+		self.notify_team_changes()
 		self.auto_assign_on_team_save()
+
+	def notify_team_changes(self):
+		"""Notify the crew when an order is assigned to them or
+		reassigned (Osama, 2026-12-01): the notification panel above
+		the cash card on the Work Order list shows it to the
+		technician. A fresh assignment (status just became Assigned)
+		notifies the whole crew; a team change on an already-assigned
+		order notifies only the newly added members. Adding a team to
+		an Open order notifies nobody yet — the assignment itself is
+		the event."""
+		previous = self.get_doc_before_save()
+		prev_members = team_member_ids(previous) if previous else set()
+		prev_status = previous.get("status") if previous else None
+		new_members = team_member_ids(self)
+		if self.status == "Assigned" and prev_status != "Assigned":
+			targets = new_members
+			subject = _("New work order assigned to you: {0}").format(self.name)
+		elif self.status != "Open" and (new_members - prev_members):
+			targets = new_members - prev_members
+			subject = _("Work order reassigned to you: {0}").format(self.name)
+		else:
+			return
+		if not targets:
+			return
+		from installations.installations.api.technician_notifications import (
+			notify_members,
+		)
+
+		notify_members(targets, subject, self.name, exclude_user=frappe.session.user)
 
 	def auto_assign_on_team_save(self):
 		"""Save assigns the order (Osama, 2026-12-01): the Assign button

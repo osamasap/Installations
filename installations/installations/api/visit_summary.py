@@ -252,6 +252,21 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
     })
     new_row = work.get("collections")[-1]
     work.save(ignore_permissions=True)
+    # Payment received (Osama, 2026-12-01): notify the order's crew —
+    # the notification panel above the cash card shows it. The person
+    # who recorded it is not notified of their own action.
+    from installations.installations.api.technician_notifications import (
+        _fmt_amount,
+        notify_team,
+    )
+
+    notify_team(
+        work,
+        _("Payment of {0} received on work order {1}").format(
+            _fmt_amount(amount), work.name
+        ),
+        exclude_user=frappe.session.user,
+    )
     return {"payment_entry": None, "journal_entry": None, "summary": visit_summary(work),
             "collection_row": {
                 "name": new_row.name, "collector": new_row.collector,
