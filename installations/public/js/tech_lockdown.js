@@ -131,6 +131,17 @@
 			"body.supervisor-locked .dock { display: none !important; }",
 "#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-logout:hover { background: #4c2270; }",
+			// Notification bell next to the Logout button (technician
+			// only, Osama 2026-12-01): the panel above the cash card
+			// took too much space, so the notifications live here.
+			// `right` is set from JS (it sits left of the Logout
+			// button, whose width depends on the language).
+			"#tech-lockdown-bell { position: fixed; top: 10px; z-index: 1050; padding: 6px 10px; line-height: 0; color: #6c7680; background: #fff; border: 1px solid #d1d8dd; border-radius: 6px; cursor: pointer; }",
+			"#tech-lockdown-bell:hover { background: #f5f7fa; }",
+			// New notifications: the bell takes the alert colour.
+			"#tech-lockdown-bell.has-unread { color: #d92d20; background: #fef3f2; border-color: #d92d20; }",
+			"#tech-lockdown-bell .tech-bell-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }",
+			"#tech-lockdown-notif-dropdown { position: fixed; top: 48px; right: 12px; z-index: 1051; width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; background: #fff; border: 1px solid #d1d8dd; border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 14px 16px; }",
 		].join("\n");
 		var style = document.createElement("style");
 		style.id = "tech-lockdown-css";
@@ -155,11 +166,185 @@
 		document.body.appendChild(btn);
 	}
 
+	// Notification bell next to the Logout button (pure technicians
+	// only, Osama 2026-12-01). The panel above the cash card took too
+	// much space, so the bell is the whole UI: it shows the unread
+	// count on it and turns red while there are new notifications;
+	// opening it lists the notifications, and the technician can mark
+	// them read there (per notification, or all at once).
+	var BELL_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>';
+
+	function escape_html(s) {
+		return String(s == null ? "" : s)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+	}
+
+	function notification_time(creation) {
+		try {
+			if (window.frappe && frappe.datetime && frappe.datetime.comment_when) {
+				return frappe.datetime.comment_when(creation);
+			}
+		} catch (e) {}
+		return creation || "";
+	}
+
+	function set_bell_count(unread) {
+		var bell = document.getElementById("tech-lockdown-bell");
+		if (!bell) return;
+		var badge = bell.querySelector(".tech-bell-badge");
+		if (!badge) return;
+		unread = Number(unread) || 0;
+		badge.textContent = unread > 99 ? "99+" : String(unread);
+		badge.style.display = unread > 0 ? "" : "none";
+		if (unread > 0) {
+			bell.classList.add("has-unread");
+		} else {
+			bell.classList.remove("has-unread");
+		}
+	}
+
+	function refresh_notification_bell() {
+		if (!window.frappe || !frappe.call) return;
+		frappe
+			.call({
+				method: "installations.installations.api.technician_notifications.get_my_notifications",
+			})
+			.then(function (r) {
+				set_bell_count(r && r.message ? r.message.unread || 0 : 0);
+			})
+			.catch(function () {});
+	}
+
+	function close_notification_dropdown() {
+		var dd = document.getElementById("tech-lockdown-notif-dropdown");
+		if (dd) dd.remove();
+	}
+
+	function open_notification_dropdown() {
+		close_notification_dropdown();
+		if (!window.frappe || !frappe.call) return;
+		frappe
+			.call({
+				method: "installations.installations.api.technician_notifications.get_my_notifications",
+			})
+			.then(function (r) {
+				var data = (r && r.message) || {};
+				var notifications = data.notifications || [];
+				var unread = data.unread || 0;
+				var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+					+ '<div style="font-size:13px;font-weight:700">' + __("Notifications")
+					+ (unread ? ' <span style="background:#d92d20;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700">' + unread + '</span>' : '')
+					+ '</div>'
+					+ (unread
+						? '<button type="button" class="tech-notif-mark-all btn btn-xs btn-default">' + __("Mark all as read") + '</button>'
+						: '')
+					+ '</div>';
+				if (!notifications.length) {
+					html += '<div style="font-size:12px;color:#6c7680">' + __("No notifications yet") + '</div>';
+				} else {
+					html += notifications
+						.map(function (n) {
+							var is_unread = !n.read;
+							return '<div class="tech-notif-item" data-name="' + escape_html(n.name) + '" data-doc="' + escape_html(n.document_name || "") + '" style="display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:6px;cursor:pointer;' + (is_unread ? 'background:#fef3f2;font-weight:700;' : '') + '">'
+								+ '<span style="flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:' + (is_unread ? '#d92d20' : '#d1d8dd') + '"></span>'
+								+ '<span style="flex:1;font-size:13px;line-height:1.5">' + escape_html(n.subject || "") + '</span>'
+								+ '<span style="flex:none;font-size:11px;color:#6c7680;white-space:nowrap">' + escape_html(notification_time(n.creation)) + '</span>'
+								+ '</div>';
+						})
+						.join("");
+				}
+				var dd = document.createElement("div");
+				dd.id = "tech-lockdown-notif-dropdown";
+				dd.innerHTML = html;
+				dd.addEventListener("click", function (e) {
+					var mark_all = e.target.closest(".tech-notif-mark-all");
+					if (mark_all) {
+						frappe.call({
+							method: "installations.installations.api.technician_notifications.mark_all_notifications_read",
+						});
+						set_bell_count(0);
+						close_notification_dropdown();
+						return;
+					}
+					var item = e.target.closest(".tech-notif-item");
+					if (!item) return;
+					var name = item.getAttribute("data-name");
+					var doc = item.getAttribute("data-doc");
+					if (name) {
+						frappe.call({
+							method: "installations.installations.api.technician_notifications.mark_notification_read",
+							args: { name: name },
+						});
+					}
+					// Update the count live: one fewer unread.
+					var bell = document.getElementById("tech-lockdown-bell");
+					var badge = bell && bell.querySelector(".tech-bell-badge");
+					var current = badge ? parseInt(badge.textContent, 10) || 0 : 0;
+					if (current > 0) set_bell_count(current - 1);
+					close_notification_dropdown();
+					if (doc && frappe.set_route) {
+						frappe.set_route("Form", "Installation Work Order", doc);
+					}
+				});
+				document.body.appendChild(dd);
+			})
+			.catch(function () {});
+	}
+
+	function add_notification_bell() {
+		if (!is_pure_technician()) return;
+		if (document.getElementById("tech-lockdown-bell")) return;
+		var logout = document.getElementById("tech-lockdown-logout");
+		if (!logout) {
+			add_logout_button();
+			logout = document.getElementById("tech-lockdown-logout");
+		}
+		var bell = document.createElement("button");
+		bell.id = "tech-lockdown-bell";
+		bell.type = "button";
+		bell.title = __("Notifications");
+		bell.innerHTML = BELL_SVG + '<span class="tech-bell-badge" style="display:none">0</span>';
+		bell.addEventListener("click", function (e) {
+			e.stopPropagation();
+			var dd = document.getElementById("tech-lockdown-notif-dropdown");
+			if (dd) {
+				close_notification_dropdown();
+			} else {
+				open_notification_dropdown();
+			}
+		});
+		document.body.appendChild(bell);
+		// Sit left of the Logout button (its width depends on the
+		// language, so measure it instead of guessing an offset).
+		var width = logout ? logout.offsetWidth || 0 : 0;
+		bell.style.right = 12 + width + 8 + "px";
+		// Close the dropdown on any click outside it.
+		if (!window.__tech_bell_outside_installed) {
+			window.__tech_bell_outside_installed = true;
+			document.addEventListener("click", function (e) {
+				var dd = document.getElementById("tech-lockdown-notif-dropdown");
+				var b = document.getElementById("tech-lockdown-bell");
+				if (!dd) return;
+				if (b && b.contains(e.target)) return;
+				if (dd.contains(e.target)) return;
+				close_notification_dropdown();
+			});
+		}
+		refresh_notification_bell();
+		if (!window.__tech_bell_interval) {
+			window.__tech_bell_interval = setInterval(refresh_notification_bell, 60000);
+		}
+	}
+
 	function apply() {
 		if (is_pure_technician()) {
 			inject_css();
 			document.body.classList.add("tech-locked");
 			add_logout_button();
+			add_notification_bell();
 			if (!is_allowed_tech_path(window.location.pathname)) {
 				go_to_work_orders();
 			}
