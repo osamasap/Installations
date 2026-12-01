@@ -630,24 +630,6 @@ function ensure_services_table_style() {
 	document.head.appendChild(style);
 }
 
-// Top row fields (Series, Sales Order, Job Type) sized to their content
-// (Osama, 2026-12-01): their values are short, so the inputs are capped
-// at a content-fitting width instead of stretching across a third of the
-// form each. The grid override below also tries to shrink the row's
-// columns so the three fields cluster instead of spreading out.
-function ensure_top_row_compact() {
-	if (document.getElementById("inst-top-row-compact")) return;
-	const style = document.createElement("style");
-	style.id = "inst-top-row-compact";
-	style.textContent = [
-		'[data-fieldname="naming_series"],',
-		'[data-fieldname="sales_order"],',
-		'[data-fieldname="installation_job_type"] { max-width: 250px !important; justify-self: start; }',
-		'.form-section:has([data-fieldname="naming_series"]) .form-grid { grid-template-columns: repeat(3, minmax(170px, max-content)) !important; justify-content: start !important; }',
-	].join("\n");
-	document.head.appendChild(style);
-}
-
 // Services shown in the What to Do tab, under the bundle components
 // (Osama, 2026-12-01): the services the supervisor adds are the required
 // work, so the technician sees them here as-is, next to the bundle items.
@@ -712,9 +694,12 @@ function work_order_coords(frm) {
 function render_visit_summary(frm) {
 	ensure_work_done_compact();
 	ensure_services_table_style();
-	ensure_top_row_compact();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
+	// Notes (Osama, 2026-12-01): a quarter of its current height — a
+	// single compact line instead of a tall box.
+	frm.fields_dict.notes?.$wrapper.find("textarea").attr("rows", 1)
+		.css({ height: "1.8em", minHeight: "1.8em", overflowY: "auto" });
 	const banner = ensure_top_banner(frm);
 	banner.empty();
 	if (frm.is_new() || !frm.doc.customer) return;

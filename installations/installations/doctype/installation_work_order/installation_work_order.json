@@ -55,12 +55,10 @@
    "depends_on": "eval:!(frappe.user.has_role('Installation Technician') && !frappe.user.has_role('Installation Manager') && !frappe.user.has_role('System Manager'))"
   },
   {
-   "fieldname": "naming_series",
+   "fieldname": "installation_job_type",
+   "label": "Job Type",
    "fieldtype": "Select",
-   "label": "Series",
-   "no_copy": 1,
-   "options": "WO-.YYYY.-",
-   "reqd": 1,
+   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
    "idx": 2
   },
   {
@@ -82,10 +80,12 @@
    "idx": 5
   },
   {
-   "fieldname": "installation_job_type",
-   "label": "Job Type",
+   "fieldname": "naming_series",
    "fieldtype": "Select",
-   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
+   "label": "Series",
+   "no_copy": 1,
+   "options": "WO-.YYYY.-",
+   "reqd": 1,
    "idx": 6
   },
   {
