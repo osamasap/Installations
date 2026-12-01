@@ -696,10 +696,10 @@ function render_visit_summary(frm) {
 	ensure_services_table_style();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
-	// Notes (Osama, 2026-12-01): a quarter of its current height — a
-	// single compact line instead of a tall box.
-	frm.fields_dict.notes?.$wrapper.find("textarea").attr("rows", 1)
-		.css({ height: "1.8em", minHeight: "1.8em", overflowY: "auto" });
+	// Notes (Osama, 2026-12-01): first shrunk to a quarter, then doubled
+	// to two lines — a compact two-line box.
+	frm.fields_dict.notes?.$wrapper.find("textarea").attr("rows", 2)
+		.css({ height: "3.6em", minHeight: "3.6em", overflowY: "auto" });
 	const banner = ensure_top_banner(frm);
 	banner.empty();
 	if (frm.is_new() || !frm.doc.customer) return;
