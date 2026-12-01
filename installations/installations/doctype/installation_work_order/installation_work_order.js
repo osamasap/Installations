@@ -630,6 +630,56 @@ function ensure_services_table_style() {
 	document.head.appendChild(style);
 }
 
+// Top row fields (Series, Sales Order, Job Type) sized to their content
+// (Osama, 2026-12-01): their values are short, so the inputs are capped
+// at a content-fitting width instead of stretching across a third of the
+// form each. The grid override below also tries to shrink the row's
+// columns so the three fields cluster instead of spreading out.
+function ensure_top_row_compact() {
+	if (document.getElementById("inst-top-row-compact")) return;
+	const style = document.createElement("style");
+	style.id = "inst-top-row-compact";
+	style.textContent = [
+		'[data-fieldname="naming_series"],',
+		'[data-fieldname="sales_order"],',
+		'[data-fieldname="installation_job_type"] { max-width: 250px !important; justify-self: start; }',
+		'.form-section:has([data-fieldname="naming_series"]) .form-grid { grid-template-columns: repeat(3, minmax(170px, max-content)) !important; justify-content: start !important; }',
+	].join("\n");
+	document.head.appendChild(style);
+}
+
+// Services shown in the What to Do tab, under the bundle components
+// (Osama, 2026-12-01): the services the supervisor adds are the required
+// work, so the technician sees them here as-is, next to the bundle items.
+// Read-only display — the supervisor edits them on the Supervisor tab.
+// NOTE: an HTML field's content lives in df.options and is rendered by
+// the control into its whole wrapper (label included), so the only
+// reliable way to fill it is the control's own set_value() — writing
+// into .control-value or .control-input leaves the field blank. The
+// heading is part of the HTML because set_value replaces the label too.
+function render_services_what_to_do(frm) {
+	const field = frm.fields_dict.services_what_to_do;
+	if (!field || typeof field.set_value !== "function") return;
+	const rows = (frm.doc.additional_services || []).filter(r => r.service_item);
+	let html = '<div style="font-weight:600; margin-bottom:8px;">' + __("Required Services") + "</div>";
+	if (!rows.length) {
+		html += '<div class="text-muted">' + __("No services added") + "</div>";
+		field.set_value(html);
+		return;
+	}
+	html += '<table class="table table-bordered table-sm" style="margin-bottom:0"><thead><tr><th>'
+		+ __("Service") + "</th><th>" + __("Source") + "</th><th>" + __("Quantity")
+		+ "</th><th>" + __("Service unit price") + "</th><th>" + __("Service amount")
+		+ "</th></tr></thead><tbody>";
+	for (const r of rows) {
+		html += "<tr><td>" + frappe.utils.escape_html(r.service_item || "") + "</td><td>"
+			+ frappe.utils.escape_html(__(r.source || "")) + "</td><td>" + (r.qty || "")
+			+ "</td><td>" + (r.unit_rate || "") + "</td><td>" + (r.line_amount || "") + "</td></tr>";
+	}
+	html += "</tbody></table>";
+	field.set_value(html);
+}
+
 // Compact Work Done editor: the Text Editor is far too tall and dominates
 // the screen. Keep it a small writing area (~5 lines) instead of a huge one.
 function ensure_work_done_compact() {
@@ -662,6 +712,7 @@ function work_order_coords(frm) {
 function render_visit_summary(frm) {
 	ensure_work_done_compact();
 	ensure_services_table_style();
+	ensure_top_row_compact();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
 	const banner = ensure_top_banner(frm);
@@ -812,6 +863,7 @@ function update_services_totals(frm) {
 	}
 	if (flt(frm.doc.services_total) !== total) frm.set_value("services_total", total);
 	if (flt(frm.doc.manual_services_total) !== manual) frm.set_value("manual_services_total", manual);
+	render_services_what_to_do(frm);
 }
 
 frappe.ui.form.on("Installation Additional Service", {
