@@ -225,6 +225,24 @@ class InstallationWorkOrder(Document):
 		self.sync_collection_payment_entries()
 		self.create_close_draft_entries()
 		self.create_finish_work_vouchers()
+		self.auto_assign_on_team_save()
+
+	def auto_assign_on_team_save(self):
+		"""Save assigns the order (Osama, 2026-12-01): the Assign button
+		is gone, so when the supervisor saves an Open order that already
+		has a team, the order moves to Assigned by itself. An Open order
+		saved with no team stays Open. The workflow action enforces its
+		own allowed roles (Installation Manager / System Manager); only
+		they can save an Open order anyway (workflow allow_edit). The
+		second save (from apply_workflow) re-runs on_update, but the
+		status is then Assigned, so this does not fire again."""
+		if self.status != "Open":
+			return
+		if not team_assignments(self):
+			return
+		from frappe.model.workflow import apply_workflow
+
+		apply_workflow(self, "Assign")
 
 	def create_finish_work_vouchers(self):
 		"""When the technician presses Finish Work (the transition to

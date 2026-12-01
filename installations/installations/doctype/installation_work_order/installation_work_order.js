@@ -12,11 +12,10 @@ frappe.ui.form.on("Installation Work Order", {
 		// Installation Work Order Workflow drives it, so every button
 		// below runs a workflow action (frappe.model.workflow.apply_workflow)
 		// instead of setting the status directly.
-		if (!frm.is_new() && frm.doc.status === "Open" && supervisor) {
-			frm.add_custom_button(__("Assign"), () => {
-				apply_workflow_action(frm, "Assign");
-			});
-		}
+		// The Assign button is gone (Osama, 2026-12-01): saving an Open
+		// order that already has a team moves it to Assigned by itself
+		// (see auto_assign_on_team_save in the .py), so no button is
+		// needed. The Assign workflow transition itself still exists.
 		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Start Work"), () => {
 				apply_workflow_action(frm, "Start Work");
