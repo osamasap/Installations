@@ -630,6 +630,37 @@ function ensure_services_table_style() {
 	document.head.appendChild(style);
 }
 
+// Location link + map (Osama, 2026-12-01): no "Location" label between
+// the link input and the map, the two stuck together, and the link's
+// hint above the textbox instead of below it (Frappe renders the
+// description below the input by default, so it is moved in the DOM).
+function ensure_location_compact(frm) {
+	if (!document.getElementById("inst-location-compact")) {
+		const style = document.createElement("style");
+		style.id = "inst-location-compact";
+		style.textContent = [
+			// Hide the Geolocation field's "Location" label — it sits
+			// between the link input and the map.
+			'[data-fieldname="location"] .control-label { display: none !important; }',
+			// Gap between the link input and the map (Osama, 2026-12-01):
+			// the input stuck right against the map looked bad, so the
+			// map sits clearly below the input with a visible gap. The
+			// frame that grouped them as one box is gone.
+			'[data-fieldname="location"].frappe-control { margin-top: 24px !important; }',
+		].join("\n");
+		document.head.appendChild(style);
+	}
+	const link = frm.fields_dict.location_link;
+	if (link && link.$wrapper) {
+		const help = link.$wrapper.find(".help-box, .description").first();
+		const input = link.$wrapper.find(".control-input").first();
+		if (help.length && input.length) {
+			// insertBefore is a no-op when the hint is already there.
+			help.insertBefore(input);
+		}
+	}
+}
+
 // Services shown in the What to Do tab, under the bundle components
 // (Osama, 2026-12-01): the services the supervisor adds are the required
 // work, so the technician sees them here as-is, next to the bundle items.
@@ -694,6 +725,7 @@ function work_order_coords(frm) {
 function render_visit_summary(frm) {
 	ensure_work_done_compact();
 	ensure_services_table_style();
+	ensure_location_compact(frm);
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
 	// Notes (Osama, 2026-12-01): first shrunk to a quarter, then doubled
