@@ -260,7 +260,10 @@
 							return '<div class="tech-notif-item" data-name="' + escape_html(n.name) + '" data-doc="' + escape_html(n.document_name || "") + '" style="display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:6px;cursor:pointer;' + (is_unread ? 'background:#fef3f2;font-weight:700;' : '') + '">'
 								+ '<span style="flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:' + (is_unread ? '#d92d20' : '#d1d8dd') + '"></span>'
 								+ '<span style="flex:1;font-size:13px;line-height:1.5">' + escape_html(n.subject || "") + '</span>'
-								+ '<span style="flex:none;font-size:11px;color:#6c7680;white-space:nowrap">' + escape_html(notification_time(n.creation)) + '</span>'
+								+ '<span style="flex:none;font-size:11px;color:#6c7680;white-space:nowrap">' + notification_time(n.creation) + '</span>'
+							// NOTE: the time is NOT escaped — comment_when
+							// returns a trusted <span data-timestamp>
+							// element (escaping it shows the raw tags).
 								+ '</div>';
 						})
 						.join("");
