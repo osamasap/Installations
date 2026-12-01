@@ -602,6 +602,34 @@ function ensure_top_banner(frm) {
 	return banner;
 }
 
+// Services table styling (Osama, 2026-12-01): the table must read like
+// an invoice items table — full width, with columns wide enough that
+// headers ("Service unit price", "Source") are not cut off, and the
+// totals under it as a bold total bar. The layout fix (the totals in
+// their own section) is what makes the table full-width; this CSS is
+// the safety net that keeps it that way and keeps the columns readable.
+function ensure_services_table_style() {
+	if (document.getElementById("inst-services-table-style")) return;
+	const style = document.createElement("style");
+	style.id = "inst-services-table-style";
+	style.textContent = [
+		// The Services table spans the full form width, even if the
+		// layout ever puts it in a column again.
+		'[data-fieldname="additional_services"] { grid-column: 1 / -1 !important; }',
+		// The grid may scroll horizontally on a narrow screen instead
+		// of squeezing the columns until their headers are cut off.
+		'[data-fieldname="additional_services"] .form-grid { overflow-x: auto; }',
+		'[data-fieldname="additional_services"] .grid-col { min-width: 80px !important; }',
+		'[data-fieldname="additional_services"] .grid-col[data-fieldname="service_item"] { min-width: 200px !important; }',
+		'[data-fieldname="additional_services"] .grid-col[data-fieldname="unit_rate"],',
+		'[data-fieldname="additional_services"] .grid-col[data-fieldname="line_amount"] { min-width: 120px !important; }',
+		// Totals under the table: bold, like an invoice total.
+		'[data-fieldname="services_total"] .control-value,',
+		'[data-fieldname="manual_services_total"] .control-value { font-weight: 700 !important; font-size: 15px !important; }',
+	].join("\n");
+	document.head.appendChild(style);
+}
+
 // Compact Work Done editor: the Text Editor is far too tall and dominates
 // the screen. Keep it a small writing area (~5 lines) instead of a huge one.
 function ensure_work_done_compact() {
@@ -633,6 +661,7 @@ function work_order_coords(frm) {
 
 function render_visit_summary(frm) {
 	ensure_work_done_compact();
+	ensure_services_table_style();
 	frm.fields_dict.customer_address?.$wrapper.find("textarea").attr("rows", 2)
 		.css({ height: "3.2em", minHeight: "3.2em", overflowY: "auto" });
 	const banner = ensure_top_banner(frm);
