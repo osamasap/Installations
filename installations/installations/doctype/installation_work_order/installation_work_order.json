@@ -249,7 +249,8 @@
    "fieldtype": "Check",
    "label": "Work Approved",
    "description": "Manager approval of the completed work. Required before billing and closing.",
-   "idx": 31
+   "idx": 31,
+   "hidden": 1
   },
   {
    "fieldname": "tab_what_to_do",
