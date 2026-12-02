@@ -18,7 +18,8 @@
   "phone",
   "custody_account",
   "notes_break",
-  "notes"
+  "notes",
+  "fcm_token"
  ],
  "fields": [
   {
@@ -100,11 +101,17 @@
    "options": "User",
    "permlevel": 1,
    "description": "Uses the linked Employee's user when empty."
+  },
+  {
+   "fieldname": "fcm_token",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "FCM Device Token"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-21 00:00:00.000000",
+ "modified": "2026-12-02 17:21:31.000000",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Team Member",

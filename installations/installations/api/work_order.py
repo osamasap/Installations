@@ -284,3 +284,21 @@ def get_work_orders_for_schedule(limit_page_length=50):
 			for row in team_assignments(frappe._dict(team=rows))
 		]
 	return orders
+
+
+@frappe.whitelist()
+def get_report_suggestions():
+    """Suggested sentences for the technician's work report.
+
+    Read from the Work Report Suggestions table on Installation
+    Settings so the list can be changed from the Desk. Any logged-in
+    user may read it; returns an empty list when nothing is set.
+    """
+    settings = frappe.get_single("Installation Settings")
+    return {
+        "suggestions": [
+            row.sentence
+            for row in (settings.report_suggestions or [])
+            if row.sentence
+        ]
+    }
