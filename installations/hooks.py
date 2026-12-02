@@ -205,8 +205,15 @@ doc_events = {
         "before_submit": "installations.installations.api.billing.validate_invoice",
     },
 	"Sales Order": {
+		# Auto-fill seller + branch from the logged-in user on a new
+		# order (Osama, 2026-12-02); a manager editing a seller's
+		# order never steals its seller.
+		"validate": "installations.installations.api.sales_access.enforce_seller_branch",
 		"on_submit": "installations.installations.api.sales_order.create_work_order",
 		"on_cancel": "installations.installations.api.sales_order.cancel_work_orders"
+	},
+	"Quotation": {
+		"validate": "installations.installations.api.sales_access.enforce_seller_branch"
 	},
 	"Payment Entry": {
 		# The receipt of the money is approved when Accounts submits
@@ -381,9 +388,21 @@ permission_query_conditions = {
     "Dashboard": "installations.installations.api.schedule_access.dashboard_query",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_query",
+    # Role-based sales scoping (Osama, 2026-12-02): a branch manager
+    # sees only his branch's orders (his Sales Person subtree), a
+    # seller only his own. Rules attach to ROLES, not people.
+    "Sales Order": "installations.installations.api.sales_access.sales_order_query",
+    "Quotation": "installations.installations.api.sales_access.quotation_query",
+    "Sales Invoice": "installations.installations.api.sales_access.sales_invoice_query",
+    "Delivery Note": "installations.installations.api.sales_access.delivery_note_query",
 }
 has_permission = {
     "Dashboard": "installations.installations.api.schedule_access.dashboard_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
     "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_permission",
+    # Role-based sales scoping (Osama, 2026-12-02) — see above.
+    "Sales Order": "installations.installations.api.sales_access.sales_order_permission",
+    "Quotation": "installations.installations.api.sales_access.quotation_permission",
+    "Sales Invoice": "installations.installations.api.sales_access.sales_invoice_permission",
+    "Delivery Note": "installations.installations.api.sales_access.delivery_note_permission",
 }

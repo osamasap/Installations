@@ -1,0 +1,231 @@
+# Sales Order / Quotation seller + branch auto-fill and role-based
+# scoping (Osama, 2026-12-02).
+#
+# Rules attach to ROLES, not people: a branch manager sees only his
+# branch's orders (his Sales Person subtree); a seller sees only his
+# own orders. When a manager/user logs in, a new Sales Order /
+# Quotation shows HIS name + branch automatically and he cannot change
+# them — the client script fills them and locks the fields, and the
+# server validate below enforces it (a manager editing a seller's
+# order never steals its seller).
+
+import frappe
+
+# Roles that see ALL sales orders / quotations, regardless of branch.
+_UNRESTRICTED_ROLES = {
+	"Custom General Manager",
+	"Custom Accountant",
+	"Custom Accounts Manager",
+	"Custom Admin",
+}
+
+
+def _sales_person_for_user(user):
+	"""Sales Person linked to the user via Employee, or None."""
+	employees = frappe.get_all("Employee", filters={"user_id": user}, pluck="name")
+	if not employees:
+		return None
+	return frappe.db.get_value("Sales Person", {"employee": ["in", employees]}, "name")
+
+
+def _subtree_sales_persons(node):
+	"""The node plus all its descendants (nested set lft/rgt), self included."""
+	row = frappe.db.get_value("Sales Person", node, ["lft", "rgt"], as_dict=True)
+	if not row or not row.lft or not row.rgt:
+		return [node]
+	return frappe.get_all(
+		"Sales Person",
+		filters={"lft": ["between", [row.lft, row.rgt]]},
+		pluck="name",
+	)
+
+
+@frappe.whitelist()
+def get_my_sales_identity():
+	"""{"sales_person": ..., "branch": ...} for the signed-in user, or {}.
+
+	Used by the Sales Order / Quotation client scripts to auto-fill the
+	seller + branch. Administrator / Guest and users with no
+	Employee -> Sales Person link get {} (the fields stay editable
+	for them).
+	"""
+	user = frappe.session.user
+	if user in (None, "Guest", "Administrator"):
+		return {}
+	employee = frappe.db.get_value(
+		"Employee", {"user_id": user}, ["name", "branch"], as_dict=True
+	)
+	if not employee:
+		return {}
+	sales_person = frappe.db.get_value("Sales Person", {"employee": employee.name}, "name")
+	if not sales_person:
+		return {}
+	return {"sales_person": sales_person, "branch": employee.branch}
+
+
+def get_allowed_sales_persons(user=None):
+	"""Sales Person names the user may see sales orders for.
+
+	Returns None = unrestricted (sees all), [] = sees nothing, or a
+	list of Sales Person names. Branch manager -> his whole subtree;
+	seller -> his own node only.
+	"""
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return None
+	if user in (None, "Guest"):
+		return []
+	roles = set(frappe.get_roles(user))
+	if roles & _UNRESTRICTED_ROLES:
+		return None
+	node = _sales_person_for_user(user)
+	if not node:
+		return []
+	if "Custom Sales Manager" in roles:
+		return _subtree_sales_persons(node)
+	if "Custom Sales User" in roles:
+		return [node]
+	return []
+
+
+def _names_in(allowed):
+	return ", ".join(frappe.db.escape(name) for name in allowed)
+
+
+def _team_condition(doctype, allowed):
+	"""EXISTS over the Sales Team child table of the doctype."""
+	return (
+		"EXISTS (SELECT 1 FROM `tabSales Team` st "
+		f"WHERE st.parenttype = {frappe.db.escape(doctype)} "
+		"AND st.parentfield = 'sales_team' "
+		f"AND st.parent = `tab{doctype}`.`name` "
+		f"AND st.sales_person IN ({_names_in(allowed)}))"
+	)
+
+
+def sales_order_query(user=None):
+	allowed = get_allowed_sales_persons(user)
+	if allowed is None:
+		return ""
+	if not allowed:
+		return "1 = 0"
+	return _team_condition("Sales Order", allowed)
+
+
+def quotation_query(user=None):
+	"""Quotation has NO sales_team child table: scope by custom_seller."""
+	allowed = get_allowed_sales_persons(user)
+	if allowed is None:
+		return ""
+	if not allowed:
+		return "1 = 0"
+	return f"`tabQuotation`.`custom_seller` IN ({_names_in(allowed)})"
+
+
+def sales_invoice_query(user=None):
+	allowed = get_allowed_sales_persons(user)
+	if allowed is None:
+		return ""
+	if not allowed:
+		return "1 = 0"
+	return _team_condition("Sales Invoice", allowed)
+
+
+def delivery_note_query(user=None):
+	allowed = get_allowed_sales_persons(user)
+	if allowed is None:
+		return ""
+	if not allowed:
+		return "1 = 0"
+	return _team_condition("Delivery Note", allowed)
+
+
+def _doc_sales_persons(doc, doctype):
+	"""Sales Person names attached to the doc.
+
+	Team rows (from the DB when the doc is saved, plus the in-memory
+	rows of a new/edited doc) and custom_seller when the doctype has
+	it. custom_seller matters on a NEW Sales Order: the permission
+	check in insert() runs BEFORE validate() adds the team row, so
+	without it a seller could not save his own new order.
+	"""
+	persons = set()
+	if doc.get("name"):
+		persons.update(
+			frappe.get_all(
+				"Sales Team",
+				filters={
+					"parenttype": doctype,
+					"parent": doc.name,
+					"parentfield": "sales_team",
+				},
+				pluck="sales_person",
+			)
+		)
+	for row in doc.get("sales_team") or []:
+		if row.get("sales_person"):
+			persons.add(row.sales_person)
+	if doc.get("custom_seller"):
+		persons.add(doc.custom_seller)
+	return persons
+
+
+def _doc_permission(doc, doctype, user=None, ptype=None, permission_type=None):
+	allowed = get_allowed_sales_persons(user)
+	if allowed is None:
+		return True
+	persons = _doc_sales_persons(doc, doctype)
+	if not persons:
+		# A doc with no sales person at all stays invisible to
+		# restricted users — EXCEPT a brand-new doc being created by
+		# a sales user: insert() checks permission BEFORE validate()
+		# stamps the seller, and the stamp guarantees the order
+		# becomes the creator's own, so there is nothing to leak.
+		# NOTE: Frappe calls this hook with ptype=, not
+		# permission_type= (verified in frappe/permissions.py).
+		ptype = ptype or permission_type
+		return (
+			bool(doc.is_new())
+			and ptype == "create"
+			and _sales_person_for_user(user or frappe.session.user) is not None
+		)
+	return bool(persons & set(allowed))
+
+
+def sales_order_permission(doc, user=None, ptype=None, permission_type=None, **kwargs):
+	return _doc_permission(doc, "Sales Order", user, ptype, permission_type)
+
+
+def quotation_permission(doc, user=None, ptype=None, permission_type=None, **kwargs):
+	return _doc_permission(doc, "Quotation", user, ptype, permission_type)
+
+
+def sales_invoice_permission(doc, user=None, ptype=None, permission_type=None, **kwargs):
+	return _doc_permission(doc, "Sales Invoice", user, ptype, permission_type)
+
+
+def delivery_note_permission(doc, user=None, ptype=None, permission_type=None, **kwargs):
+	return _doc_permission(doc, "Delivery Note", user, ptype, permission_type)
+
+
+def enforce_seller_branch(doc, method=None):
+	"""Auto-fill seller + branch on a NEW Sales Order / Quotation from
+	the logged-in user, and add the seller to the Sales Team (SO only).
+
+	Existing docs are never touched: a manager editing a seller's
+	order must not steal its seller. Users with no sales identity
+	(Admin / GM / Accountant) may set the fields manually.
+	"""
+	if not doc.is_new():
+		return
+	identity = get_my_sales_identity()
+	if not identity.get("sales_person"):
+		return
+	doc.custom_seller = identity["sales_person"]
+	if identity.get("branch"):
+		doc.custom_branch = identity["branch"]
+	if doc.doctype == "Sales Order" and not doc.get("sales_team"):
+		doc.append(
+			"sales_team",
+			{"sales_person": identity["sales_person"], "allocated_percentage": 100},
+		)
