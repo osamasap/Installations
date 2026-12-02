@@ -251,9 +251,13 @@ class InstallationWorkOrder(Document):
 		if self.status == "Assigned" and prev_status != "Assigned":
 			targets = new_members
 			subject = _("New work order assigned to you: {0}").format(self.name)
+			title = _("New work order")
+			event = "assigned"
 		elif self.status != "Open" and (new_members - prev_members):
 			targets = new_members - prev_members
 			subject = _("Work order reassigned to you: {0}").format(self.name)
+			title = _("Work order reassigned")
+			event = "assigned"
 		else:
 			return
 		if not targets:
@@ -263,6 +267,20 @@ class InstallationWorkOrder(Document):
 		)
 
 		notify_members(targets, subject, self.name, exclude_user=frappe.session.user)
+		# FCM push to the same crew (Osama, 2026-12-02): best-effort,
+		# never blocks the notification or the save.
+		try:
+			from installations.installations.api.fcm_push import push_to_members
+
+			push_to_members(
+				targets,
+				title,
+				subject,
+				{"work_order": self.name, "event": event},
+				exclude_user=frappe.session.user,
+			)
+		except Exception:
+			frappe.log_error("FCM push (assignment) failed", "FCM push")
 
 	def notify_managers_on_finish(self):
 		"""Notify the supervisor(s) when the work is finished (Osama,
@@ -286,18 +304,34 @@ class InstallationWorkOrder(Document):
 		)
 		if not managers:
 			return
+		subject = _("Work finished on Installation Work Order {0} and is awaiting approval").format(
+			self.name
+		)
 		from installations.installations.api.technician_notifications import (
 			notify_users,
 		)
 
 		notify_users(
 			managers,
-			_("Work finished on Installation Work Order {0} and is awaiting approval").format(
-				self.name
-			),
+			subject,
 			self.name,
 			exclude_user=frappe.session.user,
 		)
+		# FCM push to the same managers (Osama, 2026-12-02): a
+		# manager with no Team Member row or no token is skipped
+		# silently; a failure never blocks the notification.
+		try:
+			from installations.installations.api.fcm_push import push_to_users
+
+			push_to_users(
+				managers,
+				_("Work finished"),
+				subject,
+				{"work_order": self.name, "event": "finished"},
+				exclude_user=frappe.session.user,
+			)
+		except Exception:
+			frappe.log_error("FCM push (finish) failed", "FCM push")
 
 	def auto_assign_on_team_save(self):
 		"""Save assigns the order (Osama, 2026-12-01): the Assign button
