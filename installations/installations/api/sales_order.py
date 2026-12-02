@@ -1,6 +1,9 @@
 import frappe
 
-from installations.installations.api.invoice import _customer_phone_and_address
+from installations.installations.api.invoice import (
+	_customer_mobiles,
+	_customer_phone_and_address,
+)
 
 
 INSTALLATION_SERVICE_ITEM = "Ser_001"
@@ -110,6 +113,7 @@ def _build_work_order_doc(doc):
     Work Order form itself (Location / Location link fields).
     """
     phone, address, location = _customer_phone_and_address(doc.customer)
+    _cust_m1, cust_m2 = _customer_mobiles(doc.customer)
     so_location, so_link = _so_location(doc)
     location = so_location or location
     # The scheduled date comes from the Sales Order (Osama, 2026-11-27):
@@ -127,7 +131,10 @@ def _build_work_order_doc(doc):
         "service_item": _service_item_for(doc),
         "status": "Open",
         "scheduled_date": scheduled_date,
-        "customer_phone": doc.contact_mobile or phone,
+        "customer_phone": doc.custom_customer_mobile
+        or doc.contact_mobile
+        or phone,
+        "customer_phone_2": doc.custom_customer_mobile_2 or cust_m2,
         "customer_address": doc.shipping_address or doc.address_display or address,
         "location": location,
         "location_link": so_link,

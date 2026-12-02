@@ -11,6 +11,8 @@
 
 import frappe
 
+from installations.installations.api.customer_mobile import _get_customer_mobiles
+
 # Roles that see ALL sales orders / quotations, regardless of branch.
 _UNRESTRICTED_ROLES = {
 	"Custom General Manager",
@@ -208,6 +210,37 @@ def delivery_note_permission(doc, user=None, ptype=None, permission_type=None, *
 	return _doc_permission(doc, "Delivery Note", user, ptype, permission_type)
 
 
+def _fill_customer_mobiles(doc):
+	"""Carry the Customer's mobiles onto a Sales Order / Quotation.
+
+	Server-side safety net for the client script: when the mobiles are
+	empty, fill them from the Customer (Mobile 1 / Mobile 2, falling
+	back to the legacy mobile). Also fills contact_mobile and links the
+	Customer's primary contact when missing. Runs on every validate
+	(new and existing docs), never overwriting a value already set.
+	"""
+	customer = None
+	if doc.doctype == "Sales Order":
+		customer = doc.get("customer")
+	elif doc.doctype == "Quotation" and doc.get("party_type") == "Customer":
+		customer = doc.get("party_name")
+	if not customer:
+		return
+	m1, m2 = _get_customer_mobiles(customer)
+	if not doc.get("custom_customer_mobile") and m1:
+		doc.custom_customer_mobile = m1
+	if not doc.get("custom_customer_mobile_2") and m2:
+		doc.custom_customer_mobile_2 = m2
+	if not doc.get("contact_mobile") and m1:
+		doc.contact_mobile = m1
+	if not doc.get("contact_person"):
+		primary = frappe.db.get_value(
+			"Customer", customer, "customer_primary_contact"
+		)
+		if primary:
+			doc.contact_person = primary
+
+
 def enforce_seller_branch(doc, method=None):
 	"""Auto-fill seller + branch on a NEW Sales Order / Quotation from
 	the logged-in user, and add the seller to the Sales Team (SO only).
@@ -216,6 +249,9 @@ def enforce_seller_branch(doc, method=None):
 	order must not steal its seller. Users with no sales identity
 	(Admin / GM / Accountant) may set the fields manually.
 	"""
+	# The Customer's mobiles travel onto the order (new and existing
+	# docs) — this part is not restricted to new docs.
+	_fill_customer_mobiles(doc)
 	if not doc.is_new():
 		return
 	identity = get_my_sales_identity()

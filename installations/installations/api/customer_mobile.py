@@ -1,35 +1,91 @@
-# Customer mobile number: mandatory and unique.
+# Customer mobile numbers: two mobiles on the Customer itself.
 # (Osama, 2026-12-02)
 #
-# Data-model note: Customer.mobile_no is a Read Only field fetched from
-# the primary Contact (customer_primary_contact.mobile_no), and the
-# Contact itself is only linked to the Customer AFTER the Customer exists
-# (the Contact's Dynamic Link to the Customer cannot point at a Customer
-# that does not exist yet). So "mandatory on creation" cannot mean
-# "mandatory on the very first insert" — the Customer is created first,
-# then its Contact (with the mobile) is added. The rule is therefore
-# enforced where the mobile is actually entered and where the Customer
-# is used:
-#   * Contact (linked to a Customer): mobile is mandatory, and it must
-#     not already belong to another Customer.
-#   * Customer: whenever a mobile is present it must be unique; and once
-#     the Customer exists (any save after the first), it must have a
-#     mobile — so a Customer can never be left without one after setup.
+# Mobile 1 is MANDATORY, Mobile 2 is OPTIONAL. Neither may repeat across
+# customers (a number used as anyone's Mobile 1 or Mobile 2 cannot be
+# used by another customer). Both must be Egyptian mobiles: exactly 11
+# digits, starting with 0.
+#
+# The mobiles live on the Customer itself (Custom Fields custom_mobile_1
+# / custom_mobile_2, typed directly on the Customer form at creation and
+# shown in Quick Entry). This replaces the earlier Contact-based rule:
+# the mobile is no longer entered on the Contact, so a Contact linked to
+# a Customer is NOT required to have a mobile. The legacy mobile (the
+# primary Contact's mobile / Customer.mobile_no) is still honoured as a
+# fallback so existing customers keep working, and it still counts for
+# uniqueness.
 import frappe
 from frappe import _
 
 
-def _mobile_of_contact(contact_name):
-    if not contact_name:
-        return ""
-    return (frappe.db.get_value("Contact", contact_name, "mobile_no") or "").strip()
+def _get_customer_mobiles(customer_name):
+    """(mobile_1, mobile_2) for a Customer.
+
+    Prefers the Customer's custom_mobile_1 / custom_mobile_2; falls back
+    to the legacy mobile (Customer.mobile_no, fetched from the primary
+    Contact) for mobile_1. Returns stripped strings ("" when absent).
+    """
+    if not customer_name:
+        return "", ""
+    row = frappe.db.get_value(
+        "Customer",
+        customer_name,
+        ["custom_mobile_1", "custom_mobile_2", "mobile_no", "customer_primary_contact"],
+        as_dict=True,
+    )
+    if not row:
+        return "", ""
+    m1 = (row.get("custom_mobile_1") or "").strip()
+    m2 = (row.get("custom_mobile_2") or "").strip()
+    if not m1:
+        m1 = (row.get("mobile_no") or "").strip()
+        if not m1 and row.get("customer_primary_contact"):
+            m1 = (
+                frappe.db.get_value(
+                    "Contact", row["customer_primary_contact"], "mobile_no"
+                )
+                or ""
+            ).strip()
+    return m1, m2
 
 
-def _other_customer_with_mobile(mobile, exclude_customer=None):
-    """Return the customer_name of another Customer whose primary Contact
-    has this mobile, or None."""
+@frappe.whitelist()
+def get_customer_mobiles(customer):
+    """{"mobile_1", "mobile_2", "primary_contact"} for a Customer.
+
+    Used by the Sales Order / Quotation client scripts to carry the
+    mobiles onto the order form.
+    """
+    m1, m2 = _get_customer_mobiles(customer)
+    primary_contact = None
+    if customer:
+        primary_contact = frappe.db.get_value(
+            "Customer", customer, "customer_primary_contact"
+        )
+    return {"mobile_1": m1, "mobile_2": m2, "primary_contact": primary_contact}
+
+
+def _mobile_used_by_other_customer(mobile, exclude_customer=None):
+    """Return the customer_name of another Customer using this mobile
+    (as custom_mobile_1, custom_mobile_2, or the legacy mobile), or None."""
     if not mobile:
         return None
+    m = (mobile or "").strip()
+    excl = exclude_customer or ""
+    # New custom fields: either mobile on any other Customer.
+    rows = frappe.db.sql(
+        """
+        SELECT customer_name
+        FROM `tabCustomer`
+        WHERE name != %s AND (custom_mobile_1 = %s OR custom_mobile_2 = %s)
+        LIMIT 1
+        """,
+        (excl, m, m),
+        as_dict=True,
+    )
+    if rows:
+        return rows[0]["customer_name"]
+    # Legacy mobile: another Customer whose primary Contact has it.
     rows = frappe.db.sql(
         """
         SELECT c.customer_name
@@ -38,16 +94,15 @@ def _other_customer_with_mobile(mobile, exclude_customer=None):
         WHERE ct.mobile_no = %s AND c.name != %s
         LIMIT 1
         """,
-        (mobile, exclude_customer or ""),
+        (m, excl),
         as_dict=True,
     )
     if rows:
         return rows[0]["customer_name"]
-    # Fallback: a Customer whose stored mobile_no matches (older record
-    # whose fetch did not run).
+    # Legacy mobile stored on the Customer itself.
     row = frappe.db.get_value(
         "Customer",
-        {"mobile_no": mobile, "name": ["!=", exclude_customer or ""]},
+        {"mobile_no": m, "name": ["!=", excl]},
         ["customer_name"],
         as_dict=True,
     )
@@ -69,71 +124,69 @@ def _validate_mobile_format(mobile):
         )
 
 
-def validate_customer_mobile(doc, method):
-    mobile = (doc.get("mobile_no") or "").strip()
-    # Always resolve from the primary Contact: the fetch_from value may
-    # not be populated yet when the Contact was just created inline.
-    if doc.get("customer_primary_contact"):
-        contact_mobile = _mobile_of_contact(doc.customer_primary_contact)
-        if contact_mobile:
-            mobile = contact_mobile
-            if (doc.get("mobile_no") or "").strip() != mobile:
-                doc.set("mobile_no", mobile)
-
-    # Mandatory once the Customer exists (any save after the first).
-    # The very first insert is allowed without a mobile so the Contact
-    # can be added afterwards (it cannot be linked before the Customer
-    # exists).
-    if not doc.is_new() and not mobile:
-        frappe.throw(
-            _(
-                "Mobile number is required. Please set a primary contact "
-                "with a mobile number for this customer."
-            ),
-            title=_("Mobile number required"),
-        )
-
-    # Format + unique whenever a mobile is present.
-    if mobile:
-        _validate_mobile_format(mobile)
-        other = _other_customer_with_mobile(mobile, exclude_customer=doc.name)
-        if other:
-            frappe.throw(
-                _(
-                    "Mobile number {0} is already used by customer {1}. "
-                    "Each customer must have a different mobile number."
-                ).format(mobile, other),
-                title=_("Duplicate mobile number"),
-            )
-
-
-def validate_contact_mobile(doc, method):
-    # Only Contacts linked to a Customer (a Contact for a Supplier etc.
-    # is not affected).
-    linked_customers = [
-        link.link_name
-        for link in (doc.get("links") or [])
-        if link.get("link_doctype") == "Customer" and link.get("link_name")
-    ]
-    if not linked_customers:
-        return
-
-    mobile = (doc.get("mobile_no") or "").strip()
-    if not mobile:
-        frappe.throw(
-            _(
-                "Mobile number is required. Please enter a mobile number "
-                "for this contact."
-            ),
-            title=_("Mobile number required"),
-        )
-    _validate_mobile_format(mobile)
-    other = _other_customer_with_mobile(mobile, exclude_customer=linked_customers[0])
+def _check_mobile_unique(mobile, exclude_customer=None):
+    other = _mobile_used_by_other_customer(mobile, exclude_customer=exclude_customer)
     if other:
         frappe.throw(
             _(
                 "Mobile number {0} is already used by customer {1}. "
                 "Each customer must have a different mobile number."
-            ).format(mobile, other),
+            ).format((mobile or "").strip(), other),
             title=_("Duplicate mobile number"),
         )
+
+
+def validate_customer_mobile(doc, method):
+    m1 = (doc.get("custom_mobile_1") or "").strip()
+    m2 = (doc.get("custom_mobile_2") or "").strip()
+    # Normalise the stored values (strip surrounding whitespace).
+    if m1 != (doc.get("custom_mobile_1") or ""):
+        doc.set("custom_mobile_1", m1)
+    if m2 != (doc.get("custom_mobile_2") or ""):
+        doc.set("custom_mobile_2", m2)
+
+    # Mobile 1 is mandatory on insert AND update: it is a Customer field
+    # typed at creation, so there is no chicken-and-egg problem.
+    if not m1:
+        frappe.throw(
+            _(
+                "Mobile 1 is required. Please enter the customer's "
+                "mobile number."
+            ),
+            title=_("Mobile 1 required"),
+        )
+
+    # Format.
+    _validate_mobile_format(m1)
+    if m2:
+        _validate_mobile_format(m2)
+
+    # Mobile 2 must differ from Mobile 1 on the same Customer.
+    if m2 and m2 == m1:
+        frappe.throw(
+            _("Mobile 2 must be different from Mobile 1."),
+            title=_("Duplicate mobile number"),
+        )
+
+    # Neither mobile may repeat on any other Customer.
+    _check_mobile_unique(m1, exclude_customer=doc.name)
+    if m2:
+        _check_mobile_unique(m2, exclude_customer=doc.name)
+
+
+def validate_contact_mobile(doc, method):
+    # The mobiles are now entered on the Customer, not on the Contact,
+    # so a Contact is NOT required to have a mobile. Only when a mobile
+    # IS present do we check its format and that it does not duplicate
+    # a Customer's mobile.
+    mobile = (doc.get("mobile_no") or "").strip()
+    if not mobile:
+        return
+    _validate_mobile_format(mobile)
+    linked = [
+        link.link_name
+        for link in (doc.get("links") or [])
+        if link.get("link_doctype") == "Customer" and link.get("link_name")
+    ]
+    exclude = linked[0] if linked else None
+    _check_mobile_unique(mobile, exclude_customer=exclude)

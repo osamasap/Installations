@@ -9,6 +9,18 @@ was dead code (never wired in hooks.py).
 
 import frappe
 
+from installations.installations.api.customer_mobile import _get_customer_mobiles
+
+
+def _customer_mobiles(customer_name):
+	"""(mobile_1, mobile_2) for a Customer.
+
+	Prefers the Customer's custom_mobile_1 / custom_mobile_2, falling
+	back to the legacy mobile (Customer.mobile_no). Used by the Work
+	Order creation path so both mobiles travel onto the Work Order.
+	"""
+	return _get_customer_mobiles(customer_name)
+
 
 def _customer_phone_and_address(customer_name):
 	"""Best-effort customer phone + address text from the Customer record.
@@ -27,7 +39,9 @@ def _customer_phone_and_address(customer_name):
 	except Exception:
 		return phone, address_text, location
 
-	phone = customer.mobile_no or getattr(customer, "phone", "") or ""
+	phone, _phone2 = _get_customer_mobiles(customer_name)
+	if not phone:
+		phone = getattr(customer, "phone", "") or ""
 
 	# Addresses linked to this Customer (via Dynamic Link); prefer the
 	# primary one.
