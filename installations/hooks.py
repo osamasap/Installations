@@ -215,6 +215,17 @@ doc_events = {
 	"Quotation": {
 		"validate": "installations.installations.api.sales_access.enforce_seller_branch"
 	},
+	"Customer": {
+		# Mobile number mandatory on creation and unique across customers
+		# (Osama, 2026-12-02). The mobile itself lives on the primary
+		# Contact; Customer.mobile_no is a Read Only fetch from it.
+		"validate": "installations.installations.api.customer_mobile.validate_customer_mobile"
+	},
+	"Contact": {
+		# A Contact linked to a Customer must have a mobile number, and
+		# it must not belong to another Customer (Osama, 2026-12-02).
+		"validate": "installations.installations.api.customer_mobile.validate_contact_mobile"
+	},
 	"Payment Entry": {
 		# The receipt of the money is approved when Accounts submits
 		# the receipt Payment Entry (Osama, 2026-12-01) — the hook
