@@ -54,6 +54,21 @@ def _other_customer_with_mobile(mobile, exclude_customer=None):
     return row["customer_name"] if row else None
 
 
+def _validate_mobile_format(mobile):
+    """Egyptian mobile: exactly 11 digits, starting with 0.
+    (Osama, 2026-12-02) — anything shorter, longer, or not starting
+    with 0 is rejected and the document is not saved."""
+    m = (mobile or "").strip()
+    if len(m) != 11 or not m.isdigit() or not m.startswith("0"):
+        frappe.throw(
+            _(
+                "Mobile number {0} is invalid. It must be 11 digits "
+                "and start with 0."
+            ).format(m),
+            title=_("Invalid mobile number"),
+        )
+
+
 def validate_customer_mobile(doc, method):
     mobile = (doc.get("mobile_no") or "").strip()
     # Always resolve from the primary Contact: the fetch_from value may
@@ -78,8 +93,9 @@ def validate_customer_mobile(doc, method):
             title=_("Mobile number required"),
         )
 
-    # Unique whenever a mobile is present (creation and later edits).
+    # Format + unique whenever a mobile is present.
     if mobile:
+        _validate_mobile_format(mobile)
         other = _other_customer_with_mobile(mobile, exclude_customer=doc.name)
         if other:
             frappe.throw(
@@ -111,6 +127,7 @@ def validate_contact_mobile(doc, method):
             ),
             title=_("Mobile number required"),
         )
+    _validate_mobile_format(mobile)
     other = _other_customer_with_mobile(mobile, exclude_customer=linked_customers[0])
     if other:
         frappe.throw(
