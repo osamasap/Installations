@@ -232,6 +232,7 @@ class InstallationWorkOrder(Document):
 		# order actually becomes Assigned, in the second on_update from
 		# apply_workflow) — see notify_team_changes().
 		self.notify_team_changes()
+		self.notify_managers_on_finish()
 		self.auto_assign_on_team_save()
 
 	def notify_team_changes(self):
@@ -262,6 +263,41 @@ class InstallationWorkOrder(Document):
 		)
 
 		notify_members(targets, subject, self.name, exclude_user=frappe.session.user)
+
+	def notify_managers_on_finish(self):
+		"""Notify the supervisor(s) when the work is finished (Osama,
+		2026-12-02): the order becomes Done - Pending Approval and
+		every user holding the Installation Manager role gets a
+		Notification Log, so the Desk bell rings for them (with the
+		sound hook). Fires once per transition — the previous status
+		must not already be Done - Pending Approval. The technician
+		is never notified of his own finish (and he holds no manager
+		role anyway); a supervisor pressing Finish Work is excluded
+		as the actor."""
+		if self.status != "Done - Pending Approval":
+			return
+		previous = self.get_doc_before_save()
+		if previous and previous.get("status") == "Done - Pending Approval":
+			return
+		managers = frappe.get_all(
+			"Has Role",
+			filters={"role": "Installation Manager", "parenttype": "User"},
+			pluck="parent",
+		)
+		if not managers:
+			return
+		from installations.installations.api.technician_notifications import (
+			notify_users,
+		)
+
+		notify_users(
+			managers,
+			_("Work finished on Installation Work Order {0} and is awaiting approval").format(
+				self.name
+			),
+			self.name,
+			exclude_user=frappe.session.user,
+		)
 
 	def auto_assign_on_team_save(self):
 		"""Save assigns the order (Osama, 2026-12-01): the Assign button

@@ -49,10 +49,12 @@ def login_users_for_members(members):
 	return users
 
 
-def notify_members(members, subject, work_order, exclude_user=None):
-	"""Create a Notification Log for each login user behind the given
-	team members. The actor is never notified of their own action."""
-	users = login_users_for_members(members)
+def notify_users(users, subject, work_order, exclude_user=None):
+	"""Create a Notification Log for each given login user. The actor
+	is never notified of their own action. The log's after_insert
+	publishes a realtime "notification" event to that user, so the
+	Desk bell updates without a refresh (and the sound hook beeps)."""
+	users = {u for u in users or [] if u and u not in ("Guest", "Administrator")}
 	if exclude_user:
 		users.discard(exclude_user)
 	if not users:
@@ -70,6 +72,14 @@ def notify_members(members, subject, work_order, exclude_user=None):
 			"from_user": frappe.session.user,
 		},
 		list(users),
+	)
+
+
+def notify_members(members, subject, work_order, exclude_user=None):
+	"""Create a Notification Log for each login user behind the given
+	team members. The actor is never notified of their own action."""
+	notify_users(
+		login_users_for_members(members), subject, work_order, exclude_user=exclude_user
 	)
 
 

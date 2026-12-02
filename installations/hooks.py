@@ -45,7 +45,14 @@ app_license = "mit"
 # app_include_js loads in <head> before they exist. It only acts for
 # a pure technician/driver or an Installations supervisor; everyone
 # else is unaffected.
-app_include_js = "/assets/installations/js/tech_lockdown.js"
+# A second file (2026-12-02) beeps when a system notification arrives:
+# Frappe's Desk shows the bell but plays no sound, so it listens for
+# the same realtime "notification" event the bell uses and beeps with
+# the Web Audio API (no audio file). Same retry timing as above.
+app_include_js = [
+	"/assets/installations/js/tech_lockdown.js",
+	"/assets/installations/js/notification_sound.js",
+]
 # app_include_css = "/assets/installations/css/installations.css"
 
 # include js, css files in header of web template
