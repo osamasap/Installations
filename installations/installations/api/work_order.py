@@ -5,10 +5,6 @@ from frappe.utils import cint, flt, getdate
 
 from installations.installations.api.geocoding import parse_geolocation_value
 from installations.installations.api.invoice import _customer_phone_and_address
-from installations.installations.api.sales_order import (
-	INSTALLATION_BUNDLES,
-	INSTALLATION_SERVICE_ITEM,
-)
 from installations.installations.api.schedule_access import (
 	get_allowed_work_order_names,
 )
@@ -115,7 +111,6 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 		# else the service item, else 1 for an external job; override
 		# wins when set).
 		bundle_items = {row.bundle_item for row in (doc.bundle_components or [])}
-		bundle_items |= set(INSTALLATION_BUNDLES)
 		installation_count = doc.installation_count_override or sum(
 			flt(row.qty) for row in (doc.sales_items or []) if row.item_code in bundle_items
 		)
@@ -123,7 +118,7 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 			installation_count = sum(
 				flt(row.qty)
 				for row in (doc.sales_items or [])
-				if row.item_code == INSTALLATION_SERVICE_ITEM
+				if doc.service_item and row.item_code == doc.service_item
 			)
 		if not installation_count and doc.installation_job_type == "External Installation":
 			installation_count = 1
@@ -287,18 +282,30 @@ def get_work_orders_for_schedule(limit_page_length=50):
 
 
 @frappe.whitelist()
-def get_report_suggestions():
+def get_report_suggestions(company=None):
     """Suggested sentences for the technician's work report.
 
-    Read from the Work Report Suggestions table on Installation
-    Settings so the list can be changed from the Desk. Any logged-in
-    user may read it; returns an empty list when nothing is set.
+    Read from the Company table the administrator maintains. A legacy
+    Installation Settings table is read only when the Company table is
+    empty, so an existing site keeps working until its settings screen
+    is retired.
     """
-    settings = frappe.get_single("Installation Settings")
-    return {
-        "suggestions": [
-            row.sentence
-            for row in (settings.report_suggestions or [])
-            if row.sentence
-        ]
-    }
+    from installations.installations.setup import config
+
+    company = company or config.default_company()
+    suggestions = []
+    if company and frappe.get_meta("Company").has_field(config.REPORT_SUGGESTIONS_FIELD):
+        suggestions = frappe.get_all(
+            "Installation Report Suggestion",
+            filters={
+                "parent": company,
+                "parenttype": "Company",
+                "parentfield": config.REPORT_SUGGESTIONS_FIELD,
+            },
+            pluck="sentence",
+            order_by="idx",
+        )
+    if not suggestions and frappe.db.exists("DocType", "Installation Settings"):
+        settings = frappe.get_single("Installation Settings")
+        suggestions = [row.sentence for row in (settings.report_suggestions or []) if row.sentence]
+    return {"suggestions": [sentence for sentence in suggestions if sentence]}

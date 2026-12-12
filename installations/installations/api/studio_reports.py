@@ -27,6 +27,11 @@ from installations.installations.api.schedule_access import (
     _is_manager,
     get_allowed_work_order_names,
 )
+from installations.installations.setup import config as _installations_config
+
+
+def _currency():
+    return _installations_config.company_currency()
 
 DONE_STATUSES = ("Done - Pending Approval", "Closed")
 ALL_STATUSES = (
@@ -193,7 +198,7 @@ def _pivot(people_counts, columns):
         grand += total
     rows.sort(key=lambda r: (-r["total"], r["member_name"] or ""))
     totals["total"] = grand
-    return {"columns": columns, "rows": rows, "totals": totals, "currency": "EGP"}
+    return {"columns": columns, "rows": rows, "totals": totals, "currency": _currency()}
 
 
 @frappe.whitelist()
@@ -288,7 +293,7 @@ def get_installations_by_person():
         for m, total in totals.items()
     ]
     rows.sort(key=lambda r: (-r["total"], r["member_name"] or ""))
-    return {"rows": rows, "total": sum(totals.values()), "currency": "EGP"}
+    return {"rows": rows, "total": sum(totals.values()), "currency": _currency()}
 
 
 @frappe.whitelist()
@@ -429,7 +434,7 @@ def get_collections_report(from_date=None, to_date=None):
             "amount_to_collect": amount_to_collect,
             "amount_received": total_received,
         },
-        "currency": "EGP",
+        "currency": _currency(),
         "orders_in_range": len(order_names),
     }
 
@@ -569,7 +574,7 @@ def get_revenue_report(from_date=None, to_date=None):
             "collected": collected_total,
             "outstanding": flt(invoiced_total) - flt(collected_total),
         },
-        "currency": "EGP",
+        "currency": _currency(),
     }
 
 
@@ -677,7 +682,7 @@ def get_performance_report(from_date=None, to_date=None):
             }
         )
     rows.sort(key=lambda r: (-r["completed"], r["member_name"] or ""))
-    return {"rows": rows, "currency": "EGP"}
+    return {"rows": rows, "currency": _currency()}
 
 
 @frappe.whitelist()
@@ -735,7 +740,7 @@ def get_services_report(from_date=None, to_date=None):
             "count": sum(r["count"] for r in rows),
             "total_amount": sum(r["total_amount"] for r in rows),
         },
-        "currency": "EGP",
+        "currency": _currency(),
     }
 
 

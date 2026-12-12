@@ -596,14 +596,9 @@ class InstallationWorkOrder(Document):
 		from frappe.utils import flt, strip_html
 
 		if not (strip_html(self.get("work_done") or "") or "").strip():
-			from installations.installations.api.sales_order import (
-				INSTALLATION_BUNDLES,
-			)
-
 			bundle_items = {
 				row.bundle_item for row in (self.get("bundle_components") or [])
 			}
-			bundle_items |= set(INSTALLATION_BUNDLES)
 			names = [
 				row.item_code
 				for row in (self.get("sales_items") or [])
@@ -618,11 +613,6 @@ class InstallationWorkOrder(Document):
 					"Completed {0} and verified proper operation."
 				).format(self.service_item_name)
 		if not self.get("execution_quantities"):
-			from installations.installations.api.sales_order import (
-				INSTALLATION_BUNDLES,
-				INSTALLATION_SERVICE_ITEM,
-			)
-
 			count = self.get("installation_count_override")
 			if not count:
 				lines = self.get("sales_items", [])
@@ -630,7 +620,6 @@ class InstallationWorkOrder(Document):
 					row.bundle_item
 					for row in (self.get("bundle_components") or [])
 				}
-				bundle_items |= set(INSTALLATION_BUNDLES)
 				count = sum(
 					flt(row.qty)
 					for row in lines
@@ -638,7 +627,7 @@ class InstallationWorkOrder(Document):
 				) or sum(
 					flt(row.qty)
 					for row in lines
-					if row.item_code == INSTALLATION_SERVICE_ITEM
+					if self.service_item and row.item_code == self.service_item
 				)
 				if not count and self.installation_job_type == "External Installation":
 					count = 1

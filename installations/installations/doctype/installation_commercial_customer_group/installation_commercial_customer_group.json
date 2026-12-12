@@ -1,0 +1,1 @@
+{"doctype":"DocType","editable_grid":1,"engine":"InnoDB","field_order":["customer_group"],"fields":[{"fieldname":"customer_group","fieldtype":"Link","in_list_view":1,"label":"Customer Group","options":"Customer Group","reqd":1}],"istable":1,"module":"Installations","name":"Installation Commercial Customer Group","permissions":[]}

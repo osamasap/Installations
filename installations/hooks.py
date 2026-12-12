@@ -8,7 +8,10 @@ app_license = "mit"
 # Apps
 # ------------------
 
-# required_apps = []
+# ERPNext is a hard dependency: the module extends Company, Customer,
+# Sales Order, Employee and the accounts DocTypes. A Frappe-only install
+# is unsupported.
+required_apps = ["erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -83,8 +86,10 @@ app_include_js = [
 # so the standard type filter hides it in the Receive/Employee deposit
 # case). See public/js/payment_entry.js.
 doctype_js = {
-	"Employee": "public/js/employee.js",
 	"Payment Entry": "public/js/payment_entry.js",
+	"Quotation": ["public/js/customer_type.js", "public/js/sales_identity.js"],
+	"Sales Order": "public/js/sales_identity.js",
+	"Sales Invoice": "public/js/customer_type.js",
 }
 
 # Work Order LIST lockdown (technician + supervisor navigation).
@@ -147,8 +152,14 @@ website_path_resolver = "installations.installations.api.schedule_access.root_ho
 # Installation
 # ------------
 
-# before_install = "installations.install.before_install"
-# after_install = "installations.install.after_install"
+after_install = "installations.installations.setup.install.after_install"
+
+# Idempotent structure setup after fixtures and migrations: fixed
+# designations, shipped Custom Fields, workflow action masters and
+# additive permissions. It creates no employees, users, accounts or
+# other master data.
+after_sync = ["installations.installations.setup.install.ensure_structure"]
+after_migrate = ["installations.installations.setup.install.ensure_structure"]
 
 # Uninstallation
 # ------------
@@ -262,32 +273,16 @@ fixtures = [
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
-	# The Installation Location field on Sales Order (Osama, 2026-11-27):
-	# one Geolocation field under the Customer, not mandatory. The Work
-	# Order takes its location from it when a Work Order is created from
-	# the Sales Order. Plus the Custody Account field on Employee
-	# (Osama, 2026-11-29), the Default Technicians Custody Account and
-	# the Default InstaPay / Electronic Wallet Account fields on Company
-	# (Osama, 2026-11-30 and 2026-12-12), and the Installation
-	# Collection Channel classification on Mode of Payment, which tells
-	# the collection posting code which Company account setting an
-	# InstaPay or electronic-wallet mode posts to without matching a
-	# payment-mode name in any language.
-	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee", "Company", "Mode of Payment"]], ["module", "=", "Installations"]]},
-	# The Installation Technician needs READ on Mode of Payment, on
-	# Account and on Payment Entry (Osama, 2026-11-29): without them
-	# the technician cannot pick a payment mode in the Collections
-	# grid — the Link search returns nothing and the form shows
-	# "Insufficient permission / Mode of Payment" — and the save
-	# fails, first with "User does not have permission to select/read
-	# this account" (the draft receipt Payment Entry posts to the
-	# collector's custody account) and then with "no permission for
-	# Payment Entry" (the row's Receipt Entry link and the voucher's
-	# own validate need to read the Payment Entry DocType). Read-only:
-	# the technician still cannot create, submit or cancel a Payment
-	# Entry directly — vouchers are created by the system as drafts
-	# and submitted by Accounts.
-	{"dt": "Custom DocPerm", "filters": [["parent", "in", ["Mode of Payment", "Account", "Payment Entry"]], ["role", "=", "Installation Technician"]]},
+	# All shipped Custom Fields (see setup/custom_fields.py). Legacy
+	# per-employee custody and InstaPay/wallet account fields are excluded
+	# so an export can never reintroduce them into the clean app: cash uses
+	# the one Company collections account and non-cash modes use their own
+	# Mode of Payment default account.
+	{"dt": "Custom Field", "filters": [["module", "=", "Installations"], ["fieldname", "not in", ["custody_account", "custom_default_instapay_account", "custom_default_electronic_wallet_account", "custom_installation_collection_channel"]]]},
+	{"dt": "Workflow Action Master", "filters": [["name", "in", ["Assign", "Start Work", "Finish Work", "Return Work", "Close", "Cancel", "Reopen"]]]},
+	# No Custom DocPerm fixture: a partial fixture would strip standard
+	# Accounts permissions on a fresh site. Additive permissions are
+	# ensured in setup/permissions.py via add_permission.
 ]
 
 # Scheduled Tasks

@@ -27,7 +27,7 @@
 			return null;
 		}
 		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-		if (parsed.origin !== window.location.origin && parsed.hostname !== "fsm.itceg.net") {
+		if (parsed.origin !== window.location.origin) {
 			return null;
 		}
 		var prefix = "/desk/installations/installation-studio";

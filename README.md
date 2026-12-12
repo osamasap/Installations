@@ -1,23 +1,21 @@
 ### Installations
 
-Work orders, scheduling, warehouse custody, collections and expense
-disbursement for air conditioner installation teams (Frappe/ERPNext).
+Work orders, scheduling, collections and reports for installation teams
+on ERPNext.
 
-- Work order cycle: Sales Order → work order → spare-parts custody →
-  execution → supervisor approval → invoice → collection → close.
-- Schedule / map / calendar / team timeline with offline map tiles.
-- Collections: the technician records the cash taken on the work
-  order; a draft Payment Entry is created from the customer to the
-  collector's own custody account for Accounts to review and submit.
-  Custody is per technician — there is no shared department account.
-- Expense requests + Disbursement Permit: the treasurer pays approved
-  requests from the main treasury.
-- Role-based access: technicians and drivers see only their work
-  orders; the supervisor sees only Installations.
+- Work order cycle: Sales Order → work order → execution → supervisor
+  approval → invoice → collection → close.
+- People are ERPNext Employees. Assignment eligibility uses the fixed
+  installation designations created with the app; technicians and
+  drivers collect, assistants and supervisors do not.
+- Cash collections post to the one Default Technicians Collections
+  Account chosen by the administrator on the Company, with the
+  collecting employee as party. Non-cash collections post to the Mode
+  of Payment's own default account. The app never creates accounts.
 
 ### Installation
 
-You can install this app using the [bench](https://github.com/frappe/bench) CLI:
+ERPNext is required; a Frappe-only install is unsupported.
 
 ```bash
 cd $PATH_TO_YOUR_BENCH
@@ -25,11 +23,21 @@ bench get-app https://github.com/osamasap/Installations.git --branch version-16
 bench --site <your-site> install-app installations
 ```
 
-After installing, open **Installation Settings** and set the company,
-warehouses, expense accounts, cost center and the main treasury cash
-account, then add the team (Installation Team Member) and link each
-technician/driver to their own custody account. Map tiles are
-downloaded from the Settings page with the **Update Maps** button.
+After installing, the administrator chooses on the Company: the Default
+Technicians Collections Account (the only account field the app adds),
+commercial customer groups, regular/commercial price lists, the default
+service item and service item group. Each non-cash Mode of Payment needs
+its own default account. Employees are then created with the fixed
+installation designations.
+
+Optional deployment configuration lives in site config, never in code:
+`installations_fcm_service_account_path` for mobile push,
+`installations_map_coverage_boxes` /
+`installations_map_context_boxes` /
+`installations_map_tile_url_template` for offline map tiles, and
+`installations_sales_privileged_roles` /
+`installations_sales_manager_roles` / `installations_sales_user_roles`
+to map a site's own sales role names.
 
 ### Contributing
 

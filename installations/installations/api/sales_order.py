@@ -6,69 +6,54 @@ from installations.installations.api.invoice import (
 )
 
 
-INSTALLATION_SERVICE_ITEM = "Ser_001"
-INSTALLATION_BUNDLES = {"تكييف هاير 1.5 حصان", "تكييف كاريير 2 ونصف حصان"}
-
-# Automatic Work Order rule (Osama, 2026-11-25): a Sales Order creates a
-# Work Order automatically ONLY when it contains a product bundle (one or
-# more) and the customer is not commercial. Services never auto-create —
-# they are manual only (create_work_order_manually), because a service
-# line alone does not mean an installation visit. INSTALLATION_BUNDLES
-# and INSTALLATION_SERVICE_ITEM are still used by visit_summary.py for
-# counting, and Ser_001 is the service-item fallback in
-# _service_item_for below.
-# Commercial customers never get an automatic Work Order from a Sales
-# Order: their orders are delivered by the dealer/trader, not installed
-# by our team. The Customer Group is the source of truth for customer
-# type (Osama's choice, 2026-11-25): the group "Commercial" — or any
-# group name containing "commercial" (case-insensitive) — skips auto-creation.
-# A manager can still create one manually with create_work_order_manually
-# when an exception is needed.
-COMMERCIAL_GROUP_MARKERS = ("commercial", "تجاري")
+# Automatic Work Order rule: a Sales Order creates a Work Order
+# automatically ONLY when it contains a product bundle (one or more) and
+# the customer is not commercial. Services never auto-create. Commercial
+# groups, the default service item and the service item group are Company
+# settings chosen by the administrator; no product, group or price-list
+# name is hardcoded here.
+from installations.installations.setup import config as installations_config
 
 
-def _is_commercial_customer_group(customer_group):
-    group = (customer_group or "").strip().lower()
-    return any(marker in group for marker in COMMERCIAL_GROUP_MARKERS)
+def _is_commercial_customer_group(company, customer_group):
+    return installations_config.is_commercial_customer_group(company, customer_group)
+
+
+def _is_service_row(row, company):
+    item = frappe.db.get_value(
+        "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
+    )
+    if not item or item.is_stock_item:
+        return False
+    return row.item_code == installations_config.default_service_item(company) or (
+        bool(installations_config.service_item_group(company))
+        and item.item_group == installations_config.service_item_group(company)
+    )
 
 
 def _service_item_for(doc):
-    """The Work Order's service item: the first non-stock item in the
-    Services group sold on the Sales Order, so billing charges what was
-    actually sold (a maintenance order bills the maintenance service, not
-    installation). Falls back to the installation service when the order
-    has no service line (bundle-only order)."""
+    """The Work Order's service item: the first configured service item
+    sold on the Sales Order, else the Company default service item."""
     for row in doc.items:
-        item = frappe.db.get_value(
-            "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
-        )
-        if item and item.item_group == "Services" and not item.is_stock_item:
+        if _is_service_row(row, doc.company):
             return row.item_code
-    return INSTALLATION_SERVICE_ITEM
+    return installations_config.default_service_item(doc.company)
 
 
 def _service_rows_for(doc):
-    """The Work Order's Services table rows from the Sales Order: the
-    non-stock items in the Services group, as read-only rows (source
-    "Sales Order"). Their rate is the Sales Order rate (manual price),
-    so the price list never overwrites it on save."""
-    rows = []
-    for row in doc.items:
-        item = frappe.db.get_value(
-            "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
-        )
-        if item and item.item_group == "Services" and not item.is_stock_item:
-            rows.append(
-                {
-                    "service_item": row.item_code,
-                    "qty": row.qty,
-                    "unit_rate": row.rate,
-                    "line_amount": row.amount,
-                    "manual_price": 1,
-                    "source": "Sales Order",
-                }
-            )
-    return rows
+    """Configured service lines from the Sales Order as read-only rows."""
+    return [
+        {
+            "service_item": row.item_code,
+            "qty": row.qty,
+            "unit_rate": row.rate,
+            "line_amount": row.amount,
+            "manual_price": 1,
+            "source": "Sales Order",
+        }
+        for row in doc.items
+        if _is_service_row(row, doc.company)
+    ]
 
 
 def _so_location(doc):
@@ -161,9 +146,10 @@ def create_work_order(doc, method=None):
     if doc.docstatus != 1 or not doc.get("packed_items"):
         return
 
-    # Commercial customer (Customer Group "Commercial"): no automatic
+    # Commercial customer (a group the administrator marked commercial
+    # on the Company): no automatic
     # Work Order. The dealer handles delivery; our team does not install.
-    if _is_commercial_customer_group(doc.get("customer_group")):
+    if _is_commercial_customer_group(doc.company, doc.get("customer_group")):
         return
 
     # Serialize retries for the same source document.

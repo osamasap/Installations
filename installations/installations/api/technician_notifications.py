@@ -23,11 +23,12 @@ WORK_ORDER_DOCTYPE = "Installation Work Order"
 
 
 def _fmt_amount(amount, currency=None):
-	"""A plain number + currency for a notification subject (the cash
-	card renders EGP the same way — format_currency shows "£")."""
-	currency = currency or "EGP"
-	label = "ج.م" if currency == "EGP" else currency
-	return "{:,.2f} {}".format(flt(amount), label)
+	"""A plain number + the Company currency code for a subject."""
+	from installations.installations.setup import config
+
+	currency = currency or config.company_currency()
+	label = _(currency) if currency else ""
+	return ("{:,.2f} {}".format(flt(amount), label)).strip()
 
 
 def login_users_for_members(members):

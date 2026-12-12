@@ -8,7 +8,7 @@
 //
 // A technician/driver also sees a custody balance card at the top of
 // the list: the total on the shared Default Technicians Custody Account
-// (1117) for their Employee party — the money they hold until they
+// for their Employee party — the money they hold until they
 // deliver it as a total (Osama, 2026-11-30). Managers and accounts
 // see no card.
 //
@@ -35,16 +35,15 @@ function show_technician_custody_card(listview) {
 		.then(({ message }) => {
 			if (!message || message.balance == null) return;
 			const amount = Number(message.balance) || 0;
-			const currency = message.currency || "EGP";
-			// A plain number + "ج.م" — format_currency renders the EGP
-			// symbol as "£" and the label came out mixed ("£ or ج.م").
+			const currency = message.currency || "";
+			// A plain number + the Company currency code.
 			const formatted =
 				amount.toLocaleString("en-US", {
 					minimumFractionDigits: 2,
 					maximumFractionDigits: 2,
 				}) +
 				" " +
-				(currency === "EGP" ? "ج.م" : currency);
+				currency;
 			const color = amount > 0 ? "#b54708" : "#18794e";
 			const $card = $(`<div class="technician-custody-card" style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:14px 18px;margin-bottom:12px;max-width:480px">
 				<div style="font-size:12px;color:#6c7680">${__("Total custody with you")}</div>

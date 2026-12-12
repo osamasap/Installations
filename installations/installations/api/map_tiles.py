@@ -1,21 +1,12 @@
-"""Offline map tiles for the Installation Schedule map.
+"""Optional offline map tiles for the Installation Schedule map.
 
-The map tiles live on the server itself (no external tile server at
-runtime): they are plain files under the app's public folder
-(apps/installations/installations/public/tiles/{z}/{x}/{y}.jpg) and are
-served as /assets/installations/tiles/{z}/{x}/{y}.jpg.
-
-Tiles come from Esri's World Street Map (a commercial CDN that tolerates
-a one-time small-region download; OpenStreetMap's volunteer tile servers
-403-block bulk fetches and CARTO's basemaps now need an API key).
-
-Two user-facing pieces:
-- Installation Settings has a "Map Coverage" select (a preset area) and
-  an "Update Maps" button. The button enqueues this download as a
-  background job, so the request returns immediately.
-- The download SKIPS tiles that already exist on disk, so expanding the
-  coverage later only fetches the NEW part of the map, and re-running an
-  update only re-fetches tiles that changed (via conditional requests).
+Coverage boxes, context boxes and the tile URL template are deployment
+configuration in site config, so the same app can serve any region:
+``installations_map_coverage_boxes``, ``installations_map_context_boxes``
+and ``installations_map_tile_url_template``. When they are not set, the
+download refuses cleanly instead of guessing a region or provider.
+Downloaded tiles are served from the app's public folder and existing
+tiles are skipped.
 """
 
 import math
@@ -25,33 +16,10 @@ import shutil
 import frappe
 from frappe import _
 
-# (lat_min, lat_max, lng_min, lng_max) boxes per preset. Max zoom is 15
-# for every preset (street level); the presets are all small enough that
-# zoom 10-15 stays in the low tens of thousands of tiles.
-MAP_COVERAGE_PRESETS = {
-	"Cairo + Giza": [(29.72, 30.31, 30.82, 31.71)],
-	"Greater Cairo": [(29.60, 30.45, 30.70, 31.85)],
-	"Alexandria": [(30.90, 31.35, 29.70, 30.25)],
-	"Cairo + Giza + Alexandria": [
-		(29.72, 30.31, 30.82, 31.71),
-		(30.90, 31.35, 29.70, 30.25),
-	],
-	"Greater Cairo + Alexandria": [
-		(29.60, 30.45, 30.70, 31.85),
-		(30.90, 31.35, 29.70, 30.25),
-	],
-}
-DEFAULT_COVERAGE = "Cairo + Giza"
+from installations.installations.setup import config
+
 TILE_ZOOMS = range(10, 16)
-# Wider context area at LOW zoom (8-10) so zooming out shows the whole
-# region around the coverage box, not just the box itself. The context
-# box contains every coverage preset, so these tiles are shared by all
-# of them. High zoom (11-15) stays limited to the coverage box (detail
-# is only needed where the work orders are).
-CONTEXT_BOX = (29.0, 31.5, 29.5, 32.5)
 CONTEXT_ZOOMS = range(8, 11)
-TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
-USER_AGENT = "InstallationsApp/1.0 (offline map tiles, fsm.itceg.net)"
 MAX_RETRIES = 2
 
 
@@ -144,7 +112,7 @@ def download_map_tiles(boxes, max_zoom=15):
 	jobs = sorted(set(jobs) | set(tile_list_for_boxes([CONTEXT_BOX], context_zooms)))
 	root = tiles_dir()
 	session = requests.Session()
-	session.headers.update({"User-Agent": USER_AGENT})
+	session.headers.update({"User-Agent": config.map_user_agent()})
 	downloaded = 0
 	skipped = 0
 	failed = []
@@ -195,44 +163,35 @@ def download_map_tiles(boxes, max_zoom=15):
 	return {"downloaded": downloaded, "skipped": skipped, "failed": len(failed)}
 
 
-def _coverage_boxes(coverage):
-	boxes = MAP_COVERAGE_PRESETS.get(coverage)
-	if not boxes:
-		boxes = MAP_COVERAGE_PRESETS[DEFAULT_COVERAGE]
-	return boxes
-
-
 @frappe.whitelist()
 def update_map_tiles():
-	"""Start a background download of the map tiles for the selected
-	coverage (Installation Settings > Map Coverage). Only fetches tiles
-	that are not already on disk, so expanding the coverage only
-	downloads the new part. Returns immediately; the job runs in the
-	background and updates the Settings status fields when done.
-	"""
-	from installations.installations.api.schedule_access import _is_manager
+    """Start a background tile download for the configured coverage."""
+    from installations.installations.api.schedule_access import _is_manager
 
-	if not _is_manager(frappe.session.user):
-		frappe.throw(_("Only a manager can update the map tiles."))
-	coverage = frappe.db.get_single_value("Installation Settings", "map_coverage") or DEFAULT_COVERAGE
-	boxes = _coverage_boxes(coverage)
-	frappe.enqueue(
-		"installations.installations.api.map_tiles.download_map_tiles",
-		queue="long",
-		timeout=3600,
-		boxes=[list(b) for b in boxes],
-		max_zoom=15,
-	)
-	return _("Map tile update started in the background for {0}. It can take a few minutes; the last-updated time and tile count in these settings will refresh when it finishes.").format(
-		coverage
-	)
+    if not _is_manager(frappe.session.user):
+        frappe.throw(_("Only a manager can update the map tiles."))
+    boxes = config.map_coverage_boxes()
+    if not boxes or not config.map_tile_url_template():
+        frappe.throw(_(
+            "Configure installations_map_coverage_boxes and installations_map_tile_url_template in site config before updating map tiles."
+        ))
+    frappe.enqueue(
+        "installations.installations.api.map_tiles.download_map_tiles",
+        queue="long",
+        timeout=3600,
+        boxes=boxes,
+        max_zoom=15,
+    )
+    return _("Map tile update started in the background. It can take a few minutes.")
 
 
 @frappe.whitelist()
 def get_map_tiles_status():
-	"""Current map-tile status for the Settings form."""
-	return {
-		"coverage": frappe.db.get_single_value("Installation Settings", "map_coverage") or DEFAULT_COVERAGE,
-		"last_updated": frappe.db.get_single_value("Installation Settings", "map_tiles_last_updated"),
-		"count": count_tiles_on_disk(),
-	}
+    """Current map-tile status for the settings form."""
+    return {
+        "coverage": config.map_coverage_boxes(),
+        "configured": bool(config.map_coverage_boxes() and config.map_tile_url_template()),
+        "last_updated": frappe.db.get_single_value("Installation Settings", "map_tiles_last_updated")
+        if frappe.db.exists("DocType", "Installation Settings") else None,
+        "count": count_tiles_on_disk(),
+    }

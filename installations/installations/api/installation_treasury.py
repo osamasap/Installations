@@ -1,90 +1,51 @@
-"""Collection account helpers.
+"""Collection account resolution.
 
-The Installation Treasury page and the custody settlement (Reconcile
-Collector) were removed (Osama, 2026-11-30): collections now post
-straight to the configured collection account via a draft Payment
-Entry, and deposits are standard accounting entries.
-What stays here is what collections still need: the collector's
-cash custody account, the configured InstaPay/electronic-wallet
-account resolution, and a GL balance reader.
+Cash posts to the one Default Technicians Collections Account chosen by
+the administrator on the Company. Every non-cash mode posts to that Mode
+of Payment's own default account for the company. Installations never
+creates an account and never guesses one.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import flt
 
-
-COLLECTION_CHANNEL_COMPANY_FIELDS = {
-    "InstaPay": "custom_default_instapay_account",
-    "Electronic Wallet": "custom_default_electronic_wallet_account",
-}
+from installations.installations.setup import config
 
 
-def configured_collection_account(company, mode_of_payment):
-    """Company account configured for a classified collection mode.
-
-    The Mode of Payment carries an Installation Collection Channel
-    classification (InstaPay or Electronic Wallet), so the posting
-    code never has to match a payment-mode name in any language.
-    Returns None for an unclassified mode, a missing classification
-    field, or an empty Company setting.
-    """
+def mode_default_account(company, mode_of_payment):
     if not company or not mode_of_payment:
         return None
-    if not frappe.db.has_column(
-        "Mode of Payment", "custom_installation_collection_channel"
-    ):
-        return None
-    channel = frappe.db.get_value(
-        "Mode of Payment",
-        mode_of_payment,
-        "custom_installation_collection_channel",
-    )
-    fieldname = COLLECTION_CHANNEL_COMPANY_FIELDS.get(channel)
-    if not fieldname or not frappe.db.has_column("Company", fieldname):
-        return None
-    return frappe.db.get_value("Company", company, fieldname)
-
-
-def non_cash_collection_account(company, mode_of_payment):
-    """Paid-to account for a non-cash installation collection.
-
-    A mode classified as InstaPay or Electronic Wallet posts to the
-    matching account configured on the Company, next to the Default
-    Technicians Custody Account. If that setting is empty (or the
-    mode is not classified), fall back to the Mode of Payment's
-    default account for the company.
-    """
-    return configured_collection_account(company, mode_of_payment) or frappe.db.get_value(
+    return frappe.db.get_value(
         "Mode of Payment Account",
         {"parent": mode_of_payment, "company": company},
         "default_account",
     )
 
 
-def custody_account_for(collector, company=None):
-    """Cash custody account for one collector (technician/driver).
+def configured_collection_account(company, mode_of_payment):
+    """Compatibility name: the mode's own default account."""
+    return mode_default_account(company, mode_of_payment)
 
-    The member's own custody account when one is linked on their
-    Installation Team Member record, else the linked Employee's
-    custody account (one person, one account). There is NO shared
-    department fallback any more: the shared Installation Treasury
-    account 1111 was closed out (Osama, 2026-11-30) and custody is
-    per technician only. A collector with no linked custody account
-    cannot record a collection until one is linked for them.
+
+def non_cash_collection_account(company, mode_of_payment):
+    return mode_default_account(company, mode_of_payment)
+
+
+def custody_account_for(collector=None, company=None):
+    """The shared Company collections account for cash.
+
+    ``collector`` is accepted for compatibility with older callers; the
+    account no longer depends on the person. The collecting employee is
+    carried as the Journal Entry party, which is what makes the
+    per-person custody balance work on one shared account.
     """
-    account = frappe.db.get_value("Installation Team Member", collector, "custody_account")
-    if account:
-        return account
-    employee = frappe.db.get_value("Installation Team Member", collector, "employee")
-    if employee:
-        account = frappe.db.get_value("Employee", employee, "custody_account")
-        if account:
-            return account
-    member_name = frappe.db.get_value("Installation Team Member", collector, "member_name") or collector
-    frappe.throw(
-        _("Link a custody account for {0} before recording a collection.").format(member_name)
-    )
+    account = config.collections_account(company)
+    if not account:
+        frappe.throw(_(
+            "Choose the Default Technicians Collections Account on the Company before recording a cash collection."
+        ))
+    return account
 
 
 def account_balance(account):

@@ -92,28 +92,23 @@ def installation_count_for(work):
     """Number of AC units to install on a Work Order (the same count the
     banner and the map show). Override wins; else the qty of sales items
     that are bundles (any item with components on this order, plus the
-    known bundle names); else the service-item qty; else 1 for an
+    components); else the service-item qty; else 1 for an
     external installation."""
-    from installations.installations.api.sales_order import (
-        INSTALLATION_BUNDLES,
-        INSTALLATION_SERVICE_ITEM,
-    )
+    from installations.installations.setup import config as installations_config
 
     count = work.get("installation_count_override")
     if count:
         return count
     lines = work.get("sales_items", [])
-    # A bundle is any sales item that has components on this Work
-    # Order (dynamic — a new bundle is counted without updating a
-    # name list), plus the known bundle names for work orders
-    # created before the components were recorded. (WO-2026-00043:
-    # 1 Haier + 1 Carrier showed 1 because Carrier was not in the
-    # name list; the components list both bundles, so it is 2.)
+    # A bundle is any sales item that has components on this Work Order,
+    # so a new bundle is counted without updating a name list.
     bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
-    bundle_items |= set(INSTALLATION_BUNDLES)
     bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
+    service_item = work.get("service_item") or installations_config.default_service_item(
+        work.get("installation_company")
+    )
     count = bundle_count or sum(
-        flt(row.qty) for row in lines if row.item_code == INSTALLATION_SERVICE_ITEM
+        flt(row.qty) for row in lines if service_item and row.item_code == service_item
     )
     if not count and work.installation_job_type == "External Installation":
         count = 1

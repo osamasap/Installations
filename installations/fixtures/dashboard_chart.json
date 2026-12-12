@@ -5,7 +5,7 @@
   "chart_name": "Installation Work Order by Status",
   "chart_type": "Group By",
   "color": "#449CF0",
-  "currency": "EGP",
+  "currency": null,
   "custom_options": null,
   "docstatus": 0,
   "doctype": "Dashboard Chart",
@@ -18,9 +18,9 @@
   "group_by_type": "Count",
   "heatmap_year": null,
   "is_public": 1,
-  "is_standard": 1,
+  "is_standard": 0,
   "last_synced_on": "2026-11-21 02:10:05.905485",
-  "modified": "2026-11-20 23:58:15.016913",
+  "modified": "2026-12-12 22:40:00.000000",
   "module": "Installations",
   "name": "Installation Work Order by Status",
   "number_of_groups": 6,
@@ -45,7 +45,7 @@
   "chart_name": "Installation Work Orders by Month",
   "chart_type": "Count",
   "color": "#20c997",
-  "currency": "EGP",
+  "currency": null,
   "custom_options": null,
   "docstatus": 0,
   "doctype": "Dashboard Chart",
@@ -58,9 +58,9 @@
   "group_by_type": "Count",
   "heatmap_year": null,
   "is_public": 1,
-  "is_standard": 1,
+  "is_standard": 0,
   "last_synced_on": "2026-11-21 02:10:05.909882",
-  "modified": "2026-11-21 00:51:37.930432",
+  "modified": "2026-12-12 22:40:00.000000",
   "module": "Installations",
   "name": "Installation Work Orders by Month",
   "number_of_groups": 0,
@@ -88,7 +88,7 @@
   "type": "Bar",
   "filters_json": "{}",
   "is_public": 1,
-  "is_standard": 1,
+  "is_standard": 0,
   "module": "Installations",
   "roles": [
    {
@@ -100,6 +100,7 @@
     "doctype": "Has Role"
    }
   ],
-  "name": "Completed Installation Devices by Role"
+  "name": "Completed Installation Devices by Role",
+  "modified": "2026-12-12 22:40:00.000000"
  }
 ]

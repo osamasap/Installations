@@ -8,10 +8,13 @@
  "field_order": [
   "technician",
   "technician_name",
+  "technician_employee",
   "driver",
   "driver_name",
+  "driver_employee",
   "assistant",
   "assistant_name",
+  "assistant_employee",
   "notes"
  ],
  "fields": [
@@ -64,12 +67,39 @@
    "fieldname": "notes",
    "fieldtype": "Data",
    "label": "Notes"
+  },
+  {
+   "description": "Additive Employee identity link for the clean-app migration. The legacy Team Member link remains authoritative until cutover.",
+   "fieldname": "technician_employee",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Technician Employee",
+   "options": "Employee",
+   "read_only": 1
+  },
+  {
+   "description": "Additive Employee identity link for the clean-app migration. The legacy Team Member link remains authoritative until cutover.",
+   "fieldname": "driver_employee",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Driver Employee",
+   "options": "Employee",
+   "read_only": 1
+  },
+  {
+   "description": "Additive Employee identity link for the clean-app migration. The legacy Team Member link remains authoritative until cutover.",
+   "fieldname": "assistant_employee",
+   "fieldtype": "Link",
+   "hidden": 1,
+   "label": "Assistant Employee",
+   "options": "Employee",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-21 00:00:00.000000",
+ "modified": "2026-12-12 21:54:10.000000",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Work Order Team",

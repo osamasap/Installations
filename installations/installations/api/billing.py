@@ -108,7 +108,7 @@ def validate_invoice(doc, method=None):
     used = set()
     for item in doc.items:
         if (not doc.update_stock and not item.sales_order
-                and item.get("haier_bundle_parent") and str(item.item_name or "").startswith("\u21b3")
+                and (item.get("custom_bundle_parent") or item.get("haier_bundle_parent")) and str(item.item_name or "").startswith("\u21b3")
                 and (item.rate or item.amount)):
             frappe.throw(_("A bundled component has an extra charge. Review the draft before submitting."))
         row_name = item.get("custom_installation_service_row")

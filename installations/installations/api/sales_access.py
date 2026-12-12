@@ -12,14 +12,11 @@
 import frappe
 
 from installations.installations.api.customer_mobile import _get_customer_mobiles
+from installations.installations.setup import config as installations_config
 
-# Roles that see ALL sales orders / quotations, regardless of branch.
-_UNRESTRICTED_ROLES = {
-	"Custom General Manager",
-	"Custom Accountant",
-	"Custom Accounts Manager",
-	"Custom Admin",
-}
+# Standard ERPNext roles see all sales documents by default. A site may
+# map its own role names in site config; Installations does not depend on
+# any role-mapping app.
 
 
 def _sales_person_for_user(user):
@@ -78,14 +75,14 @@ def get_allowed_sales_persons(user=None):
 	if user in (None, "Guest"):
 		return []
 	roles = set(frappe.get_roles(user))
-	if roles & _UNRESTRICTED_ROLES:
+	if roles & installations_config.sales_privileged_roles():
 		return None
 	node = _sales_person_for_user(user)
 	if not node:
 		return []
-	if "Custom Sales Manager" in roles:
+	if roles & installations_config.sales_manager_roles():
 		return _subtree_sales_persons(node)
-	if "Custom Sales User" in roles:
+	if roles & installations_config.sales_user_roles():
 		return [node]
 	return []
 

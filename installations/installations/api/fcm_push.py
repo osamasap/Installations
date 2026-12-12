@@ -1,23 +1,17 @@
-"""FCM push delivery for the Flutter technician app (Osama, 2026-12-02).
+"""Optional FCM push delivery for the technician app.
 
-Sends assignment/finish pushes to the technicians' phones via the
-FCM HTTP v1 API, using the Firebase service-account key Osama placed
-on the server (/home/frappe/.firebase/fsm-installations-service-account.json).
-Uses google-auth (already installed) + requests — no firebase-admin.
-
-Push is best-effort: a failure NEVER blocks the Notification Log, the
-workflow transition, or the save. Every send is wrapped in try/except;
-failures are logged with frappe.log_error (never the token or the key).
-A token FCM reports as invalid/expired (NOT_FOUND / UNREGISTERED) is
-cleared from the Team Member row so we stop retrying it.
+The service-account key path is deployment configuration in site config
+(``installations_fcm_service_account_path``), never a path baked into
+code and never stored in Git. Push is best-effort: a missing key or a
+failed send never blocks a workflow transition or a save. Tokens FCM
+reports as invalid are cleared from Employee and legacy Team Member
+records.
 """
 
 import frappe
-import requests
-from google.auth.transport.requests import Request as GoogleAuthRequest
-from google.oauth2 import service_account
 
-SERVICE_ACCOUNT_PATH = "/home/frappe/.firebase/fsm-installations-service-account.json"
+from installations.installations.setup import config
+
 FCM_SCOPE = ["https://www.googleapis.com/auth/firebase.messaging"]
 FCM_URL_TEMPLATE = "https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
 
@@ -30,8 +24,13 @@ def _load_credentials():
     itself. Never logs the key."""
     global _credentials
     if _credentials is None:
+        path = config.fcm_service_account_path()
+        if not path:
+            raise RuntimeError("FCM is not configured")
+        from google.oauth2 import service_account
+
         _credentials = service_account.Credentials.from_service_account_file(
-            SERVICE_ACCOUNT_PATH, scopes=FCM_SCOPE
+            path, scopes=FCM_SCOPE
         )
     return _credentials
 
@@ -42,7 +41,9 @@ def get_access_token():
     try:
         creds = _load_credentials()
         if not creds.valid:
-            creds.refresh(GoogleAuthRequest())
+            from google.auth.transport.requests import Request as GoogleAuthRequest
+
+        creds.refresh(GoogleAuthRequest())
         return creds.token
     except Exception:
         frappe.log_error("FCM: could not obtain an access token", "FCM push")
@@ -59,6 +60,13 @@ def _clear_stored_token(token):
             "Installation Team Member", filters={"fcm_token": token}, pluck="name"
         ):
             frappe.db.set_value("Installation Team Member", name, "fcm_token", "")
+        if frappe.db.has_column("Employee", "custom_installations_fcm_token"):
+            for name in frappe.get_all(
+                "Employee",
+                filters={"custom_installations_fcm_token": token},
+                pluck="name",
+            ):
+                frappe.db.set_value("Employee", name, "custom_installations_fcm_token", "")
     except Exception:
         frappe.log_error("FCM: could not clear an invalid token", "FCM push")
 
@@ -86,6 +94,8 @@ def send_push(token, title, body, data=None):
         }
     }
     try:
+        import requests
+
         resp = requests.post(
             FCM_URL_TEMPLATE.format(project_id=project_id),
             headers={

@@ -1,28 +1,13 @@
 """Receipt vouchers for the Work Order Collections tab.
 
-Each collections row is a field collection (cash or another mode of
-payment taken from the customer by the technician/driver). Nothing is
-created when the collection is recorded — the vouchers are made once,
-when the technician presses Finish Work (the transition to Done -
-Pending Approval):
-- Cash -> a SUBMITTED custody Journal Entry: debit the company's
-  Default Technicians Custody Account (Employee party = the
-  collecting technician), credit the company's Default Receivable
-  Account (Customer party). One shared default custody account
-  replaces the per-person custody accounts. The money moves at once
-  (Osama, 2026-11-30: "مرحلة مش مسودة").
-- Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
-  Entry (Payment Entry, Receive). A mode classified as InstaPay or
-  Electronic Wallet debits the matching account configured on the
-  Company next to the custody account; if that setting is empty, it
-  falls back to the mode's default account. Accounts reviews and
-  submits it; it stays a draft (Osama, 2026-11-30).
-
-The Payment Entry builder mirrors settle_receipt() in the Field
-Receipt controller (same paid_to resolution and the same
-invoice-then-sales-order allocation, both capped at the outstanding
-amount, excess left unallocated for the cashier). It is kept as a
-separate helper so the proven Field Receipt flow is not touched.
+Nothing is created when a collection is recorded. At Finish Work:
+- Cash -> a SUBMITTED Journal Entry debiting the Company Default
+  Technicians Collections Account (Employee party = collector) and
+  crediting the default receivable account (Customer party).
+- Any non-cash mode -> a DRAFT receipt Payment Entry debiting that Mode
+  of Payment's own default account for the company. Accounts reviews
+  and submits it.
+Installations never creates or guesses an account.
 """
 
 import frappe
@@ -34,16 +19,6 @@ def build_collection_payment_entry(work, collector, amount, mode_of_payment):
     """Build (do not insert) a draft receipt Payment Entry for a
     collections row. work is the Installation Work Order document."""
     company = work.installation_company or frappe.db.get_default("company")
-    # paid_to: the collector's own custody account for cash collections
-    # (falls back to the shared installation cash account when the
-    # member has none linked). For a mode classified as InstaPay or
-    # Electronic Wallet, use the matching Company account setting next
-    # to the custody account, falling back to the Mode of Payment's
-    # default account when that setting is empty. For another NON-cash
-    # mode with no configured default account there is no safe fallback
-    # — falling back to the company's first Cash account once posted a
-    # cheque to a driver's custody account — so refuse instead of
-    # guessing.
     paid_to = None
     is_cash = frappe.db.get_value("Mode of Payment", mode_of_payment, "type") == "Cash"
     from installations.installations.api.installation_treasury import (
@@ -55,12 +30,6 @@ def build_collection_payment_entry(work, collector, amount, mode_of_payment):
         paid_to = custody_account_for(collector, company)
     if not paid_to:
         paid_to = non_cash_collection_account(company, mode_of_payment)
-    if not paid_to and is_cash:
-        paid_to = frappe.db.get_value(
-            "Account",
-            {"company": company, "account_type": "Cash", "is_group": 0, "disabled": 0},
-            "name",
-        )
     if not paid_to:
         frappe.throw(_("Set a default account for {0} before recording the collection.").format(mode_of_payment))
     from erpnext.accounts.party import get_party_account
@@ -169,7 +138,7 @@ def rebuild_collection_payment_entry(work, row):
 
 
 def default_technician_custody_account(company):
-    """The company's Default Technicians Custody Account (a Custom Field
+    """The company's Default Technicians Collections Account (a Custom Field
     on Company, set from the Accounts tab). One shared account for all
     technicians' cash collections — it replaces the per-person custody
     accounts (Osama, 2026-11-30). Returns None when it is not set."""
@@ -243,7 +212,7 @@ def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filt
 
 @frappe.whitelist()
 def get_technician_custody_account(company):
-    """The company's Default Technicians Custody Account and its
+    """The company's Default Technicians Collections Account and its
     currency, for pre-filling Paid From on a Receive Payment Entry
     with an Employee party (depositing a technician's collected
     cash). Read from the Company setting, never hardcoded
@@ -278,7 +247,7 @@ def build_cash_custody_journal_entry(work, row):
     company = work.installation_company or frappe.db.get_default("company")
     custody = default_technician_custody_account(company)
     if not custody:
-        frappe.throw(_("Set the Default Technicians Custody Account on the Company before finishing the work."))
+        frappe.throw(_("Set the Default Technicians Collections Account on the Company before finishing the work."))
     receivable = frappe.db.get_value("Company", company, "default_receivable_account")
     if not receivable:
         frappe.throw(_("Set the Default Receivable Account on the Company before finishing the work."))
@@ -398,11 +367,11 @@ def create_finish_work_vouchers(work):
 @frappe.whitelist()
 def get_my_custody_balance():
     """The logged-in technician/driver's custody balance on the
-    company's Default Technicians Custody Account (1117): the GL
+    company's Default Technicians Collections Account: the GL
     balance (debit - credit) for their Employee party, from submitted
     entries only. Shown on the Work Order list as a card — "the total
     account with the technician until it is delivered as a total"
-    (Osama, 2026-11-30). Only the shared 1117 account is counted
+    (Osama, 2026-11-30). Only the shared the configured account account is counted
     (the new system); the old per-person custody accounts are not.
     Returns None when the user is not a field technician/driver, or
     has no Employee linked, so managers and accounts see no card."""

@@ -24,7 +24,7 @@ class InstallationSettings(Document):
 
     def validate_treasury_accounts(self):
         # Only the main treasury cash account is validated now: the
-        # shared installation cash account 1111 was closed out and
+        # shared installation cash account the configured account was closed out and
         # the Separate/Linked treasury mode removed (Osama,
         # 2026-11-30). Custody is per technician.
         account = self.main_cash_account
