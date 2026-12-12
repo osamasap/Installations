@@ -102,6 +102,34 @@ def get_work_orders_for_member(member):
 	)
 
 
+@frappe.whitelist()
+def get_my_roles():
+	"""Return the current user's Installations role flags (read-only).
+
+	The Studio Work Order page calls this once on load to apply the
+	Desk's role-based rules client-side (tab visibility, workflow
+	allow_edit, team/approval locking, the invoice button, the lockdown
+	Logout button). The flags reuse the same helpers as the Desk
+	lockdown (_is_manager, _is_pure_technician,
+	_is_installations_supervisor), so the definitions match the Desk
+	exactly. Returns only the CURRENT user's own roles — nothing about
+	anyone else.
+	"""
+	user = frappe.session.user
+	roles = set(frappe.get_roles(user))
+	return {
+		"user": user,
+		"roles": sorted(roles),
+		"is_administrator": user == "Administrator",
+		"is_manager": _is_manager(user),
+		"is_pure_technician": _is_pure_technician(user),
+		"is_supervisor": _is_installations_supervisor(user),
+		"is_system_manager": "System Manager" in roles,
+		"has_technician_role": "Installation Technician" in roles,
+		"can_create_sales_invoice": bool(frappe.has_permission("Sales Invoice", "create")),
+	}
+
+
 def date_conditions(field, from_date=None, to_date=None):
     from frappe.utils import getdate
 
@@ -397,6 +425,15 @@ _TECH_ALLOWED_PREFIXES = (
     "app/installation-work-order/",
     "desk/installations/installation-work-order/",
     "desk/installation-work-order/",
+    # Studio `fsm` app (2026-12-10): the Installations module's own
+    # published Studio pages (Work Order form, reports). A technician
+    # must be able to open /fsm/work-order/<name> directly; without
+    # this the website_path_resolver redirects them to the Desk list.
+    # Data on these pages stays permission-checked server-side
+    # (order_permission, get_my_roles). This does NOT grant the Studio
+    # builder (/studio/) or Desk access.
+    "fsm/",
+    "dev/fsm/",
     "api/",
     "assets/",
     "files/",
@@ -482,6 +519,11 @@ _SUPERVISOR_ALLOWED_PREFIXES = (
     "app/report/",
     "desk/installations/",
     "desk/installation-work-order/",
+    # Studio `fsm` app (2026-12-10): same reason as the technician
+    # list above — the supervisor must also be able to open the
+    # published Studio Work Order page and reports directly.
+    "fsm/",
+    "dev/fsm/",
     "api/",
     "assets/",
     "files/",
@@ -504,6 +546,38 @@ def _is_allowed_supervisor_path(path):
     return p.startswith(_SUPERVISOR_ALLOWED_PREFIXES)
 
 
+# Desk Work Order FORM routes (detail URL with a name). The list URL is
+# the same path WITHOUT a trailing name segment.
+_DESK_WO_FORM_PREFIXES = (
+    "app/installation-work-order/",
+    "desk/installations/installation-work-order/",
+    "desk/installation-work-order/",
+)
+
+
+def _desk_work_order_form_name(path):
+    """Work Order name when `path` is a Desk Work Order FORM URL, else None.
+
+    The Desk form is hidden (2026-12-10, Osama approved): everyone opens
+    Work Orders in the published Studio page instead. Only a DETAIL url
+    (a name after the list path) counts — the list url itself (no name)
+    stays accessible, and Studio urls (fsm/..., dev/fsm/...) never match
+    because they do not start with a Desk prefix. The remainder must be
+    a single segment (a Work Order name); deeper paths are not a form
+    url. "new" also matches: /app/installation-work-order/new redirects
+    to the Studio new-order page, which handles it.
+    """
+    from urllib.parse import quote, unquote
+
+    p = (path or "").strip("/ ")
+    for prefix in _DESK_WO_FORM_PREFIXES:
+        if p.startswith(prefix):
+            name = unquote(p[len(prefix):].strip("/"))
+            if name and "/" not in name:
+                return quote(name, safe="")
+    return None
+
+
 def technician_desk_guard():
     """Server-side guard for Desk routes, run as a `before_request` hook.
 
@@ -515,6 +589,12 @@ def technician_desk_guard():
     them back to the Work Order list. API calls (/api/...), static
     assets, login/logout and the Work Order routes themselves are
     never redirected, so legitimate backend requests keep working.
+
+    The Desk Work Order FORM itself is hidden (2026-12-10, Osama
+    approved): a detail url (/app/installation-work-order/<name> or
+    /desk/.../installation-work-order/<name>) redirects EVERY role to
+    the published Studio page (/fsm/work-order/<name>). The list url
+    (no name) is NOT redirected.
 
     MUST raise a werkzeug HTTPException, NOT frappe.redirect():
     frappe.redirect() raises frappe.exceptions.Redirect, a plain
@@ -535,6 +615,17 @@ def technician_desk_guard():
     req_path = (frappe.request.path or "").strip("/")
     if not req_path.startswith(("app/", "desk")):
         return
+    # Desk Work Order form -> published Studio page (2026-12-10, Osama
+    # approved): the Desk form is hidden, not deleted, so this is
+    # reversible. Applies to ALL roles (technician, supervisor,
+    # Administrator) and runs before the role-based lockdown below.
+    # Only the DETAIL url (with a Work Order name) redirects; the list
+    # url (no name) stays accessible — it is the "All Work Orders"
+    # destination. Studio urls never reach here (they do not start
+    # with app/ or desk/), so the allow-list fix is untouched.
+    wo_name = _desk_work_order_form_name(req_path)
+    if wo_name:
+        raise _DeskRedirect("/fsm/work-order/" + wo_name)
     if _is_pure_technician(user):
         # Own User form is allowed (language / password change).
         if _is_own_user_form(req_path, user):
@@ -577,16 +668,18 @@ def root_home_redirect(path):
     home_page starting with 'desk/', but the Desk app then shows its
     default empty Desktop for the '/' URL instead of the home page.
     A real redirect (changing the browser URL) is needed so the Desk
-    opens at the Work Order list for a pure technician (or /desk for
-    everyone else). Only the root is intercepted; every other path is
-    resolved normally. Registered as a `website_path_resolver` hook.
+    opens at the home page for a pure technician or supervisor (or
+    /desk for everyone else). Only the root is intercepted; every
+    other path is resolved normally. Registered as a
+    `website_path_resolver` hook.
 
     Technician/driver lockdown (2026-11-30): a pure technician or
     driver may open ONLY the Work Order list/form. Any other Desk or
     website page (including /desk itself, /app/<other doctype>, the
-    schedule/map/treasury pages) redirects back to the Work Order
-    list. API calls, static assets and login/logout are never
-    redirected, so legitimate backend requests keep working.
+    schedule/map/treasury pages) redirects back to the Studio Work
+    Order list (their home, 2026-12-10). API calls, static assets
+    and login/logout are never redirected, so legitimate backend
+    requests keep working.
     """
     from frappe.website.path_resolver import resolve_path
     from frappe.website.utils import get_home_page
@@ -594,16 +687,17 @@ def root_home_redirect(path):
     user = frappe.session.user
     if user != "Guest" and _is_pure_technician(user):
         if not _is_allowed_tech_path(path):
-            frappe.redirect("/app/installation-work-order")
+            frappe.redirect("/fsm/work-orders")
         return resolve_path(path)
 
     # Installations supervisor: Installations section only. Any other
     # page (another module, /desk itself, /app/<other doctype>)
-    # redirects to the Installations workspace, their home (the
-    # workspace shows the sidebar; the www Schedule has none).
+    # redirects to the Work Orders section of the Installations Desk
+    # shell, their home (2026-12-12) — the real Desk sidebar stays
+    # visible and Studio loads once inside the shell.
     if user != "Guest" and _is_installations_supervisor(user):
         if not _is_allowed_supervisor_path(path):
-            frappe.redirect("/desk/installations")
+            frappe.redirect("/desk/installations/installation-studio/work-orders")
         return resolve_path(path)
 
     if path.strip("/ ") in ("", "index") and user != "Guest":
@@ -614,25 +708,34 @@ def root_home_redirect(path):
 
 
 def technician_home_page(user):
-    """Home page for a pure installation technician: the Work Order list
-    inside the Desk. Returns None for everyone else (managers, the
-    Administrator, accounts) so they fall back to the normal home page.
+    """Home page for a pure installation technician and the supervisor.
+    The technician lands on the published Studio Work Order list
+    (full-screen, lockdown unchanged); the supervisor lands on the
+    Work Orders section of the Installations Desk shell so the real
+    Desk sidebar is present. Returns None for everyone
+    else (managers, the Administrator, accounts) so they fall back to
+    the normal home page.
 
     This is a `get_website_user_home_page` hook, used instead of the
     Role's `home_page` field, because the Administrator holds ALL roles
     including Installation Technician — a Role home_page would redirect
-    the Administrator to the technician's list too. The URL uses the
-    /desk/... form (not /app/...) so the website router renders the
-    Desk for it instead of showing a 404 for a logged-in user visiting
-    the site root.
+    the Administrator to the technician's list too. The technician
+    URL is the published Studio list page (/fsm/work-orders,
+    2026-12-10, Osama approved); the supervisor URL is the Desk shell
+    Work Orders route (2026-12-12). The allow-lists in
+    _is_allowed_tech_path / _is_allowed_supervisor_path already permit
+    both, so the website_path_resolver does not redirect away from
+    them. The Desk
+    Work Order list is NOT the home any more (the Desk form is hidden
+    and the Studio list is the landing page for field staff).
     """
     if user == "Administrator":
         return None
     roles = set(frappe.get_roles(user))
     if "Installation Technician" in roles and not _is_manager(user):
-        return "/desk/installations/installation-work-order"
+        return "/fsm/work-orders"
     if "Installation Manager" in roles and "System Manager" not in roles:
-        return "/desk/installations"
+        return "/desk/installations/installation-studio/work-orders"
     return None
 
 

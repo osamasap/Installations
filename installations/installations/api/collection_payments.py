@@ -12,9 +12,11 @@ Pending Approval):
   replaces the per-person custody accounts. The money moves at once
   (Osama, 2026-11-30: "مرحلة مش مسودة").
 - Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
-  Entry (Payment Entry, Receive), debiting the mode's default
-  account and crediting the customer — Accounts reviews and submits
-  it; it stays a draft (Osama, 2026-11-30).
+  Entry (Payment Entry, Receive). A mode classified as InstaPay or
+  Electronic Wallet debits the matching account configured on the
+  Company next to the custody account; if that setting is empty, it
+  falls back to the mode's default account. Accounts reviews and
+  submits it; it stays a draft (Osama, 2026-11-30).
 
 The Payment Entry builder mirrors settle_receipt() in the Field
 Receipt controller (same paid_to resolution and the same
@@ -34,23 +36,25 @@ def build_collection_payment_entry(work, collector, amount, mode_of_payment):
     company = work.installation_company or frappe.db.get_default("company")
     # paid_to: the collector's own custody account for cash collections
     # (falls back to the shared installation cash account when the
-    # member has none linked), else the Mode of Payment's default
-    # account for this company. For a NON-cash mode with no configured
-    # default account there is no safe fallback — falling back to the
-    # company's first Cash account once posted a cheque to a driver's
-    # custody account — so refuse instead of guessing.
+    # member has none linked). For a mode classified as InstaPay or
+    # Electronic Wallet, use the matching Company account setting next
+    # to the custody account, falling back to the Mode of Payment's
+    # default account when that setting is empty. For another NON-cash
+    # mode with no configured default account there is no safe fallback
+    # — falling back to the company's first Cash account once posted a
+    # cheque to a driver's custody account — so refuse instead of
+    # guessing.
     paid_to = None
     is_cash = frappe.db.get_value("Mode of Payment", mode_of_payment, "type") == "Cash"
-    if is_cash:
-        from installations.installations.api.installation_treasury import custody_account_for
+    from installations.installations.api.installation_treasury import (
+        custody_account_for,
+        non_cash_collection_account,
+    )
 
+    if is_cash:
         paid_to = custody_account_for(collector, company)
     if not paid_to:
-        paid_to = frappe.db.get_value(
-            "Mode of Payment Account",
-            {"parent": mode_of_payment, "company": company},
-            "default_account",
-        )
+        paid_to = non_cash_collection_account(company, mode_of_payment)
     if not paid_to and is_cash:
         paid_to = frappe.db.get_value(
             "Account",
@@ -172,6 +176,89 @@ def default_technician_custody_account(company):
     return frappe.db.get_value("Company", company, "custom_default_technician_custody_account")
 
 
+@frappe.whitelist()
+def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filters):
+    """Account search for the Payment Entry Paid From / Paid To pickers.
+
+    Same result as the standard picker (accounts of the given types for
+    the company, leaf and enabled only) PLUS the company's Default
+    Technicians Custody Account, which is always selectable. The
+    custody account is Receivable-type, so the standard filter hides
+    it in a Receive entry with an Employee party (Paid From allows
+    Payable only) — exactly the deposit case, where a technician hands
+    his collected cash to the treasury. The server already accepts it
+    there (validate_party_details exempts Employee); only the picker
+    needed widening (Osama, 2026-12-12). The account is read from the
+    Company setting, never hardcoded.
+    """
+    filters = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
+    company = filters.get("company")
+    if not company or not frappe.has_permission("Account", "read"):
+        return []
+
+    account_types = [t for t in (filters.get("account_types") or []) if t]
+    custody_account = default_technician_custody_account(company)
+    if not account_types and not custody_account:
+        return []
+
+    conditions = ["company = %(company)s", "is_group = 0", "disabled = 0"]
+    if account_types and custody_account:
+        conditions.append(
+            "(account_type in %(account_types)s or name = %(custody_account)s)"
+        )
+    elif account_types:
+        conditions.append("account_type in %(account_types)s")
+    else:
+        conditions.append("name = %(custody_account)s")
+    if filters.get("exclude_account"):
+        conditions.append("name != %(exclude_account)s")
+    conditions.append(
+        "(name like %(txt)s or account_name like %(txt)s"
+        " or ifnull(account_number, '') like %(txt)s)"
+    )
+
+    return frappe.db.sql(
+        """
+        select name, account_name
+        from `tabAccount`
+        where {conditions}
+        order by
+            (case when locate(%(_txt)s, name) > 0
+                then locate(%(_txt)s, name) else 99999 end),
+            name
+        limit %(page_len)s offset %(start)s
+        """.format(conditions=" and ".join(conditions)),
+        {
+            "company": company,
+            "account_types": tuple(account_types),
+            "custody_account": custody_account,
+            "exclude_account": filters.get("exclude_account"),
+            "txt": "%%%s%%" % (txt or ""),
+            "_txt": (txt or "").replace("%", ""),
+            "start": int(start or 0),
+            "page_len": int(page_len or 20),
+        },
+    )
+
+
+@frappe.whitelist()
+def get_technician_custody_account(company):
+    """The company's Default Technicians Custody Account and its
+    currency, for pre-filling Paid From on a Receive Payment Entry
+    with an Employee party (depositing a technician's collected
+    cash). Read from the Company setting, never hardcoded
+    (Osama, 2026-12-12). Returns {} when not configured."""
+    if not company or not frappe.has_permission("Account", "read"):
+        return {}
+    account = default_technician_custody_account(company)
+    if not account:
+        return {}
+    return {
+        "account": account,
+        "account_currency": frappe.db.get_value("Account", account, "account_currency"),
+    }
+
+
 def is_cash_mode(mode_of_payment):
     """True when the Mode of Payment is a Cash mode (its collections
     settle through the custody Journal Entry, not a Payment Entry)."""
@@ -269,8 +356,10 @@ def create_finish_work_vouchers(work):
       default receivable account, Customer party) — the money moves
       at once ("مرحلة مش مسودة").
     - Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
-      Entry (debit the mode's default account, credit the customer)
-      for Accounts to review and submit — it stays a draft.
+      Entry (debit the matching Company InstaPay/electronic-wallet
+      account setting, or the mode's default account when that setting
+      is empty; credit the customer) for Accounts to review and
+      submit — it stays a draft.
     Rows mirrored from a Field Receipt settle through the receipt
     and are skipped. A failure is logged and never blocks the
     finish — Accounts sees the error and creates the voucher by

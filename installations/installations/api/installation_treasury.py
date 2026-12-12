@@ -1,16 +1,65 @@
-"""Cash custody balance helpers.
+"""Collection account helpers.
 
 The Installation Treasury page and the custody settlement (Reconcile
 Collector) were removed (Osama, 2026-11-30): collections now post
-straight to the collector's custody account via a draft Payment
+straight to the configured collection account via a draft Payment
 Entry, and deposits are standard accounting entries.
 What stays here is what collections still need: the collector's
-custody account and a GL balance reader.
+cash custody account, the configured InstaPay/electronic-wallet
+account resolution, and a GL balance reader.
 """
 
 import frappe
 from frappe import _
 from frappe.utils import flt
+
+
+COLLECTION_CHANNEL_COMPANY_FIELDS = {
+    "InstaPay": "custom_default_instapay_account",
+    "Electronic Wallet": "custom_default_electronic_wallet_account",
+}
+
+
+def configured_collection_account(company, mode_of_payment):
+    """Company account configured for a classified collection mode.
+
+    The Mode of Payment carries an Installation Collection Channel
+    classification (InstaPay or Electronic Wallet), so the posting
+    code never has to match a payment-mode name in any language.
+    Returns None for an unclassified mode, a missing classification
+    field, or an empty Company setting.
+    """
+    if not company or not mode_of_payment:
+        return None
+    if not frappe.db.has_column(
+        "Mode of Payment", "custom_installation_collection_channel"
+    ):
+        return None
+    channel = frappe.db.get_value(
+        "Mode of Payment",
+        mode_of_payment,
+        "custom_installation_collection_channel",
+    )
+    fieldname = COLLECTION_CHANNEL_COMPANY_FIELDS.get(channel)
+    if not fieldname or not frappe.db.has_column("Company", fieldname):
+        return None
+    return frappe.db.get_value("Company", company, fieldname)
+
+
+def non_cash_collection_account(company, mode_of_payment):
+    """Paid-to account for a non-cash installation collection.
+
+    A mode classified as InstaPay or Electronic Wallet posts to the
+    matching account configured on the Company, next to the Default
+    Technicians Custody Account. If that setting is empty (or the
+    mode is not classified), fall back to the Mode of Payment's
+    default account for the company.
+    """
+    return configured_collection_account(company, mode_of_payment) or frappe.db.get_value(
+        "Mode of Payment Account",
+        {"parent": mode_of_payment, "company": company},
+        "default_account",
+    )
 
 
 def custody_account_for(collector, company=None):

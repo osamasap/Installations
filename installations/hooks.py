@@ -49,9 +49,17 @@ app_license = "mit"
 # Frappe's Desk shows the bell but plays no sound, so it listens for
 # the same realtime "notification" event the bell uses and beeps with
 # the Web Audio API (no audio file). Same retry timing as above.
+# A third file (2026-12-12) keeps Installations Workspace shortcuts in
+# the SAME tab. The sidebar uses native Desk Page links to the
+# Installations Desk shell, but Workspace Shortcut widgets still call
+# window.open(url, "_blank") for URL shortcuts and cannot carry a Page
+# sub-route, so the section shortcuts store Desk shell URLs and this
+# file turns their ordinary click into a Desk router navigation.
+# Modifier clicks (Ctrl/Cmd/Shift/middle) still open a new tab.
 app_include_js = [
 	"/assets/installations/js/tech_lockdown.js",
 	"/assets/installations/js/notification_sound.js",
+	"/assets/installations/js/same_tab_links.js",
 ]
 # app_include_css = "/assets/installations/css/installations.css"
 
@@ -70,7 +78,14 @@ app_include_js = [
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-doctype_js = {"Employee": "public/js/employee.js"}
+# Payment Entry form: keep the company's technicians custody account
+# selectable in the Paid From / Paid To pickers (it is Receivable-type,
+# so the standard type filter hides it in the Receive/Employee deposit
+# case). See public/js/payment_entry.js.
+doctype_js = {
+	"Employee": "public/js/employee.js",
+	"Payment Entry": "public/js/payment_entry.js",
+}
 
 # Work Order LIST lockdown (technician + supervisor navigation).
 # The form script (doctype_js) does NOT load on the list view, so
@@ -253,10 +268,14 @@ fixtures = [
 	# one Geolocation field under the Customer, not mandatory. The Work
 	# Order takes its location from it when a Work Order is created from
 	# the Sales Order. Plus the Custody Account field on Employee
-	# (Osama, 2026-11-29): a Cash account in the Chart of Accounts
-	# where the employee's collections/custody are held, created from
-	# the Employee form.
-	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee"]], ["module", "=", "Installations"]]},
+	# (Osama, 2026-11-29), the Default Technicians Custody Account and
+	# the Default InstaPay / Electronic Wallet Account fields on Company
+	# (Osama, 2026-11-30 and 2026-12-12), and the Installation
+	# Collection Channel classification on Mode of Payment, which tells
+	# the collection posting code which Company account setting an
+	# InstaPay or electronic-wallet mode posts to without matching a
+	# payment-mode name in any language.
+	{"dt": "Custom Field", "filters": [["dt", "in", ["Sales Order", "Employee", "Company", "Mode of Payment"]], ["module", "=", "Installations"]]},
 	# The Installation Technician needs READ on Mode of Payment, on
 	# Account and on Payment Entry (Osama, 2026-11-29): without them
 	# the technician cannot pick a payment mode in the Collections

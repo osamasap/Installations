@@ -86,6 +86,15 @@ class InstallationFieldReceipt(Document):
             frappe.throw(_("Submit the settlement payment before submitting this field receipt."))
         cash = frappe.db.get_value("Mode of Payment",self.mode_of_payment,"type") == "Cash"
         if not cash:
+            from installations.installations.api.installation_treasury import (
+                configured_collection_account,
+            )
+
+            configured = configured_collection_account(
+                payment.company, self.mode_of_payment
+            )
+            if configured and payment.paid_to != configured:
+                frappe.throw(_("Post the customer payment to the configured installation collection account for this payment method."))
             return
         from installations.installations.api.installation_treasury import custody_account_for
 
@@ -117,23 +126,25 @@ def settle_receipt(receipt_name):
     company = work.installation_company or frappe.db.get_default("company")
     # paid_to: the collector's own custody account for cash collections
     # (falls back to the shared installation cash account when the
-    # member has none linked), else the Mode of Payment's default
-    # account for this company. For a NON-cash mode with no configured
-    # default account there is no safe fallback — falling back to the
-    # company's first Cash account once posted a cheque to a driver's
-    # custody account — so refuse instead of guessing.
+    # member has none linked). For a mode classified as InstaPay or
+    # Electronic Wallet, use the matching Company account setting next
+    # to the custody account, falling back to the Mode of Payment's
+    # default account when that setting is empty. For another NON-cash
+    # mode with no configured default account there is no safe fallback
+    # — falling back to the company's first Cash account once posted a
+    # cheque to a driver's custody account — so refuse instead of
+    # guessing.
     paid_to = None
     is_cash = frappe.db.get_value("Mode of Payment", receipt.mode_of_payment, "type") == "Cash"
-    if is_cash:
-        from installations.installations.api.installation_treasury import custody_account_for
+    from installations.installations.api.installation_treasury import (
+        custody_account_for,
+        non_cash_collection_account,
+    )
 
+    if is_cash:
         paid_to = custody_account_for(receipt.collector, company)
     if not paid_to:
-        paid_to = frappe.db.get_value(
-            "Mode of Payment Account",
-            {"parent": receipt.mode_of_payment, "company": company},
-            "default_account",
-        )
+        paid_to = non_cash_collection_account(company, receipt.mode_of_payment)
     if not paid_to and is_cash:
         paid_to = frappe.db.get_value(
             "Account",
