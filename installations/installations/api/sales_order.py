@@ -1,4 +1,5 @@
 import frappe
+from frappe.utils import flt
 
 from installations.installations.api.invoice import (
 	_customer_mobiles,
@@ -78,6 +79,19 @@ def _so_location(doc):
     return geolocation_geojson(lat, lng), raw
 
 
+def amount_to_collect_for(doc):
+    """Amount still to collect on a Sales Order at Work Order creation.
+
+    The Sales Order grand total minus any advance already paid against
+    it, never below zero (Osama, 2026-12-13: the Work Order carries
+    the amount required to be collected from its Sales Order). This is
+    a creation-time snapshot: later payments settle through invoices
+    and collections, and a manager may edit the target on the Work
+    Order without it being overwritten.
+    """
+    return max(flt(doc.grand_total) - flt(doc.get("advance_paid")), 0)
+
+
 def _build_work_order_doc(doc):
     """The Installation Work Order document for a Sales Order.
 
@@ -109,6 +123,11 @@ def _build_work_order_doc(doc):
         "customer": doc.customer,
         "company": doc.company,
         "sales_order": doc.name,
+        # Carry the amount required to be collected from the Sales
+        # Order (grand total minus advance paid) so the banner shows
+        # it before any invoice exists.
+        "collection_target_set": 1,
+        "collection_target": amount_to_collect_for(doc),
         "service_item": _service_item_for(doc),
         "status": "Open",
         "scheduled_date": scheduled_date,

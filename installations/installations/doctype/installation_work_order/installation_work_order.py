@@ -67,6 +67,7 @@ class InstallationWorkOrder(Document):
 			)
 			if not (reopening and is_manager):
 				frappe.throw(_("A closed or cancelled work order cannot be changed."))
+		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()
 		from installations.installations.api.job_costing import set_order_costing
@@ -112,6 +113,41 @@ class InstallationWorkOrder(Document):
 				frappe.throw(
 					_("Describe the work done in the Work Done field before marking this work order Done - Pending Approval.")
 				)
+
+	def set_collection_target_from_sales_order(self):
+		"""Fill the collection target when a Work Order is created from,
+		or newly linked to, a Sales Order with no target set yet.
+
+		Creation paths through api/sales_order already set the target;
+		this covers a Work Order inserted or linked any other way. It
+		runs only on insert or when the Sales Order link itself
+		changes, so a manager's later edit (or deliberate unset) of
+		the target is never overwritten.
+		"""
+		if not self.sales_order or self.get("collection_target_set"):
+			return
+		previous = self.get_doc_before_save()
+		newly_linked = (
+			self.is_new()
+			or not previous
+			or previous.get("sales_order") != self.sales_order
+		)
+		if not newly_linked:
+			return
+		from installations.installations.api.sales_order import (
+			amount_to_collect_for,
+		)
+
+		so = frappe.db.get_value(
+			"Sales Order",
+			self.sales_order,
+			["grand_total", "advance_paid"],
+			as_dict=True,
+		)
+		if not so:
+			return
+		self.collection_target = amount_to_collect_for(so)
+		self.collection_target_set = 1
 
 	def onload(self):
 		from installations.installations.api.visit_summary import collection_options, visit_summary
