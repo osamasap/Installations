@@ -1,7 +1,8 @@
 """Native Desk screen APIs for the clean Installations app.
 
-Identity is the ERPNext Employee and assignment eligibility is the fixed
-installation Designation. No endpoint creates accounts or master data.
+Identity is the ERPNext Employee and assignment eligibility follows the
+designation mapping on the Company Installations tab. No endpoint creates
+accounts or master data.
 """
 
 import json
@@ -11,11 +12,6 @@ from frappe import _
 from frappe.utils import cint, flt, getdate
 
 from installations.installations.setup import config
-from installations.installations.setup.designations import (
-    COLLECTOR_DESIGNATIONS,
-    INSTALLATION_DESIGNATIONS,
-    SLOT_DESIGNATIONS,
-)
 
 MANAGER_ROLES = frozenset(("System Manager", "Installation Manager"))
 ALL_STATUSES = (
@@ -134,11 +130,7 @@ def assignments_for_orders(work_order_names):
                         else row.get(field + "_name") or employee_id
                     ),
                     "role": role,
-                    "designation": (
-                        employee.designation
-                        if employee
-                        else SLOT_DESIGNATIONS[field]
-                    ),
+                    "designation": employee.designation if employee else "",
                 }
             )
     return result
@@ -208,9 +200,9 @@ def _custody_payload():
     employee = _my_employee()
     if not employee:
         return {"setup_required": True, "reason": "employee", "balance": None}
-    if employee.designation not in COLLECTOR_DESIGNATIONS:
-        return None
     company = employee.company or frappe.db.get_default("company")
+    if employee.designation not in config.collector_designations(company):
+        return None
     if not company or not frappe.db.has_column("Company", COLLECTIONS_ACCOUNT_FIELD):
         return {"setup_required": True, "reason": "account", "balance": None}
     account = frappe.db.get_value("Company", company, COLLECTIONS_ACCOUNT_FIELD)
@@ -340,11 +332,15 @@ person.get("employee") == employee
 
 
 def _employee_filter_options():
+    """Active team employees: mapped designations across companies."""
+    designations = sorted(config.all_mapped_designations())
+    if not designations:
+        return []
     return frappe.get_all(
         "Employee",
         filters={
             "status": "Active",
-            "designation": ["in", list(INSTALLATION_DESIGNATIONS)],
+            "designation": ["in", designations],
         },
         fields=["name", "employee_name", "designation", "company"],
         order_by="employee_name asc, name asc",
@@ -383,7 +379,7 @@ def mark_all_notifications_read():
 def search_assignment_candidates(doctype, txt, searchfield, start, page_len, filters):
     """Link-field search for Employee assignment pickers.
 
-    The slot determines the fixed designation server-side, so no designation
+    The slot determines the mapped designation server-side, so no designation
     name is baked into Desk JavaScript.  Already-selected employees are
     excluded by the client-supplied list, while the current cell is retained
     by the client before it calls this method.
@@ -394,12 +390,24 @@ def search_assignment_candidates(doctype, txt, searchfield, start, page_len, fil
         filters = json.loads(filters or "{}")
     filters = filters or {}
     slot = (filters.get("slot") or "").strip().lower()
-    designation = SLOT_DESIGNATIONS.get(slot)
-    if not designation:
+    slot_labels = {
+        "technician": "Technician Designation",
+        "driver": "Driver Designation",
+        "assistant": "Assistant Designation",
+    }
+    if slot not in slot_labels:
         frappe.throw(_("Unknown installation assignment slot."))
     company = filters.get("company") or frappe.db.get_default("company")
     if not company or not frappe.db.exists("Company", company):
         frappe.throw(_("A valid company is required for assignment candidates."))
+    designation = config.mapped_designation(company, slot)
+    if not designation:
+        frappe.throw(
+            _(
+                "Choose the {0} on the Company Installations "
+                "tab before assigning employees."
+            ).format(_(slot_labels[slot]))
+        )
     excluded = filters.get("exclude") or []
     if isinstance(excluded, str):
         excluded = json.loads(excluded)
@@ -481,8 +489,8 @@ def _coordinates(value):
 def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None):
     """Native schedule data for Map/Calendar/Grid/Timeline/Gantt.
 
-    Manager/supervisor only. Resources are active Employees with one of
-    the four fixed installation designations.
+    Manager/supervisor only. Resources are active Employees whose
+    designation is mapped to a team slot on a Company Installations tab.
     """
     _require_schedule_manager()
     from_date = _parse_date(from_date) or getdate()

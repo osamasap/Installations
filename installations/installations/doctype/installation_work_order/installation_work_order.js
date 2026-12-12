@@ -962,7 +962,7 @@ function configure_installation_job_type(frm) {
 
 
 
-// Native detail: Employee assignment pickers by fixed designation. The
+// Native detail: Employee assignment pickers by mapped designation. The
 // server determines eligibility from the slot, Company and Active status;
 // already-selected employees are excluded across rows and columns.
 const EMPLOYEE_TEAM_COLUMNS = [

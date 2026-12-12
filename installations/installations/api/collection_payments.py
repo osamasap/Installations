@@ -347,7 +347,7 @@ def validate_finish_work_vouchers(work):
     for row in work.get("collections") or []:
         if row.payment_entry or row.journal_entry:
             continue
-        if not employee_can_collect(row.collector):
+        if not employee_can_collect(row.collector, company):
             frappe.throw(_("Only an active technician or driver employee can collect."))
         employee_company = frappe.db.get_value("Employee", row.collector, "company")
         if employee_company != company:
@@ -431,7 +431,7 @@ def get_my_custody_balance():
     employee = employees[0]
     from installations.installations.api.employee_assignment import employee_can_collect
 
-    if not employee_can_collect(employee.name):
+    if not employee_can_collect(employee.name, employee.company):
         return None
     company = employee.company or frappe.db.get_default("company")
     custody = default_technicians_collections_account(company)

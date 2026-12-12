@@ -1,9 +1,11 @@
-"""Fixed Installations designations.
+"""Installations designation choices created with the app.
 
-The owner approved four fixed Designation records created with the app.
-These Arabic values are master-data names, not UI strings.  Assignment
-eligibility is based on the Employee's Designation; the records grant no
-login or Desk permission by themselves.
+The owner approved four Designation records created with the app so the
+administrator has ready choices to map on the Company Installations tab
+(Technician / Driver / Assistant Designation). These Arabic values are
+master-data names, not UI strings. Assignment eligibility follows the
+administrator's mapping, never these names directly; the records grant
+no login or Desk permission by themselves.
 """
 
 import frappe
@@ -21,21 +23,8 @@ INSTALLATION_DESIGNATIONS = (
     INSTALLATION_DRIVER_DESIGNATION,
 )
 
-SLOT_DESIGNATIONS = {
-    "supervisor": INSTALLATION_SUPERVISOR_DESIGNATION,
-    "technician": INSTALLATION_TECHNICIAN_DESIGNATION,
-    "assistant": INSTALLATION_ASSISTANT_DESIGNATION,
-    "driver": INSTALLATION_DRIVER_DESIGNATION,
-}
-
-COLLECTOR_SLOTS = frozenset(("technician", "driver"))
-COLLECTOR_DESIGNATIONS = frozenset(
-    SLOT_DESIGNATIONS[slot] for slot in COLLECTOR_SLOTS
-)
-
-
 def ensure_installation_designations():
-    """Create the four fixed Designation records if they are missing.
+    """Create the four Designation choice records if they are missing.
 
     This is intentionally idempotent and structure/master-data only: it
     never creates employees, users, accounts, or Company values.  It is

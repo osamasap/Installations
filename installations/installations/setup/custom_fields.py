@@ -2,7 +2,7 @@
 
 The same definitions are exported to ``fixtures/custom_field.json`` for a
 fresh install and ensured idempotently after sync/migrate. Existing fields
-are never overwritten except the Company collections-account label, whose
+are never overwritten except the Company Installations-tab labels, whose
 wording is part of the clean product.
 """
 
@@ -23,11 +23,45 @@ def _field(dt, fieldname, label, fieldtype, insert_after, **kwargs):
 
 
 CUSTOM_FIELDS = [
-    # Company: exactly one account field. The administrator chooses the
-    # account; Installations never creates or assumes one.
+    # Company: an Installations tab (after the standard Dashboard tab)
+    # holding every app setting. The administrator chooses every value;
+    # Installations never creates or assumes a group, designation, or
+    # account. The Accounts tab carries no app-added fields.
+    _field(
+        "Company", "custom_installations_tab",
+        "Installations", "Tab Break", "dashboard_tab",
+    ),
+    _field(
+        "Company", "custom_installations_consumer_customer_group",
+        "Consumer Customer Group", "Link", "custom_installations_tab",
+        options="Customer Group",
+        description="Only Sales Orders for customers in this group create a work order automatically when they contain a product bundle. Leave empty to disable automatic creation.",
+    ),
+    _field(
+        "Company", "custom_installations_technician_designation",
+        "Technician Designation", "Link",
+        "custom_installations_consumer_customer_group",
+        options="Designation",
+        description="Employees with this designation can be assigned as technicians and can collect.",
+    ),
+    _field(
+        "Company", "custom_installations_driver_designation",
+        "Driver Designation", "Link",
+        "custom_installations_technician_designation",
+        options="Designation",
+        description="Employees with this designation can be assigned as drivers and can collect.",
+    ),
+    _field(
+        "Company", "custom_installations_assistant_designation",
+        "Assistant Designation", "Link",
+        "custom_installations_driver_designation",
+        options="Designation",
+        description="Employees with this designation can be assigned as assistants.",
+    ),
     _field(
         "Company", "custom_default_technicians_collections_account",
-        "Default Technicians Collections Account", "Link", "default_receivable_account",
+        "Default Technicians Collections Account", "Link",
+        "custom_installations_assistant_designation",
         options="Account",
         description="Shared account for technicians' cash collections. Cash collected on a work order is debited here with the collecting employee as party.",
     ),
@@ -84,7 +118,7 @@ def ensure_custom_fields():
     for definition in CUSTOM_FIELDS:
         name = "{0}-{1}".format(definition["dt"], definition["fieldname"])
         if frappe.db.exists("Custom Field", name):
-            if definition["fieldname"] == "custom_default_technicians_collections_account":
+            if definition["dt"] == "Company":
                 frappe.db.set_value(
                     "Custom Field", name,
                     {"label": definition["label"], "description": definition.get("description")},

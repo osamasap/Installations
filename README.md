@@ -15,20 +15,26 @@ The app provides four native Desk areas only:
 
 Work Orders start from a submitted Sales Order or an external
 installation/maintenance request, never from a Sales Invoice. A Sales
-Order containing a product bundle creates a Work Order automatically.
-Bundles remain one named line in Quotation and Sales Invoice.
+Order containing a product bundle creates a Work Order automatically only
+for customers in the Consumer Customer Group chosen on the Company
+Installations tab; other groups are created manually, and while the
+setting is empty nothing auto-creates. Bundles remain one named line in
+Quotation and Sales Invoice.
 
-People are standard ERPNext Employees. The app creates four fixed
-Designations: Installation Supervisor, Installation Technician,
-Installation Assistant, and Installation Driver (stored with their approved
-Arabic master-data names). Assignment eligibility follows Designation;
-technicians and drivers collect, assistants and supervisors do not. Login
-and permissions use standard User roles.
+People are standard ERPNext Employees. The app creates four Designation
+records as ready choices (Installation Supervisor, Installation
+Technician, Installation Assistant, and Installation Driver, stored with
+their approved Arabic master-data names). On the Company Installations
+tab the administrator maps which Designation represents the Technician,
+Driver, and Assistant team slots; assignment eligibility and collection
+rights follow that mapping (technicians and drivers collect, assistants
+and supervisors do not). Login and permissions use standard User roles.
 
-Accounting remains standard ERPNext. The app adds exactly one account field
-to Company, **Default Technicians Collections Account**, among the standard
-default accounts. The administrator selects the account from the company's
-own chart of accounts. The app never creates, renames, or modifies accounts
+Accounting remains standard ERPNext. The app adds an **Installations tab**
+to Company holding the Consumer Customer Group, the three designation
+mappings, and exactly one account field, **Default Technicians
+Collections Account**. The administrator selects the account from the
+company's own chart of accounts. The app never creates, renames, or modifies accounts
 and contains no fixed account numbers or names. Cash collections post at
 Finish Work as a submitted Journal Entry debiting that account with the
 collecting Employee as party and crediting the receivable account with the
@@ -38,9 +44,9 @@ otherwise to the Company default bank account, for Accounts review.
 
 There is no workspace landing page, separate Installations settings
 screen, team-member DocType, treasury surface, warehouse page, or Studio
-dependency. Opening the module lands on the Schedule. The collections
-account above is the only field the app adds to Company; pricing and
-service items use standard ERPNext defaults and document values.
+dependency. Opening the module lands on the Schedule. The Company
+Accounts tab carries no app-added fields; pricing and service items use
+standard ERPNext defaults and document values.
 
 ### Installation
 
@@ -54,14 +60,16 @@ bench --site <your-site> install-app installations
 
 After installation, an administrator:
 
-1. Chooses the Default Technicians Collections Account. It must be a
-   Receivable-type account in the company chart, because cash
+1. On the Company Installations tab, chooses the Consumer Customer
+   Group, maps the Technician / Driver / Assistant Designations, and
+   chooses the Default Technicians Collections Account. The account
+   must be a Receivable-type account in the company chart, because cash
    collections carry the collecting Employee as party.
 2. Optionally sets a company default account on a non-cash Mode of
    Payment; without one, non-cash collections post to the Company
    default bank account from the setup wizard. Payment methods are
    otherwise untouched.
-3. Creates Employees with the fixed installation designations and links
+3. Creates Employees with the mapped designations and links
    login Users where needed.
 4. Assigns Installation Manager / Installation Technician roles as needed.
 

@@ -2,7 +2,7 @@
 
 Installations depends on ERPNext DocTypes (Company, Customer, Sales Order,
 Employee, accounts), so a Frappe-only install is unsupported. Setup creates
-only app structure: fixed designations, shipped Custom Fields, workflow
+only app structure: designation choices, shipped Custom Fields, workflow
 action masters and additive permissions. It never creates accounts,
 companies, items, price lists or employees.
 """

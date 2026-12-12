@@ -151,7 +151,7 @@ class InstallationWorkOrder(Document):
 				row.collector = next(iter(mine), None) if mine else next(iter(my_employees), None)
 			if not row.collector or row.collector not in collectors:
 				frappe.throw(_("Choose a technician or driver assigned to this work order."))
-			if not employee_can_collect(row.collector):
+			if not employee_can_collect(row.collector, self.company):
 				frappe.throw(_("Only an active technician or driver employee can collect."))
 			if frappe.db.get_value("Employee", row.collector, "company") != self.company:
 				frappe.throw(_("The collecting employee belongs to another company."))
@@ -593,7 +593,7 @@ class InstallationWorkOrder(Document):
 			frappe.throw(_("Only installation supervisors can change the assigned team."), frappe.PermissionError)
 
 	def validate_team(self):
-		"""Validate Employee assignment by fixed designation and company."""
+		"""Validate Employee assignment by mapped designation and company."""
 		from installations.installations.api.employee_assignment import (
 			validate_assignment_employee,
 		)

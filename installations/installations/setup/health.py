@@ -8,7 +8,6 @@ import frappe
 from frappe import _
 
 from installations.installations.setup import config
-from installations.installations.setup.designations import INSTALLATION_DESIGNATIONS
 
 
 @frappe.whitelist()
@@ -50,7 +49,7 @@ def get_installations_health(company=None):
     check(
         "collections_account", account_ok,
         _(
-            "Choose the Default Technicians Collections Account on the Company. "
+            "Choose the Default Technicians Collections Account on the Company Installations tab. "
             "It must be a Receivable-type account so cash collections can carry "
             "the collecting employee as party."
         ),
@@ -69,13 +68,43 @@ def get_installations_health(company=None):
         "receivable_account", bool(config.company_value(company, "default_receivable_account")),
         _("Choose the Company default receivable account."),
     )
-    for designation in INSTALLATION_DESIGNATIONS:
-        exists = frappe.db.exists("Designation", designation)
-        active = frappe.db.count("Employee", {"designation": designation, "status": "Active"}) if exists else 0
+    check(
+        "consumer_customer_group",
+        bool(config.consumer_customer_group(company)),
+        _(
+            "Choose the Consumer Customer Group on the Company "
+            "Installations tab. Until then, no Sales Order creates a "
+            "work order automatically."
+        ),
+    )
+    slot_labels = {
+        "technician": "Technician Designation",
+        "driver": "Driver Designation",
+        "assistant": "Assistant Designation",
+    }
+    for slot, label in slot_labels.items():
+        designation = config.mapped_designation(company, slot)
         check(
-            "designation:{0}".format(designation), exists and active > 0,
-            _("Add at least one active employee with designation {0}.").format(designation),
+            "designation_mapping:{0}".format(slot), bool(designation),
+            _(
+                "Choose the {0} on the Company Installations tab."
+            ).format(_(label)),
         )
+        if designation:
+            active = frappe.db.count(
+                "Employee",
+                {
+                    "designation": designation,
+                    "status": "Active",
+                    "company": company,
+                },
+            )
+            check(
+                "designation_employees:{0}".format(slot), active > 0,
+                _(
+                    "Add at least one active employee with designation {0}."
+                ).format(designation),
+            )
 
     # Payment methods are untouched by the app: a non-cash collection
     # posts to the mode's own default account when the administrator set

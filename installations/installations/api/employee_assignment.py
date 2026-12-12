@@ -9,10 +9,13 @@ import json
 import frappe
 from frappe import _
 
-from installations.installations.setup.designations import (
-    COLLECTOR_DESIGNATIONS,
-    SLOT_DESIGNATIONS,
-)
+from installations.installations.setup import config
+
+SLOT_LABELS = {
+    "technician": "Technician Designation",
+    "driver": "Driver Designation",
+    "assistant": "Assistant Designation",
+}
 
 
 ASSIGNMENT_MANAGER_ROLES = frozenset(("System Manager", "Installation Manager"))
@@ -45,18 +48,26 @@ def _parse_exclusions(exclude):
 def get_assignment_candidates(slot, company, exclude=None, current=None):
     """Return active employees eligible for one assignment slot.
 
-    Rules are server-authoritative: fixed designation for the slot, Active
-    status, and the Work Order company.  Already-selected employees are
+    Rules are server-authoritative: the designation the administrator
+    mapped to the slot on the Company Installations tab, Active status,
+    and the Work Order company.  Already-selected employees are
     excluded, except the current cell value remains available.
     """
 
     _require_assignment_manager()
     slot = (slot or "").strip().lower()
-    designation = SLOT_DESIGNATIONS.get(slot)
-    if not designation:
+    if slot not in SLOT_LABELS:
         frappe.throw(_("Unknown installation assignment slot."))
     if not company or not frappe.db.exists("Company", company):
         frappe.throw(_("A valid company is required for assignment candidates."))
+    designation = config.mapped_designation(company, slot)
+    if not designation:
+        frappe.throw(
+            _(
+                "Choose the {0} on the Company Installations "
+                "tab before assigning employees."
+            ).format(_(SLOT_LABELS[slot]))
+        )
 
     excluded = _parse_exclusions(exclude)
     if current:
@@ -82,9 +93,16 @@ def validate_assignment_employee(employee, slot, company):
     """Validate one employee for a slot/company; return the Employee row."""
 
     slot = (slot or "").strip().lower()
-    designation = SLOT_DESIGNATIONS.get(slot)
-    if not designation:
+    if slot not in SLOT_LABELS:
         frappe.throw(_("Unknown installation assignment slot."))
+    designation = config.mapped_designation(company, slot)
+    if not designation:
+        frappe.throw(
+            _(
+                "Choose the {0} on the Company Installations "
+                "tab before assigning employees."
+            ).format(_(SLOT_LABELS[slot]))
+        )
     row = frappe.db.get_value(
         "Employee",
         employee,
@@ -102,18 +120,22 @@ def validate_assignment_employee(employee, slot, company):
     return row
 
 
-def employee_can_collect(employee):
-    """Technicians and drivers may collect; assistants/supervisors may not."""
+def employee_can_collect(employee, company=None):
+    """Technicians and drivers may collect; assistants/supervisors may not.
+
+    Eligibility follows the designation mapping of the Work Order
+    company (the employee's own company when none is given).
+    """
 
     if not employee:
         return False
     row = frappe.db.get_value(
-        "Employee", employee, ["designation", "status"], as_dict=True
+        "Employee", employee, ["designation", "status", "company"], as_dict=True
     )
-    return bool(
-        row
-        and row.status == "Active"
-        and row.designation in COLLECTOR_DESIGNATIONS
+    if not row or row.status != "Active" or not row.designation:
+        return False
+    return row.designation in config.collector_designations(
+        company or row.company
     )
 
 

@@ -7,10 +7,13 @@ from installations.installations.api.invoice import (
 
 
 # Automatic Work Order rule: a Sales Order creates a Work Order
-# automatically when it contains a product bundle (one or more).
-# Services alone never auto-create. Service lines are the Sales Order's
-# standard non-stock item lines; no item, group or price-list name is
-# hardcoded or configured on Company.
+# automatically when it contains a product bundle (one or more) AND the
+# customer's group is the Consumer Customer Group the administrator
+# chose on the Company Installations tab. Other groups never
+# auto-create (manual creation still works), and while the setting is
+# empty nothing auto-creates. Services alone never auto-create. Service
+# lines are the Sales Order's standard non-stock item lines; no item,
+# group or price-list name is hardcoded.
 def _bundle_parent_items(doc):
     return {row.parent_item for row in doc.get("packed_items", [])}
 
@@ -132,11 +135,23 @@ def _build_work_order_doc(doc):
 
 
 def create_work_order(doc, method=None):
-    # Automatic trigger: a bundle (one or more) in the Sales Order.
+    # Automatic trigger: a bundle (one or more) in the Sales Order for a
+    # customer in the configured Consumer Customer Group.
     # packed_items is only populated for Product Bundle lines, so a
     # non-empty packed_items means the order contains a bundle.
     # Services alone never trigger — they are created manually.
     if doc.docstatus != 1 or not doc.get("packed_items"):
+        return
+
+    from installations.installations.setup import config
+
+    consumer_group = config.consumer_customer_group(doc.company)
+    if not consumer_group:
+        return
+    customer_group = doc.get("customer_group") or frappe.db.get_value(
+        "Customer", doc.customer, "customer_group"
+    )
+    if customer_group != consumer_group:
         return
 
     # Serialize retries for the same source document.
