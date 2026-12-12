@@ -39,8 +39,10 @@ def ensure_structure():
     from installations.installations.setup.custom_fields import ensure_custom_fields
     from installations.installations.setup.designations import ensure_installation_designations
     from installations.installations.setup.permissions import ensure_permissions
+    from installations.installations.setup.property_setters import ensure_property_setters
 
     ensure_installation_designations()
     ensure_custom_fields()
+    ensure_property_setters()
     ensure_workflow_actions()
     ensure_permissions()
