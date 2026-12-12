@@ -551,3 +551,173 @@ def get_work_order_native_context(work_order):
         "employee_to_legacy": employee_to_legacy,
         "company": doc.get("installation_company") or frappe.db.get_default("company"),
     }
+
+
+def _require_schedule_manager():
+    if not _is_manager():
+        frappe.throw(
+            _("Only an installation manager can view the schedule."),
+            frappe.PermissionError,
+        )
+
+
+def _time_label(value, default):
+    if not value:
+        return default
+    if hasattr(value, "strftime"):
+        return value.strftime("%H:%M")
+    if hasattr(value, "total_seconds"):
+        seconds = int(value.total_seconds())
+        return "{:02d}:{:02d}".format(seconds // 3600, (seconds % 3600) // 60)
+    return str(value)[:5]
+
+
+def _coordinates(value):
+    if not value:
+        return None
+    try:
+        data = json.loads(value) if isinstance(value, str) else value
+        feature = (data.get("features") or [None])[0]
+        coords = feature["geometry"]["coordinates"]
+        lng, lat = float(coords[0]), float(coords[1])
+    except Exception:
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    return {"lat": lat, "lng": lng}
+
+
+@frappe.whitelist()
+def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None):
+    """Native schedule data for Map/Calendar/Grid/Timeline/Gantt.
+
+    Manager/supervisor only.  Resources are active Employees with one of
+    the four fixed installation designations, plus temporary legacy-only
+    people on fsm so existing assignments remain visible before cutover.
+    """
+    _require_schedule_manager()
+    from_date = _parse_date(from_date) or getdate()
+    to_date = _parse_date(to_date) or from_date
+    if from_date > to_date:
+        frappe.throw(_("From date must be before or equal to To date."))
+    if status and status not in ALL_STATUSES:
+        frappe.throw(_("Unknown work order status."))
+
+    rows = frappe.get_all(
+        "Installation Work Order",
+        filters={"status": ["!=", "Cancelled"]},
+        fields=[
+            "name", "customer", "customer_address", "customer_phone",
+            "service_item", "service_item_name", "installation_job_type",
+            "notes", "status", "scheduled_date", "scheduled_start_time",
+            "scheduled_end_time", "location", "creation", "sales_order",
+        ],
+        order_by="scheduled_date asc, scheduled_start_time asc, name asc",
+    )
+    events = []
+    for row in rows:
+        day = getdate(row.scheduled_date) if row.scheduled_date else getdate(row.creation)
+        if not (from_date <= day <= to_date):
+            continue
+        if status and row.status != status:
+            continue
+        row.scheduled_date = str(day)
+        row.scheduled_start_time = _time_label(row.scheduled_start_time, "09:00")
+        row.scheduled_end_time = _time_label(row.scheduled_end_time, "10:00")
+        row.coordinates = _coordinates(row.location)
+        row.pop("location", None)
+        events.append(row)
+
+    assignments = assignments_for_orders([row.name for row in events])
+    query = (search or "").strip().lower()
+    filtered = []
+    for row in events:
+        team = assignments.get(row.name, [])
+        row.team = team
+        if employee and not any(
+            person.get("employee") == employee or person.get("legacy_member") == employee
+            for person in team
+        ):
+            continue
+        if query:
+            haystack = " ".join(
+                str(value or "")
+                for value in (
+                    row.name, row.customer, row.customer_address,
+                    row.service_item_name, row.service_item, row.sales_order,
+                    " ".join(person["employee_name"] for person in team),
+                )
+            ).lower()
+            if query not in haystack:
+                continue
+        filtered.append(row)
+
+    resources = _employee_filter_options()
+    return {
+        "events": filtered,
+        "resources": resources,
+        "unlocated": [row.name for row in filtered if not row.coordinates],
+        "from_date": str(from_date),
+        "to_date": str(to_date),
+        "can_reschedule": True,
+        "context": get_native_context(),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def reschedule_work_order(work_order, scheduled_date, start_time, end_time, allow_conflict=0):
+    """Manager-only drag reschedule with Employee conflict detection."""
+    _require_schedule_manager()
+    doc = frappe.get_doc("Installation Work Order", work_order)
+    doc.check_permission("write")
+    day = _parse_date(scheduled_date)
+    if not day:
+        frappe.throw(_("Enter a valid date."))
+    start = _time_label(start_time, None)
+    end = _time_label(end_time, None)
+    if not start or not end or end <= start:
+        frappe.throw(_("End must be after Start."))
+
+    my_people = assignments_for_orders([doc.name]).get(doc.name, [])
+    my_ids = {
+        person.get("employee") or person.get("legacy_member") for person in my_people
+    }
+    conflicts = []
+    if my_ids:
+        others = frappe.get_all(
+            "Installation Work Order",
+            filters={
+                "name": ["!=", doc.name],
+                "status": ["!=", "Cancelled"],
+                "scheduled_date": day,
+            },
+            fields=["name", "scheduled_start_time", "scheduled_end_time"],
+        )
+        other_assignments = assignments_for_orders([row.name for row in others])
+        for row in others:
+            other_start = _time_label(row.scheduled_start_time, "09:00")
+            other_end = _time_label(row.scheduled_end_time, "10:00")
+            if other_end <= start or end <= other_start:
+                continue
+            clash = [
+                person
+                for person in other_assignments.get(row.name, [])
+                if (person.get("employee") or person.get("legacy_member")) in my_ids
+            ]
+            if clash:
+                conflicts.append(
+                    {
+                        "work_order": row.name,
+                        "scheduled_date": str(day),
+                        "start_time": other_start,
+                        "end_time": other_end,
+                        "members": clash,
+                    }
+                )
+    if conflicts and not cint(allow_conflict):
+        return {"ok": False, "conflicts": conflicts}
+    doc.scheduled_date = day
+    doc.scheduled_start_time = start + ":00"
+    doc.scheduled_end_time = end + ":00"
+    doc.save()
+    return {"ok": True, "conflicts": conflicts}
