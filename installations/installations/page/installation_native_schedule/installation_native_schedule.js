@@ -61,7 +61,7 @@ function render_schedule(page) {
 		if (state.mode === "week" || state.view === "gantt") return [state.date, add_days(state.date, 6)];
 		return [state.date, state.date];
 	}
-	function team_names(event) { return (event.team || []).map((person) => person.employee_name).join(", "); }
+	function team_names(event) { return (event.team || []).map((person) => person.employee_label || person.employee_name).join(", "); }
 	function time_range(event) {
 		return `<span class="inst-time-range" dir="ltr">${N.esc(event.scheduled_start_time)} - ${N.esc(event.scheduled_end_time)}</span>`;
 	}
@@ -131,10 +131,25 @@ function render_schedule(page) {
 			return;
 		}
 		if (state.map) { state.map.remove(); state.map = null; }
-		const map = window.L.map(body.find("[data-map]")[0]);
+		// Online OpenStreetMap tiles, defaulting to Cairo and Giza only:
+		// center 30.0444, 31.2357 at zoom 11, panning bounded to
+		// lat 29.80-30.25 / lng 30.90-31.65.
+		const cairo_giza_bounds = window.L.latLngBounds([29.80, 30.90], [30.25, 31.65]);
+		const map = window.L.map(body.find("[data-map]")[0], {
+			center: [30.0444, 31.2357],
+			zoom: 11,
+			minZoom: 10,
+			maxZoom: 19,
+			maxBounds: cairo_giza_bounds,
+			maxBoundsViscosity: 1.0,
+		});
 		state.map = map;
 		let tile_errors = 0;
-		const tiles = window.L.tileLayer("/assets/installations/tiles/{z}/{x}/{y}.jpg", { minZoom: 8, maxZoom: 15 });
+		const tiles = window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+			minZoom: 10,
+			maxZoom: 19,
+			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+		});
 		tiles.on("tileerror", () => {
 			tile_errors += 1;
 			if (tile_errors === 3) frappe.show_alert({ message: __("Map tiles are unavailable; the list remains available."), indicator: "orange" });
@@ -149,13 +164,29 @@ function render_schedule(page) {
 			marker.bindPopup(`<strong>${N.esc(event.name)}</strong><br>${N.esc(event.customer || "")}<br>${N.esc(__(event.status))}`);
 			marker.on("click", () => N.open_work_order(event.name));
 		});
-		if (located.length) {
-			map.fitBounds(located.map((event) => [event.coordinates.lat, event.coordinates.lng]), { padding: [30, 30] });
-		} else if (state.map_default_center) {
-			map.setView([state.map_default_center.lat, state.map_default_center.lng], 11);
+		const located_inside = located.filter((event) =>
+			cairo_giza_bounds.contains([event.coordinates.lat, event.coordinates.lng])
+		);
+		if (located_inside.length) {
+			// Frame slightly larger than the spread of all displayed
+			// pins: pad their bounds by 25% on each side (plus 60px
+			// screen padding), clamped inside Cairo/Giza.
+			const pin_bounds = window.L.latLngBounds(
+				located_inside.map((event) => [event.coordinates.lat, event.coordinates.lng])
+			).pad(0.25);
+			const framed = window.L.latLngBounds(
+				[
+					Math.max(pin_bounds.getSouth(), cairo_giza_bounds.getSouth()),
+					Math.max(pin_bounds.getWest(), cairo_giza_bounds.getWest()),
+				],
+				[
+					Math.min(pin_bounds.getNorth(), cairo_giza_bounds.getNorth()),
+					Math.min(pin_bounds.getEast(), cairo_giza_bounds.getEast()),
+				]
+			);
+			map.fitBounds(framed, { padding: [60, 60], maxZoom: 14 });
 		} else {
-			map.setView([0, 0], 2);
-			frappe.show_alert({ message: __("Map default center is not configured."), indicator: "orange" });
+			map.setView([30.0444, 31.2357], 11);
 		}
 		setTimeout(() => map.invalidateSize(), 100);
 	}
@@ -193,7 +224,7 @@ function render_schedule(page) {
 			}
 			(event.team || []).forEach((person) => {
 				const id = person.employee;
-				if (!map.has(id)) map.set(id, { name: id, employee_name: person.employee_name, designation: person.designation, role: person.role, events: [] });
+				if (!map.has(id)) map.set(id, { name: id, employee_name: person.employee_label || person.employee_name, designation: person.designation, role: person.role, events: [] });
 				map.get(id).events.push(event);
 			});
 		});
@@ -313,7 +344,7 @@ function render_schedule(page) {
 			const select = root.find("[data-employee]");
 			const current = select.val();
 			select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);
-			state.resources.forEach((resource) => select.append(`<option value="${N.esc(resource.name)}">${N.esc(resource.employee_name)}</option>`));
+			state.resources.forEach((resource) => select.append(`<option value="${N.esc(resource.name)}">${N.esc(resource.employee_label || resource.employee_name)}</option>`));
 			select.val(current || "");
 			render_view();
 		} catch (e) {

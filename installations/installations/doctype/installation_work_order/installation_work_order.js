@@ -816,6 +816,7 @@ function render_visit_summary(frm) {
 	// collector is specified — typing a total in the banner did not
 	// record who collected the money.
 	const received_value = money(summary.amount_received);
+	const sales_order_notes = (frm.doc.sales_order_notes || "").trim();
 	// Show, under the received total, how much of it has not yet been
 	// deposited/settled — money the collector still holds.
 	const not_deposited = Number(summary.amount_not_deposited) || 0;
@@ -833,6 +834,10 @@ function render_visit_summary(frm) {
 			${stat("Amount received", received_value + not_deposited_sub, received > 0 ? "#18794e" : "#6c7680")}
 			${frm.doc.work_approved ? stat("Work Approved", safe(__("Approved")), "#18794e") : ""}
 		</div>
+		${sales_order_notes ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5">
+			<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#6c7680;margin-bottom:4px">${safe(__("Sales Order Notes"))}</div>
+			<div style="font-size:15px;line-height:1.5;white-space:pre-wrap">${safe(sales_order_notes)}</div>
+		</div>` : ""}
 	</div>`);
 	banner.append(card);
 	if (["Closed", "Cancelled"].includes(frm.doc.status) || !options?.can_record) return;
@@ -994,6 +999,22 @@ function bind_employee_assignment_queries(frm) {
 }
 
 function configure_employee_grid(frm) {
+	// Team grid cells show the employee name together with the code
+	// ("Name (HR-EMP-00001)"); the stored value stays the Employee link.
+	if (!frappe.form.link_formatters.Employee) {
+		frappe.form.link_formatters.Employee = function (value, doc, df) {
+			if (
+				df &&
+				df.parent === "Installation Work Order Team" &&
+				["technician", "driver", "assistant"].includes(df.fieldname) &&
+				doc
+			) {
+				const name = (doc[df.fieldname + "_name"] || "").trim();
+				return name && name !== value ? `${name} (${value})` : value;
+			}
+			return frappe.utils.get_link_title("Employee", value) || value;
+		};
+	}
 	const team = frm.fields_dict.team && frm.fields_dict.team.grid;
 	if (team) {
 		for (const [field, label] of EMPLOYEE_TEAM_COLUMNS) {

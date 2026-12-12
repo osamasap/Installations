@@ -107,7 +107,7 @@ def _build_work_order_doc(doc):
     Work Order form itself (Location / Location link fields).
     """
     phone, address, location = _customer_phone_and_address(doc.customer)
-    _cust_m1, cust_m2 = _customer_mobiles(doc.customer)
+    cust_m1, cust_m2 = _customer_mobiles(doc.customer)
     so_location, so_link = _so_location(doc)
     location = so_location or location
     # The scheduled date comes from the Sales Order (Osama, 2026-11-27):
@@ -131,10 +131,12 @@ def _build_work_order_doc(doc):
         "service_item": _service_item_for(doc),
         "status": "Open",
         "scheduled_date": scheduled_date,
-        "customer_phone": doc.custom_customer_mobile
-        or doc.contact_mobile
-        or phone,
-        "customer_phone_2": doc.custom_customer_mobile_2 or cust_m2,
+        "customer_phone": cust_m1 or cust_m2 or doc.contact_mobile or phone,
+        "customer_phone_2": cust_m2 if cust_m1 else "",
+        # Free Sales Order notes, snapshot at Work Order creation and
+        # shown read-only in the Work Order summary card. Later Sales
+        # Order edits do not overwrite the Work Order copy.
+        "sales_order_notes": doc.get("custom_sales_order_notes") or "",
         "customer_address": doc.shipping_address or doc.address_display or address,
         "location": location,
         "location_link": so_link,
@@ -167,9 +169,11 @@ def create_work_order(doc, method=None):
     consumer_group = config.consumer_customer_group(doc.company)
     if not consumer_group:
         return
-    customer_group = doc.get("customer_group") or frappe.db.get_value(
+    # The Customer's current group is authoritative; a copied/stale
+    # customer_group value on the order must not trigger creation.
+    customer_group = frappe.db.get_value(
         "Customer", doc.customer, "customer_group"
-    )
+    ) or doc.get("customer_group")
     if customer_group != consumer_group:
         return
 

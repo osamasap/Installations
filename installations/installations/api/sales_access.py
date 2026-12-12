@@ -224,10 +224,18 @@ def _fill_customer_mobiles(doc):
 	if not customer:
 		return
 	m1, m2 = _get_customer_mobiles(customer)
-	if not doc.get("custom_customer_mobile") and m1:
-		doc.custom_customer_mobile = m1
-	if not doc.get("custom_customer_mobile_2") and m2:
+	if doc.doctype == "Sales Order":
+		# One visible read-only Customer Mobile directly above Location:
+		# Mobile 1, falling back to Mobile 2. Always re-sync from the
+		# Customer so changing the customer updates the number; Mobile 2
+		# stays stored hidden for the Work Order's second phone.
+		doc.custom_customer_mobile = m1 or m2
 		doc.custom_customer_mobile_2 = m2
+	else:
+		if not doc.get("custom_customer_mobile") and m1:
+			doc.custom_customer_mobile = m1
+		if not doc.get("custom_customer_mobile_2") and m2:
+			doc.custom_customer_mobile_2 = m2
 	if not doc.get("contact_mobile") and m1:
 		doc.contact_mobile = m1
 	if not doc.get("contact_person"):

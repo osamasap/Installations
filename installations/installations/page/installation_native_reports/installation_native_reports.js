@@ -51,7 +51,7 @@ function render_reports(page) {
 			const data = response.message || { rows: [], total: 0 };
 			const max = Math.max(1, ...data.rows.map((row) => row.total || 0));
 			const chart = data.rows.length ? `<div class="inst-chart"><h3>${N.esc(__("Total installations per person"))}</h3><div class="inst-chart-columns">${data.rows.map((row) => `
-				<div class="inst-chart-column"><div class="inst-chart-value">${N.esc(row.total)}</div><div class="inst-chart-column-bar role-${N.esc(String(row.role || "").toLowerCase())}" style="height:${Math.max(4, (row.total / max) * 190)}px"></div><div class="inst-chart-label">${N.esc(row.employee_name)}</div><div class="text-muted small">${N.esc(role_label(row))}</div></div>`).join("")}</div></div>` : `<div class="inst-empty">${N.esc(__("No finished bundle installations yet."))}</div>`;
+				<div class="inst-chart-column"><div class="inst-chart-value">${N.esc(row.total)}</div><div class="inst-chart-column-bar role-${N.esc(String(row.role || "").toLowerCase())}" style="height:${Math.max(4, (row.total / max) * 190)}px"></div><div class="inst-chart-label">${N.esc(row.employee_label || row.employee_name)}</div><div class="text-muted small">${N.esc(role_label(row))}</div></div>`).join("")}</div></div>` : `<div class="inst-empty">${N.esc(__("No finished bundle installations yet."))}</div>`;
 			const groups = ["Execution Reports", "Financial Reports"].map((group) => `
 				<div class="inst-report-group"><h3>${N.esc(__(group))}</h3>${Object.entries(reports).filter(([, report]) => report.group === group).map(([key, report]) => `<button type="button" class="inst-report-row" data-report="${key}"><span>${N.esc(__(report.title))}</span><span aria-hidden="true">‹</span></button>`).join("")}</div>`).join("");
 			root.find("[data-body]").html(`${chart}<div class="inst-report-links inst-report-grid">${groups}</div>`);
@@ -65,7 +65,7 @@ function render_reports(page) {
 
 	function pivot_table(data) {
 		const columns = data.columns || [];
-		const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td>${columns.map((column) => `<td>${N.esc(row.counts[column] || 0)}</td>`).join("")}<td><strong>${N.esc(row.total)}</strong></td><td>${N.money(row.commission, data.currency)}</td></tr>`);
+		const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_label || row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td>${columns.map((column) => `<td>${N.esc(row.counts[column] || 0)}</td>`).join("")}<td><strong>${N.esc(row.total)}</strong></td><td>${N.money(row.commission, data.currency)}</td></tr>`);
 		const footer = `<td><strong>${N.esc(__("Total"))}</strong></td><td></td>${columns.map((column) => `<td><strong>${N.esc(data.totals[column] || 0)}</strong></td>`).join("")}<td><strong>${N.esc(data.totals.total || 0)}</strong></td><td>${N.money(data.totals.commission || 0, data.currency)}</td>`;
 		return table(["Person", "Role", ...columns, "Total", "Commission"], rows, footer);
 	}
@@ -74,7 +74,7 @@ function render_reports(page) {
 		if (key === "bundles" || key === "maintenance") return pivot_table(data);
 		if (key === "collections") {
 			const modes = data.modes || [];
-			const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td>${modes.map((mode) => `<td>${N.money(row.by_mode[mode] || 0, data.currency)}</td>`).join("")}<td><strong>${N.money(row.total, data.currency)}</strong></td></tr>`);
+			const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_label || row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td>${modes.map((mode) => `<td>${N.money(row.by_mode[mode] || 0, data.currency)}</td>`).join("")}<td><strong>${N.money(row.total, data.currency)}</strong></td></tr>`);
 			const footer = `<td><strong>${N.esc(__("Total"))}</strong></td><td></td>${modes.map((mode) => `<td><strong>${N.money(data.totals.by_mode[mode] || 0, data.currency)}</strong></td>`).join("")}<td><strong>${N.money(data.totals.total, data.currency)}</strong></td>`;
 			return `<div class="alert alert-info">${N.esc(__("Amount to collect"))}: <strong>${N.money(data.summary.amount_to_collect, data.currency)}</strong> · ${N.esc(__("Amount received"))}: <strong>${N.money(data.summary.amount_received, data.currency)}</strong></div>${table(["Person", "Role", ...modes, "Total"], rows, footer)}`;
 		}
@@ -88,7 +88,7 @@ function render_reports(page) {
 			return table(["Customer", "Invoiced", "Collected", "Outstanding"], rows, `<td><strong>${N.esc(__("Total"))}</strong></td><td><strong>${N.money(data.totals.invoiced, data.currency)}</strong></td><td><strong>${N.money(data.totals.collected, data.currency)}</strong></td><td><strong>${N.money(data.totals.outstanding, data.currency)}</strong></td>`);
 		}
 		if (key === "performance") {
-			const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td><td>${N.esc(row.completed)}</td><td>${row.on_time_rate == null ? "-" : `${N.esc(row.on_time_rate)}%`}</td><td>${row.avg_completion_days == null ? "-" : N.esc(row.avg_completion_days)}</td></tr>`);
+			const rows = (data.rows || []).map((row) => `<tr><td><strong>${N.esc(row.employee_label || row.employee_name)}</strong></td><td>${N.esc(role_label(row))}</td><td>${N.esc(row.completed)}</td><td>${row.on_time_rate == null ? "-" : `${N.esc(row.on_time_rate)}%`}</td><td>${row.avg_completion_days == null ? "-" : N.esc(row.avg_completion_days)}</td></tr>`);
 			return table(["Person", "Role", "Completed", "On-time rate", "Average completion days"], rows);
 		}
 		if (key === "services") {

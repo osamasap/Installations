@@ -77,10 +77,17 @@ CUSTOM_FIELDS = [
            allow_in_quick_entry=1),
     _field("Quotation", "custom_customer_mobile", "Customer Mobile", "Data", "contact_mobile", read_only=1),
     _field("Quotation", "custom_customer_mobile_2", "Customer Mobile 2", "Data", "custom_customer_mobile", read_only=1),
-    _field("Sales Order", "custom_customer_mobile", "Customer Mobile", "Data", "contact_mobile", read_only=1),
-    _field("Sales Order", "custom_customer_mobile_2", "Customer Mobile 2", "Data", "custom_customer_mobile", read_only=1),
-    _field("Sales Order", "installation_location", "Location", "Data", "customer",
+    # Sales Order header order is Customer -> Customer Mobile ->
+    # Location -> Notes, so the salesperson sees the number directly
+    # above the location they paste. The visible mobile is Mobile 1,
+    # falling back to Mobile 2; Mobile 2 itself stays stored (hidden)
+    # for the Work Order's second phone.
+    _field("Sales Order", "custom_customer_mobile", "Customer Mobile", "Data", "customer", read_only=1),
+    _field("Sales Order", "installation_location", "Location", "Data", "custom_customer_mobile",
            description="Paste the Google Maps link the customer sent"),
+    _field("Sales Order", "custom_sales_order_notes", "Notes", "Small Text", "installation_location",
+           description="Free notes carried to the installation work order summary."),
+    _field("Sales Order", "custom_customer_mobile_2", "Customer Mobile 2", "Data", "custom_sales_order_notes", read_only=1, hidden=1),
     # Sales identity. Values are data (employee/branch names); labels are
     # English source strings translated through ar.csv.
     _field("Quotation", "custom_seller", "Seller", "Data", "sales_team", read_only=1),
@@ -129,7 +136,7 @@ def ensure_custom_fields():
             # app update repairs placement on existing installs too (e.g.
             # Customer mobiles anchored in a hidden section).
             structural = {}
-            for key in ("insert_after", "reqd", "hidden", "allow_in_quick_entry"):
+            for key in ("insert_after", "reqd", "hidden", "allow_in_quick_entry", "read_only"):
                 if key in definition:
                     structural[key] = definition[key]
             if structural:

@@ -31,6 +31,15 @@ FINANCE_ROLES = frozenset(("Accounts User", "Accounts Manager"))
 COLLECTIONS_ACCOUNT_FIELD = "custom_default_technicians_collections_account"
 
 
+def employee_label(employee_name, employee_code):
+    """Display label for team members: name together with code."""
+    name = (employee_name or "").strip()
+    code = (employee_code or "").strip()
+    if name and code and name != code:
+        return "{0} ({1})".format(name, code)
+    return name or code
+
+
 def _roles(user=None):
     return set(frappe.get_roles(user or frappe.session.user))
 
@@ -128,6 +137,12 @@ def assignments_for_orders(work_order_names):
                         employee.employee_name
                         if employee
                         else row.get(field + "_name") or employee_id
+                    ),
+                    "employee_label": employee_label(
+                        employee.employee_name
+                        if employee
+                        else row.get(field + "_name") or employee_id,
+                        employee_id,
                     ),
                     "role": role,
                     "designation": employee.designation if employee else "",
@@ -320,7 +335,7 @@ person.get("employee") == employee
     assignments = assignments_for_orders([row.name for row in page])
     for row in page:
         people = assignments.get(row.name, [])
-        row.team = ", ".join(person["employee_name"] for person in people)
+        row.team = ", ".join(person["employee_label"] for person in people)
         row.team_people = people
         row.service_item_display = row.service_item_name or row.service_item or ""
     return {
@@ -336,7 +351,7 @@ def _employee_filter_options():
     designations = sorted(config.all_mapped_designations())
     if not designations:
         return []
-    return frappe.get_all(
+    rows = frappe.get_all(
         "Employee",
         filters={
             "status": "Active",
@@ -345,6 +360,9 @@ def _employee_filter_options():
         fields=["name", "employee_name", "designation", "company"],
         order_by="employee_name asc, name asc",
     )
+    for row in rows:
+        row.employee_label = employee_label(row.employee_name, row.name)
+    return rows
 
 
 @frappe.whitelist()
@@ -429,7 +447,7 @@ def search_assignment_candidates(doctype, txt, searchfield, start, page_len, fil
         params["exclude"] = tuple(excluded)
     return frappe.db.sql(
         """
-        SELECT name, employee_name
+        SELECT name, CONCAT(employee_name, ' (', name, ')')
         FROM `tabEmployee`
         WHERE {}
         ORDER BY employee_name ASC, name ASC
@@ -670,6 +688,7 @@ def _pivot(people_counts, columns, people_meta):
                 "employee": meta.get("employee"),
                 "member_name": meta.get("employee_name") or person_id,
                 "employee_name": meta.get("employee_name") or person_id,
+                "employee_label": employee_label(meta.get("employee_name") or person_id, person_id),
                 "role": role,
                 "designation": meta.get("designation"),
                 "counts": {column: counts.get(column, 0) for column in columns},
@@ -718,6 +737,7 @@ def get_reports_hub():
             "employee": meta[person_id].get("employee"),
             "member_name": meta[person_id]["employee_name"],
             "employee_name": meta[person_id]["employee_name"],
+            "employee_label": employee_label(meta[person_id]["employee_name"], person_id),
             "role": meta[person_id]["role"],
             "designation": meta[person_id].get("designation"),
             "total": total,
@@ -847,6 +867,7 @@ def get_collections_report(from_date=None, to_date=None):
                 "employee": meta[person_id].get("employee"),
                 "member_name": meta[person_id]["employee_name"],
                 "employee_name": meta[person_id]["employee_name"],
+            "employee_label": employee_label(meta[person_id]["employee_name"], person_id),
                 "role": role,
                 "designation": meta[person_id].get("designation"),
                 "by_mode": {mode: bucket["by_mode"].get(mode, 0) for mode in sorted(modes)},
@@ -895,7 +916,7 @@ def get_status_report(from_date=None, to_date=None):
             "scheduled_date": str(scheduled),
             "days_overdue": (today - scheduled).days,
             "customer": row.customer or "",
-            "team": ", ".join(p["employee_name"] for p in assignments.get(row.name, [])),
+            "team": ", ".join(p["employee_label"] for p in assignments.get(row.name, [])),
         }
         for row, scheduled in overdue_rows
     ]
@@ -1018,6 +1039,7 @@ def get_performance_report(from_date=None, to_date=None):
                 "employee": meta[person_id].get("employee"),
                 "member_name": meta[person_id]["employee_name"],
                 "employee_name": meta[person_id]["employee_name"],
+            "employee_label": employee_label(meta[person_id]["employee_name"], person_id),
                 "role": role,
                 "designation": meta[person_id].get("designation"),
                 "completed": bucket["completed"],

@@ -67,7 +67,7 @@ function render(page) {
 		const current = select.val();
 		select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);
 		state.employees.forEach((employee) => {
-			select.append(`<option value="${N.esc(employee.name)}">${N.esc(employee.employee_name || employee.name)}</option>`);
+			select.append(`<option value="${N.esc(employee.name)}">${N.esc(employee.employee_label || employee.employee_name || employee.name)}</option>`);
 		});
 		select.val(current || "");
 	}

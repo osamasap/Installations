@@ -450,3 +450,5 @@ Employees with this designation can be assigned as assistants.,الموظفون 
 "Choose the Consumer Customer Group on the Company Installations tab. Until then, no Sales Order creates a work order automatically.",اختر مجموعة العميل المستهلك في تبويب التركيبات بالشركة. وحتى يتم ذلك، لا ينشئ أي أمر بيع أمر شغل تلقائيًا.,
 Choose the {0} on the Company Installations tab.,اختر {0} في تبويب التركيبات بالشركة.,
 "Choose the Default Technicians Collections Account on the Company Installations tab. It must be a Receivable-type account so cash collections can carry the collecting employee as party.",اختر حساب تحصيلات الفنيين الافتراضي في تبويب التركيبات بالشركة. يجب أن يكون حسابًا من نوع المدينين حتى تحمل التحصيلات النقدية الموظف المحصّل بوصفه طرفًا.,
+Sales Order Notes,ملاحظات أمر البيع,
+Free notes carried to the installation work order summary.,ملاحظات حرة تنتقل إلى ملخص أمر شغل التركيبات.,

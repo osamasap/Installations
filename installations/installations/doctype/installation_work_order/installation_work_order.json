@@ -23,6 +23,7 @@
   "scheduled_start_time",
   "scheduled_end_time",
   "notes",
+  "sales_order_notes",
   "tab_what_to_do",
   "sales_items",
   "bundle_components",
@@ -256,6 +257,13 @@
    "label": "Notes"
   },
   {
+   "fieldname": "sales_order_notes",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Sales Order Notes",
+   "read_only": 1
+  },
+  {
    "description": "Manager approval of the completed work. Required before billing and closing.",
    "fieldname": "work_approved",
    "fieldtype": "Check",
@@ -468,7 +476,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-12 22:45:00.000000",
+ "modified": "2026-12-13 00:30:00.000000",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Work Order",

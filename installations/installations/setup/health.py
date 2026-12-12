@@ -139,9 +139,7 @@ def get_installations_health(company=None):
         "fcm", bool(config.fcm_service_account_path()),
         _("Mobile push is not configured (installations_fcm_service_account_path in site config)."),
     )
-    check(
-        "map_tiles", bool(config.map_coverage_boxes()),
-        _("Offline map coverage is not configured (installations_map_coverage_boxes in site config)."),
-    )
+    # Schedule map uses online OpenStreetMap tiles; no offline tile
+    # coverage needs configuring.
 
     return {"company": company, "ok": not warnings, "warnings": warnings, "checks": checks}

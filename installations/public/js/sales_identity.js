@@ -13,7 +13,15 @@
 			args: { customer },
 			callback(r) {
 				const mobiles = r.message || {};
-				frm.set_value("custom_customer_mobile", mobiles.mobile_1 || "");
+				// Sales Order shows one Customer Mobile directly above
+				// Location: Mobile 1, falling back to Mobile 2. Quotation
+				// keeps Mobile 1 in its first field as before.
+				frm.set_value(
+					"custom_customer_mobile",
+					frm.doctype === "Sales Order"
+						? mobiles.mobile_1 || mobiles.mobile_2 || ""
+						: mobiles.mobile_1 || ""
+				);
 				frm.set_value("custom_customer_mobile_2", mobiles.mobile_2 || "");
 				if (mobiles.primary_contact && !frm.doc.contact_person) {
 					frm.set_value("contact_person", mobiles.primary_contact);
