@@ -56,6 +56,16 @@ def get_installations_health(company=None):
         ),
     )
     check(
+        "collections_account_distinct",
+        bool(account)
+        and account != config.company_value(company, "default_receivable_account"),
+        _(
+            "The Default Technicians Collections Account is the same as the "
+            "default receivable account; a dedicated Receivable-type account "
+            "keeps technician custody separate from customer debtors."
+        ),
+    )
+    check(
         "receivable_account", bool(config.company_value(company, "default_receivable_account")),
         _("Choose the Company default receivable account."),
     )
