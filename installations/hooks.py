@@ -255,10 +255,9 @@ doc_events = {
 
 # Fixtures
 # ---------
-# Exported with `bench --site <site> export-fixtures` so the Installations
-# workspace ships with the app.
+# No Workspace fixture: the module has no workspace landing page; the
+# Installation Schedule is the landing screen (first sidebar item).
 fixtures = [
-	{"dt": "Workspace", "filters": [["name", "=", "Installations"]]},
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},

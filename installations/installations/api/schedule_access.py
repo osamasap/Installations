@@ -485,7 +485,7 @@ def root_home_redirect(path):
         return resolve_path(path)
     if user != "Guest" and _is_installations_supervisor(user):
         if not _is_allowed_supervisor_path(path):
-            frappe.redirect("/desk/installations/installation-native-work-orders")
+            frappe.redirect("/desk/installations/installation-native-schedule")
         return resolve_path(path)
     if path.strip("/ ") in ("", "index") and user != "Guest":
         home = get_home_page()
@@ -501,7 +501,10 @@ def technician_home_page(user):
     if "Installation Technician" in roles and not _is_manager(user):
         return "/desk/installations/installation-native-work-orders"
     if "Installation Manager" in roles and "System Manager" not in roles:
-        return "/desk/installations/installation-native-work-orders"
+        # The Schedule is the module landing screen for managers and
+        # supervisors; pure technicians land on their Work Orders list
+        # because the Schedule is manager/supervisor only.
+        return "/desk/installations/installation-native-schedule"
     return None
 
 

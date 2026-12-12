@@ -5,9 +5,10 @@ orders for companies that sell, deliver, install, and maintain equipment.
 
 The app provides four native Desk areas only:
 
+- **Schedule** — the module landing screen: map, calendar, grid, team
+  timeline, and resource Gantt.
 - **Work Orders** — list and detail, team assignment, execution,
   collections, approval, invoicing, and closing.
-- **Schedule** — map, calendar, grid, team timeline, and resource Gantt.
 - **Reports** — hub plus bundles, maintenance, collections, status,
   revenue, performance, and additional-services reports.
 - **Dashboard** — work-order cards and charts.
@@ -35,8 +36,9 @@ collecting Employee as party and crediting the receivable account with the
 Customer as party. Non-cash collections become draft Payment Entries to the
 selected Mode of Payment's own company default account for Accounts review.
 
-There is no separate Installations settings screen, team-member DocType,
-treasury surface, warehouse page, or Studio dependency. Non-account
+There is no workspace landing page, separate Installations settings
+screen, team-member DocType, treasury surface, warehouse page, or Studio
+dependency. Opening the module lands on the Schedule. Non-account
 installation choices live on Company: commercial customer groups,
 regular/commercial price lists, default service item, service item group,
 and work-report suggestions.
