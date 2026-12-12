@@ -1199,3 +1199,44 @@ def get_services_report(from_date=None, to_date=None):
         },
         "currency": _company_currency(),
     }
+
+
+@frappe.whitelist()
+def get_dashboard_summary():
+    """Native Dashboard cards/charts without fixed currency or accounts."""
+    _require_report_manager()
+    today = getdate()
+    rows = frappe.get_all(
+        "Installation Work Order",
+        fields=["name", "status", "scheduled_date", "creation"],
+    )
+    counts = {status: 0 for status in ALL_STATUSES}
+    due_today = 0
+    overdue = 0
+    monthly = {}
+    for row in rows:
+        if row.status in counts:
+            counts[row.status] += 1
+        scheduled = getdate(row.scheduled_date) if row.scheduled_date else None
+        if scheduled == today and row.status in ("Open", "Assigned", "In Progress"):
+            due_today += 1
+        if scheduled and scheduled < today and row.status not in ("Closed", "Cancelled"):
+            overdue += 1
+        created = getdate(row.creation)
+        key = created.strftime("%Y-%m")
+        monthly[key] = monthly.get(key, 0) + 1
+    return {
+        "cards": {
+            "open": counts["Open"] + counts["Assigned"] + counts["In Progress"],
+            "completed": counts["Done - Pending Approval"] + counts["Closed"],
+            "due_today": due_today,
+            "in_progress": counts["In Progress"],
+            "overdue": overdue,
+            "total": len(rows),
+        },
+        "status_counts": counts,
+        "monthly": [
+            {"month": month, "count": monthly[month]} for month in sorted(monthly)[-12:]
+        ],
+        "currency": _company_currency(),
+    }
