@@ -466,3 +466,88 @@ def mark_all_notifications_read():
     )
 
     return _mark_all_notifications_read()
+
+
+@frappe.whitelist()
+def search_assignment_candidates(doctype, txt, searchfield, start, page_len, filters):
+    """Link-field search for Employee assignment pickers.
+
+    The slot determines the fixed designation server-side, so no designation
+    name is baked into Desk JavaScript.  Already-selected employees are
+    excluded by the client-supplied list, while the current cell is retained
+    by the client before it calls this method.
+    """
+    if not _is_manager():
+        frappe.throw(_("Only an installation manager can assign employees."), frappe.PermissionError)
+    if isinstance(filters, str):
+        filters = json.loads(filters or "{}")
+    filters = filters or {}
+    slot = (filters.get("slot") or "").strip().lower()
+    designation = SLOT_DESIGNATIONS.get(slot)
+    if not designation:
+        frappe.throw(_("Unknown installation assignment slot."))
+    company = filters.get("company") or frappe.db.get_default("company")
+    if not company or not frappe.db.exists("Company", company):
+        frappe.throw(_("A valid company is required for assignment candidates."))
+    excluded = filters.get("exclude") or []
+    if isinstance(excluded, str):
+        excluded = json.loads(excluded)
+    conditions = [
+        "status='Active'",
+        "company=%(company)s",
+        "designation=%(designation)s",
+        "(name LIKE %(txt)s OR employee_name LIKE %(txt)s)",
+    ]
+    params = {
+        "company": company,
+        "designation": designation,
+        "txt": "%" + (txt or "") + "%",
+        "start": cint(start),
+        "page_len": cint(page_len) or 20,
+    }
+    if excluded:
+        conditions.append("name NOT IN %(exclude)s")
+        params["exclude"] = tuple(excluded)
+    return frappe.db.sql(
+        """
+        SELECT name, employee_name
+        FROM `tabEmployee`
+        WHERE {}
+        ORDER BY employee_name ASC, name ASC
+        LIMIT %(start)s, %(page_len)s
+        """.format(" AND ".join(conditions)),
+        params,
+    )
+
+
+@frappe.whitelist()
+def get_work_order_native_context(work_order):
+    """Role, custody and Employee mapping data for the native detail form."""
+    doc = frappe.get_doc("Installation Work Order", work_order)
+    doc.check_permission("read")
+    assignments = assignments_for_orders([doc.name]).get(doc.name, [])
+    legacy_to_employee = {
+        person["legacy_member"]: person["employee"]
+        for person in assignments
+        if person.get("legacy_member") and person.get("employee")
+    }
+    # Collection and execution rows may reference a legacy person who is no
+    # longer in the team table; map those too for display during transition.
+    legacy_ids = set()
+    for row in doc.get("collections") or []:
+        if row.get("collector"):
+            legacy_ids.add(row.collector)
+    for row in doc.get("execution_quantities") or []:
+        if row.get("team_member"):
+            legacy_ids.add(row.team_member)
+    for member_id, member in _legacy_member_map(legacy_ids).items():
+        if member.get("employee"):
+            legacy_to_employee[member_id] = member.employee
+    employee_to_legacy = {employee: member for member, employee in legacy_to_employee.items()}
+    return {
+        "context": get_native_context(),
+        "assignments": assignments,
+        "legacy_to_employee": legacy_to_employee,
+        "employee_to_legacy": employee_to_legacy,
+        "company": doc.get("installation_company") or frappe.db.get_default("company"),
+    }

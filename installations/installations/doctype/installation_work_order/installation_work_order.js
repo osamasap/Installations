@@ -68,13 +68,22 @@ frappe.ui.form.on("Installation Work Order", {
 				apply_workflow_action(frm, "Close");
 			});
 		}
-		if (!frm.is_new() && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
-			frm.add_custom_button(__("Create Invoice Draft"), () => {
+		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
+			frm.add_custom_button(__("Create Invoice Draft"), async () => {
+				if (frm.is_dirty()) await frm.save();
 				frappe.model.open_mapped_doc({
 					method: "installations.installations.api.billing.make_invoice",
 					source_name: frm.doc.name,
 				});
 			});
+		}
+		if (!frm.is_new() && supervisor && ["Open", "Assigned", "In Progress"].includes(frm.doc.status)) {
+			frm.add_custom_button(__("Cancel Work Order"), () => {
+				frappe.confirm(__("Cancel this work order?"), () => apply_workflow_action(frm, "Cancel"));
+			});
+		}
+		if (!frm.is_new() && supervisor && frm.doc.status === "Closed") {
+			frm.add_custom_button(__("Reopen Work Order"), () => apply_workflow_action(frm, "Reopen"));
 		}
 		// All Work Orders (Osama, 2026-11-30): the technician/driver
 		// page used to have a "Workflow Guide" button that opened the
@@ -82,12 +91,14 @@ frappe.ui.form.on("Installation Work Order", {
 		// (all the orders this user can see) in the SAME tab, via the
 		// Desk router — no new tab.
 		frm.add_custom_button(__("All Work Orders"), () => {
-			frappe.set_route("List", "Installation Work Order");
+			frappe.set_route("installation-native-work-orders");
 		});
 
 		bind_location_link(frm);
 		bind_location_pin_navigation(frm);
 		bind_team_queries(frm);
+		bind_employee_assignment_queries(frm);
+		configure_native_detail(frm);
 		bind_12h_time_fields(frm);
 		// A fresh Work Order starts with its one crew row ready to fill.
 		if (frm.is_new() && !(frm.doc.team || []).length) {
@@ -936,6 +947,178 @@ function configure_installation_job_type(frm) {
 }
 
 
+
+// Native detail parity (Stage 6): Employee assignment pickers, custody
+// badge and an explicit dirty indicator on the standard Desk form.  The
+// Employee fields were added hidden/read-only in Stage 3; this script
+// presents them as the assignment columns.  Legacy Team Member columns
+// remain in the document during fsm transition and are kept in sync when
+// a legacy member is linked to the selected Employee.
+const EMPLOYEE_TEAM_COLUMNS = [
+	["technician_employee", "technician", "Technician"],
+	["driver_employee", "driver", "Driver"],
+	["assistant_employee", "assistant", "Assistant"],
+];
+
+function native_company(frm) {
+	return frm.doc.installation_company || frappe.defaults.get_user_default("Company") || frappe.defaults.get_default("company");
+}
+
+function bind_employee_assignment_queries(frm) {
+	for (const [employee_field, slot] of EMPLOYEE_TEAM_COLUMNS) {
+		frm.set_query(employee_field, "team", function (doc, cdt, cdn) {
+			const current = cdn && locals[cdt] && locals[cdt][cdn] ? locals[cdt][cdn][employee_field] : null;
+			const exclude = [];
+			for (const row of doc.team || []) {
+				for (const [field] of EMPLOYEE_TEAM_COLUMNS) {
+					if (row[field] && row[field] !== current) exclude.push(row[field]);
+				}
+			}
+			return {
+				query: "installations.installations.api.native_screens.search_assignment_candidates",
+				filters: { slot, company: native_company(frm), exclude },
+			};
+		});
+	}
+}
+
+function configure_employee_grid(frm) {
+	const grid = frm.fields_dict.team && frm.fields_dict.team.grid;
+	if (!grid) return;
+	for (const [employee_field, legacy_field, label] of EMPLOYEE_TEAM_COLUMNS) {
+		grid.update_docfield_property(employee_field, "hidden", 0);
+		grid.update_docfield_property(employee_field, "in_list_view", 1);
+		grid.update_docfield_property(employee_field, "read_only", 0);
+		grid.update_docfield_property(employee_field, "label", __(label));
+		// Hide the legacy picker only when every populated legacy cell has
+		// an Employee value to show instead; otherwise fsm data would
+		// appear unassigned during transition.
+		const rows = frm.doc.team || [];
+		const can_hide = rows.every((row) => !row[legacy_field] || row[employee_field]);
+		grid.update_docfield_property(legacy_field, "hidden", can_hide ? 1 : 0);
+		grid.update_docfield_property(legacy_field, "in_list_view", can_hide ? 0 : 1);
+	}
+	const collections = frm.fields_dict.collections && frm.fields_dict.collections.grid;
+	if (collections) {
+		collections.update_docfield_property("collector_employee", "hidden", 0);
+		collections.update_docfield_property("collector_employee", "in_list_view", 1);
+		collections.update_docfield_property("collector_employee", "read_only", 1);
+		collections.update_docfield_property("collector_employee", "label", __("Collector"));
+		const can_hide = (frm.doc.collections || []).every((row) => !row.collector || row.collector_employee);
+		collections.update_docfield_property("collector", "hidden", can_hide ? 1 : 0);
+		collections.update_docfield_property("collector", "in_list_view", can_hide ? 0 : 1);
+	}
+	const execution = frm.fields_dict.execution_quantities && frm.fields_dict.execution_quantities.grid;
+	if (execution) {
+		execution.update_docfield_property("employee", "hidden", 0);
+		execution.update_docfield_property("employee", "in_list_view", 1);
+		execution.update_docfield_property("employee", "read_only", 1);
+		execution.update_docfield_property("employee", "label", __("Employee"));
+		const can_hide = (frm.doc.execution_quantities || []).every((row) => !row.team_member || row.employee);
+		execution.update_docfield_property("team_member", "hidden", can_hide ? 1 : 0);
+		execution.update_docfield_property("team_member", "in_list_view", can_hide ? 0 : 1);
+	}
+	if (typeof grid.refresh === "function") grid.refresh();
+}
+
+function apply_native_employee_mapping(frm, mapping) {
+	let changed = false;
+	for (const row of frm.doc.team || []) {
+		for (const [employee_field, legacy_field] of EMPLOYEE_TEAM_COLUMNS) {
+			if (!row[employee_field] && row[legacy_field] && mapping[row[legacy_field]]) {
+				row[employee_field] = mapping[row[legacy_field]];
+				changed = true;
+			}
+		}
+	}
+	for (const row of frm.doc.collections || []) {
+		if (!row.collector_employee && row.collector && mapping[row.collector]) {
+			row.collector_employee = mapping[row.collector];
+			changed = true;
+		}
+	}
+	for (const row of frm.doc.execution_quantities || []) {
+		if (!row.employee && row.team_member && mapping[row.team_member]) {
+			row.employee = mapping[row.team_member];
+			changed = true;
+		}
+	}
+	if (changed) {
+		frm.refresh_field("team");
+		frm.refresh_field("collections");
+		frm.refresh_field("execution_quantities");
+	}
+	configure_employee_grid(frm);
+}
+
+function render_native_dirty(frm) {
+	let badge = frm.$wrapper.find(".inst-native-dirty");
+	if (!badge.length) {
+		badge = $('<span class="inst-native-dirty" style="display:none;margin-inline-start:8px;padding:3px 9px;border-radius:999px;background:#fff3cd;color:#7a5b00;font-size:12px;font-weight:700"></span>');
+		const title = frm.$wrapper.find(".title-text, .page-title .title-text").first();
+		if (title.length) title.after(badge); else frm.$wrapper.prepend(badge);
+	}
+	const dirty = Boolean(frm.is_dirty && frm.is_dirty());
+	badge.text(__("Unsaved")).toggle(dirty);
+	if (frm.page && frm.page.btn_primary) {
+		frm.page.btn_primary.text(dirty ? `${__("Save")} •` : __("Save"));
+	}
+}
+
+function render_native_custody(frm, context) {
+	frm.$wrapper.find(".inst-native-custody").remove();
+	const custody = context && context.custody;
+	if (!custody) return;
+	const text = custody.setup_required
+		? __("Collections account setup required")
+		: `${__("Total custody with you")}: ${format_currency(custody.balance, custody.currency)}`;
+	const badge = $('<span class="inst-native-custody" style="display:inline-block;margin:0 0 12px;padding:5px 12px;border:1px solid #f6d365;border-radius:8px;background:#fff8e1;color:#7a5b00;font-weight:600"></span>').text(text);
+	ensure_top_banner(frm).before(badge);
+}
+
+function configure_native_detail(frm) {
+	render_native_dirty(frm);
+	if (frm.__inst_native_dirty_timer) clearInterval(frm.__inst_native_dirty_timer);
+	frm.__inst_native_dirty_timer = setInterval(() => {
+		if (!document.body.contains(frm.$wrapper[0])) {
+			clearInterval(frm.__inst_native_dirty_timer);
+			return;
+		}
+		render_native_dirty(frm);
+	}, 700);
+	configure_employee_grid(frm);
+	if (frm.is_new()) return;
+	const name = frm.doc.name;
+	frappe.call({
+		method: "installations.installations.api.native_screens.get_work_order_native_context",
+		args: { work_order: name },
+	}).then(({ message }) => {
+		if (!message || frm.doc.name !== name) return;
+		frm.doc.__onload = { ...frm.doc.__onload, native_context: message };
+		apply_native_employee_mapping(frm, message.legacy_to_employee || {});
+		render_native_custody(frm, message.context);
+	}).catch(() => {});
+}
+
+// Keep the legacy fsm assignment in sync when an Employee is selected and
+// a linked legacy member exists.  In the clean app there is no legacy
+// field, so this handler simply leaves the Employee value as the record.
+frappe.ui.form.on("Installation Work Order Team", {
+	technician_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "technician_employee", "technician"); },
+	driver_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "driver_employee", "driver"); },
+	assistant_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "assistant_employee", "assistant"); },
+});
+
+function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
+	const row = locals[cdt] && locals[cdt][cdn];
+	const native = frm.doc.__onload && frm.doc.__onload.native_context;
+	if (!row || !native || !native.employee_to_legacy) return;
+	const legacy = row[employee_field] ? native.employee_to_legacy[row[employee_field]] : null;
+	if (legacy && row[legacy_field] !== legacy) {
+		frappe.model.set_value(cdt, cdn, legacy_field, legacy);
+	}
+}
+
 /* ------------------------------------------------------------------ */
 /* Technician / Driver navigation lockdown (role-based, 2026-11-30).   */
 /*                                                                      */
@@ -1009,7 +1192,7 @@ function configure_installation_job_type(frm) {
 	function go_to_work_orders() {
 		if (is_allowed_path(window.location.pathname)) return;
 		if (window.frappe && frappe.set_route) {
-			frappe.set_route("List", "Installation Work Order");
+			frappe.set_route("installation-native-work-orders");
 		} else {
 			window.location.href = "/app/installation-work-order";
 		}
