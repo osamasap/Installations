@@ -65,8 +65,15 @@ CUSTOM_FIELDS = [
         options="Installation Report Suggestion",
     ),
     # Customer contact numbers used by sales and work-order screens.
-    _field("Customer", "custom_mobile_1", "Mobile 1", "Data", "mobile_no"),
-    _field("Customer", "custom_mobile_2", "Mobile 2", "Data", "custom_mobile_1"),
+    # Anchored after Customer Name so both mobiles are typed on the first
+    # (Details/basic info) screen at creation. Do NOT anchor after the
+    # standard ``mobile_no``: it lives in the hidden "Primary Address and
+    # Contact" section of the Address & Contact tab, which hid these
+    # fields while validation still required Mobile 1.
+    _field("Customer", "custom_mobile_1", "Mobile 1", "Data", "customer_name",
+           reqd=1, allow_in_quick_entry=1),
+    _field("Customer", "custom_mobile_2", "Mobile 2", "Data", "custom_mobile_1",
+           allow_in_quick_entry=1),
     _field("Quotation", "custom_customer_mobile", "Customer Mobile", "Data", "contact_mobile", read_only=1),
     _field("Quotation", "custom_customer_mobile_2", "Customer Mobile 2", "Data", "custom_customer_mobile", read_only=1),
     _field("Sales Order", "custom_customer_mobile", "Customer Mobile", "Data", "contact_mobile", read_only=1),
@@ -116,6 +123,23 @@ def ensure_custom_fields():
                     {"label": definition["label"], "description": definition.get("description")},
                     update_modified=False,
                 )
+            # Structural placement is product design, not administrator
+            # data: keep shipped fields where the design puts them, so an
+            # app update repairs placement on existing installs too (e.g.
+            # Customer mobiles anchored in a hidden section).
+            structural = {}
+            for key in ("insert_after", "reqd", "hidden", "allow_in_quick_entry"):
+                if key in definition:
+                    structural[key] = definition[key]
+            if structural:
+                current = frappe.db.get_value(
+                    "Custom Field", name, list(structural), as_dict=True
+                ) or {}
+                if any(current.get(k) != v for k, v in structural.items()):
+                    doc = frappe.get_doc("Custom Field", name)
+                    doc.update(structural)
+                    doc.save(ignore_permissions=True)
+                    created.append(name)
             continue
         doc = frappe.get_doc(dict(doctype="Custom Field", **definition))
         doc.insert(ignore_permissions=True)
