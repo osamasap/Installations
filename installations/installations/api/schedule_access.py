@@ -406,8 +406,6 @@ def _is_installations_supervisor(user):
 
 
 _SUPERVISOR_ALLOWED_PATHS = (
-    "desk/installations",
-    "app/installations",
     "desk/installations/installation-native-work-orders",
     "desk/installations/installation-native-schedule",
     "desk/installations/installation-native-reports",
@@ -457,7 +455,7 @@ def technician_desk_guard():
         if _is_own_user_form(req_path, user):
             return
         if not _is_allowed_supervisor_path(req_path):
-            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
+            raise _DeskRedirect("/desk/installations/installation-native-schedule")
 
 
 class _DeskRedirect(HTTPException):

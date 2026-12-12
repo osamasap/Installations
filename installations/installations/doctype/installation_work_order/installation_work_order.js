@@ -1168,8 +1168,6 @@ function configure_native_detail(frm) {
 		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		var allowed = [
-			"desk/installations",
-			"app/installations",
 			"desk/installations/installation-native-work-orders",
 			"desk/installations/installation-native-schedule",
 			"desk/installations/installation-native-reports",
@@ -1192,7 +1190,7 @@ function configure_native_detail(frm) {
 
 	function go_to_schedule() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/desk/installations/installation-native-work-orders";
+		window.location.href = "/desk/installations/installation-native-schedule";
 	}
 
 	function inject_lockdown_css() {
