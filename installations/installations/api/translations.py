@@ -8,11 +8,11 @@ import frappe
 def _translations_path(language):
     """Absolute path of the app's translation CSV for `language`.
 
-    The CSV lives next to this module (api/ and translations/ are siblings
-    under the live installations package), so it is resolved relative to
-    this file rather than trusting any caller-supplied path.
+    The canonical CSV lives in the app package translations folder, so it
+    is resolved relative to this file rather than trusting any
+    caller-supplied path.
     """
-    base = os.path.join(os.path.dirname(__file__), "..", "translations")
+    base = os.path.join(os.path.dirname(__file__), "..", "..", "translations")
     return os.path.normpath(os.path.join(base, language + ".csv"))
 
 

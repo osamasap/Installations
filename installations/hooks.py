@@ -259,8 +259,6 @@ fixtures = [
 	{"dt": "Number Card", "filters": [["module", "=", "Installations"]]},
 	{"dt": "Dashboard Chart", "filters": [["module", "=", "Installations"]]},
 	{"dt": "Dashboard", "filters": [["name", "=", "Installations"]]},
-	{"dt": "Dock", "filters": [["name", "=", "installations"]]},
-	{"dt": "Sidebar", "filters": [["name", "=", "Installations"]]},
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
