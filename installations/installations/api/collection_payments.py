@@ -141,14 +141,26 @@ def default_technicians_collections_account(company):
 
 
 def mode_default_account(company, mode_of_payment):
-    """The Mode of Payment's own default account for the company."""
+    """Account a non-cash collection posts to.
+
+    The Mode of Payment's own default account for the company wins when
+    the administrator set one. Payment methods are otherwise untouched:
+    with no mode default, the Company's own default bank account (chosen
+    by the administrator in the setup wizard) is used, then the default
+    cash account, so a fresh install works without configuring modes.
+    """
     if not company or not mode_of_payment:
         return None
-    return frappe.db.get_value(
+    account = frappe.db.get_value(
         "Mode of Payment Account",
         {"parent": mode_of_payment, "company": company},
         "default_account",
     )
+    if account:
+        return account
+    return frappe.db.get_value(
+        "Company", company, "default_bank_account"
+    ) or frappe.db.get_value("Company", company, "default_cash_account")
 
 
 @frappe.whitelist()

@@ -34,7 +34,8 @@ and contains no fixed account numbers or names. Cash collections post at
 Finish Work as a submitted Journal Entry debiting that account with the
 collecting Employee as party and crediting the receivable account with the
 Customer as party. Non-cash collections become draft Payment Entries to the
-selected Mode of Payment's own company default account for Accounts review.
+selected Mode of Payment's own company default account when one is set,
+otherwise to the Company default bank account, for Accounts review.
 
 There is no workspace landing page, separate Installations settings
 screen, team-member DocType, treasury surface, warehouse page, or Studio
@@ -59,8 +60,10 @@ After installation, an administrator:
    Company installation settings. The collections account must be a
    Receivable-type account in the company chart, because cash
    collections carry the collecting Employee as party.
-2. Sets a company default account on every non-cash Mode of Payment used
-   for collections.
+2. Optionally sets a company default account on a non-cash Mode of
+   Payment; without one, non-cash collections post to the Company
+   default bank account from the setup wizard. Payment methods are
+   otherwise untouched.
 3. Creates Employees with the fixed installation designations and links
    login Users where needed.
 4. Assigns Installation Manager / Installation Technician roles as needed.

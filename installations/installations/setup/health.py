@@ -88,22 +88,33 @@ def get_installations_health(company=None):
             _("Add at least one active employee with designation {0}.").format(designation),
         )
 
-    # Every enabled non-cash mode used for collections needs its own default
-    # account; Installations posts to that account and nowhere else.
+    # Payment methods are untouched by the app: a non-cash collection
+    # posts to the mode's own default account when the administrator set
+    # one, otherwise to the Company default bank/cash account chosen in
+    # the setup wizard. Warn only when neither exists.
+    fallback = frappe.db.get_value(
+        "Company", company, "default_bank_account"
+    ) or frappe.db.get_value("Company", company, "default_cash_account")
     missing_modes = []
-    for mode in frappe.get_all("Mode of Payment", filters={"enabled": 1}, fields=["name", "type"]):
-        if mode.type == "Cash":
-            continue
-        default = frappe.db.get_value(
-            "Mode of Payment Account",
-            {"parent": mode.name, "company": company},
-            "default_account",
-        )
-        if not default:
-            missing_modes.append(mode.name)
+    if not fallback:
+        for mode in frappe.get_all(
+            "Mode of Payment", filters={"enabled": 1}, fields=["name", "type"]
+        ):
+            if mode.type == "Cash":
+                continue
+            default = frappe.db.get_value(
+                "Mode of Payment Account",
+                {"parent": mode.name, "company": company},
+                "default_account",
+            )
+            if not default:
+                missing_modes.append(mode.name)
     check(
         "mode_of_payment_defaults", not missing_modes,
-        _("Set a default account for these modes of payment: {0}").format(", ".join(missing_modes)),
+        _(
+            "Set a default account for these modes of payment, or choose a "
+            "default bank account on the Company: {0}"
+        ).format(", ".join(missing_modes)),
     )
 
     check(
