@@ -281,22 +281,3 @@ def get_work_orders_for_schedule(limit_page_length=50):
 	return orders
 
 
-@frappe.whitelist()
-def get_report_suggestions(company=None):
-    """Suggested sentences maintained by the administrator on Company."""
-    from installations.installations.setup import config
-
-    company = company or config.default_company()
-    suggestions = []
-    if company and frappe.get_meta("Company").has_field(config.REPORT_SUGGESTIONS_FIELD):
-        suggestions = frappe.get_all(
-            "Installation Report Suggestion",
-            filters={
-                "parent": company,
-                "parenttype": "Company",
-                "parentfield": config.REPORT_SUGGESTIONS_FIELD,
-            },
-            pluck="sentence",
-            order_by="idx",
-        )
-    return {"suggestions": [sentence for sentence in suggestions if sentence]}

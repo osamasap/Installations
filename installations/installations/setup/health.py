@@ -69,27 +69,6 @@ def get_installations_health(company=None):
         "receivable_account", bool(config.company_value(company, "default_receivable_account")),
         _("Choose the Company default receivable account."),
     )
-    check(
-        "commercial_customer_groups", bool(config.commercial_customer_groups(company)),
-        _("Choose the commercial customer groups on the Company, if commercial customers should not get automatic work orders."),
-    )
-    check(
-        "regular_price_list", bool(config.price_list_for_customer_type(company, "Regular")),
-        _("Choose the installation regular price list on the Company."),
-    )
-    check(
-        "commercial_price_list", bool(config.price_list_for_customer_type(company, "Commercial")),
-        _("Choose the installation commercial price list on the Company."),
-    )
-    check(
-        "default_service_item", bool(config.default_service_item(company)),
-        _("Choose the installation default service item on the Company."),
-    )
-    check(
-        "service_item_group", bool(config.service_item_group(company)),
-        _("Choose the installation service item group on the Company."),
-    )
-
     for designation in INSTALLATION_DESIGNATIONS:
         exists = frappe.db.exists("Designation", designation)
         active = frappe.db.count("Employee", {"designation": designation, "status": "Active"}) if exists else 0

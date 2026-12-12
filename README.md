@@ -14,9 +14,8 @@ The app provides four native Desk areas only:
 - **Dashboard** — work-order cards and charts.
 
 Work Orders start from a submitted Sales Order or an external
-installation/maintenance request, never from a Sales Invoice. A regular
-customer Sales Order containing a product bundle creates a Work Order
-automatically; a commercial-customer order can still receive one manually.
+installation/maintenance request, never from a Sales Invoice. A Sales
+Order containing a product bundle creates a Work Order automatically.
 Bundles remain one named line in Quotation and Sales Invoice.
 
 People are standard ERPNext Employees. The app creates four fixed
@@ -39,10 +38,9 @@ otherwise to the Company default bank account, for Accounts review.
 
 There is no workspace landing page, separate Installations settings
 screen, team-member DocType, treasury surface, warehouse page, or Studio
-dependency. Opening the module lands on the Schedule. Non-account
-installation choices live on Company: commercial customer groups,
-regular/commercial price lists, default service item, service item group,
-and work-report suggestions.
+dependency. Opening the module lands on the Schedule. The collections
+account above is the only field the app adds to Company; pricing and
+service items use standard ERPNext defaults and document values.
 
 ### Installation
 
@@ -56,8 +54,7 @@ bench --site <your-site> install-app installations
 
 After installation, an administrator:
 
-1. Chooses the Default Technicians Collections Account and the other
-   Company installation settings. The collections account must be a
+1. Chooses the Default Technicians Collections Account. It must be a
    Receivable-type account in the company chart, because cash
    collections carry the collecting Employee as party.
 2. Optionally sets a company default account on a non-cash Mode of

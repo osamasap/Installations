@@ -79,9 +79,8 @@ app_include_js = [
 # case). See public/js/payment_entry.js.
 doctype_js = {
 	"Payment Entry": "public/js/payment_entry.js",
-	"Quotation": ["public/js/customer_type.js", "public/js/sales_identity.js"],
+	"Quotation": "public/js/sales_identity.js",
 	"Sales Order": "public/js/sales_identity.js",
-	"Sales Invoice": "public/js/customer_type.js",
 }
 
 # Work Order LIST lockdown (technician + supervisor navigation).

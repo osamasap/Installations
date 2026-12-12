@@ -94,8 +94,6 @@ def installation_count_for(work):
     that are bundles (any item with components on this order, plus the
     components); else the service-item qty; else 1 for an
     external installation."""
-    from installations.installations.setup import config as installations_config
-
     count = work.get("installation_count_override")
     if count:
         return count
@@ -104,9 +102,7 @@ def installation_count_for(work):
     # so a new bundle is counted without updating a name list.
     bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
     bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
-    service_item = work.get("service_item") or installations_config.default_service_item(
-        work.get("company")
-    )
+    service_item = work.get("service_item")
     count = bundle_count or sum(
         flt(row.qty) for row in lines if service_item and row.item_code == service_item
     )

@@ -31,39 +31,6 @@ CUSTOM_FIELDS = [
         options="Account",
         description="Shared account for technicians' cash collections. Cash collected on a work order is debited here with the collecting employee as party.",
     ),
-    _field(
-        "Company", "custom_installations_commercial_customer_groups",
-        "Installation Commercial Customer Groups", "Table MultiSelect",
-        "custom_default_technicians_collections_account",
-        options="Installation Commercial Customer Group",
-        description="Customer groups treated as commercial for installation work orders and pricing.",
-    ),
-    _field(
-        "Company", "custom_installations_regular_price_list",
-        "Installation Regular Price List", "Link",
-        "custom_installations_commercial_customer_groups", options="Price List",
-    ),
-    _field(
-        "Company", "custom_installations_commercial_price_list",
-        "Installation Commercial Price List", "Link",
-        "custom_installations_regular_price_list", options="Price List",
-    ),
-    _field(
-        "Company", "custom_installations_default_service_item",
-        "Installation Default Service Item", "Link",
-        "custom_installations_commercial_price_list", options="Item",
-    ),
-    _field(
-        "Company", "custom_installations_service_item_group",
-        "Installation Service Item Group", "Link",
-        "custom_installations_default_service_item", options="Item Group",
-    ),
-    _field(
-        "Company", "custom_installations_report_suggestions",
-        "Installation Work Report Suggestions", "Table",
-        "custom_installations_service_item_group",
-        options="Installation Report Suggestion",
-    ),
     # Customer contact numbers used by sales and work-order screens.
     # Anchored after Customer Name so both mobiles are typed on the first
     # (Details/basic info) screen at creation. Do NOT anchor after the

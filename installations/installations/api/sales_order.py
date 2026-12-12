@@ -7,41 +7,33 @@ from installations.installations.api.invoice import (
 
 
 # Automatic Work Order rule: a Sales Order creates a Work Order
-# automatically ONLY when it contains a product bundle (one or more) and
-# the customer is not commercial. Services never auto-create. Commercial
-# groups, the default service item and the service item group are Company
-# settings chosen by the administrator; no product, group or price-list
-# name is hardcoded here.
-from installations.installations.setup import config as installations_config
+# automatically when it contains a product bundle (one or more).
+# Services alone never auto-create. Service lines are the Sales Order's
+# standard non-stock item lines; no item, group or price-list name is
+# hardcoded or configured on Company.
+def _bundle_parent_items(doc):
+    return {row.parent_item for row in doc.get("packed_items", [])}
 
 
-def _is_commercial_customer_group(company, customer_group):
-    return installations_config.is_commercial_customer_group(company, customer_group)
-
-
-def _is_service_row(row, company):
-    item = frappe.db.get_value(
-        "Item", row.item_code, ["item_group", "is_stock_item"], as_dict=True
-    )
-    if not item or item.is_stock_item:
-        return False
-    return row.item_code == installations_config.default_service_item(company) or (
-        bool(installations_config.service_item_group(company))
-        and item.item_group == installations_config.service_item_group(company)
+def _is_service_row(row, bundle_parents=()):
+    return row.item_code not in bundle_parents and not frappe.db.get_value(
+        "Item", row.item_code, "is_stock_item"
     )
 
 
 def _service_item_for(doc):
-    """The Work Order's service item: the first configured service item
-    sold on the Sales Order, else the Company default service item."""
+    """The Work Order's service item: the first non-stock, non-bundle
+    item sold on the Sales Order, if any."""
+    bundle_parents = _bundle_parent_items(doc)
     for row in doc.items:
-        if _is_service_row(row, doc.company):
+        if _is_service_row(row, bundle_parents):
             return row.item_code
-    return installations_config.default_service_item(doc.company)
+    return None
 
 
 def _service_rows_for(doc):
-    """Configured service lines from the Sales Order as read-only rows."""
+    """Non-stock, non-bundle service lines as read-only rows."""
+    bundle_parents = _bundle_parent_items(doc)
     return [
         {
             "service_item": row.item_code,
@@ -52,7 +44,7 @@ def _service_rows_for(doc):
             "source": "Sales Order",
         }
         for row in doc.items
-        if _is_service_row(row, doc.company)
+        if _is_service_row(row, bundle_parents)
     ]
 
 
@@ -147,12 +139,6 @@ def create_work_order(doc, method=None):
     if doc.docstatus != 1 or not doc.get("packed_items"):
         return
 
-    # Commercial customer (a group the administrator marked commercial
-    # on the Company): no automatic
-    # Work Order. The dealer handles delivery; our team does not install.
-    if _is_commercial_customer_group(doc.company, doc.get("customer_group")):
-        return
-
     # Serialize retries for the same source document.
     frappe.db.get_value("Sales Order", doc.name, "name", for_update=True)
     if frappe.db.exists("Installation Work Order", {"sales_order": doc.name}):
@@ -165,12 +151,11 @@ def create_work_order(doc, method=None):
 def create_work_order_manually(sales_order):
     """Manually create a Work Order for a Sales Order.
 
-    Used for commercial-customer exceptions (and any order the automatic
-    trigger skipped): a manager explicitly asks for a Work Order even
-    though no automatic one was created. The Sales Order must be
-    submitted and must not already have a Work Order. Unlike the
-    automatic trigger, this does not require the installation service
-    item or the bundle — the manager's explicit request is the intent.
+    Used for any order the automatic trigger skipped: a manager
+    explicitly asks for a Work Order even though no automatic one was
+    created. The Sales Order must be submitted and must not already
+    have a Work Order. Unlike the automatic trigger, this does not
+    require a bundle — the manager's explicit request is the intent.
     """
     doc = frappe.get_doc("Sales Order", sales_order)
     if doc.docstatus != 1:
