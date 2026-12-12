@@ -1,0 +1,468 @@
+"""Native Desk screen APIs for the clean Installations app.
+
+These endpoints are additive during the Stage 6 build: the current fsm
+Studio routes keep using their existing APIs, while native Desk Pages use
+Employee identity first.  Legacy Team Member references are read only as a
+temporary fallback on fsm, where the Employee link fields added in Stage 3
+are not populated yet.  No endpoint creates accounts or master data.
+"""
+
+import json
+
+import frappe
+from frappe import _
+from frappe.utils import cint, flt, getdate
+
+from installations.installations.setup.designations import (
+    COLLECTOR_DESIGNATIONS,
+    INSTALLATION_DESIGNATIONS,
+    SLOT_DESIGNATIONS,
+)
+
+MANAGER_ROLES = frozenset(("System Manager", "Installation Manager"))
+ALL_STATUSES = (
+    "Open",
+    "Assigned",
+    "In Progress",
+    "Done - Pending Approval",
+    "Closed",
+    "Cancelled",
+)
+SLOT_FIELDS = (
+    ("technician", "Technician", "technician_employee"),
+    ("driver", "Driver", "driver_employee"),
+    ("assistant", "Assistant", "assistant_employee"),
+)
+COLLECTIONS_ACCOUNT_FIELD = "custom_default_technician_custody_account"
+
+
+def _roles(user=None):
+    return set(frappe.get_roles(user or frappe.session.user))
+
+
+def _is_manager(user=None):
+    user = user or frappe.session.user
+    return user == "Administrator" or bool(_roles(user) & MANAGER_ROLES)
+
+
+def _is_pure_technician(user=None):
+    user = user or frappe.session.user
+    roles = _roles(user)
+    return (
+        user != "Administrator"
+        and "Installation Technician" in roles
+        and not roles & MANAGER_ROLES
+    )
+
+
+def _my_employee(user=None):
+    user = user or frappe.session.user
+    rows = frappe.get_all(
+        "Employee",
+        filters={"user_id": user},
+        fields=["name", "employee_name", "designation", "company", "status"],
+        order_by="name asc",
+    )
+    if len(rows) > 1:
+        frappe.throw(
+            _("More than one employee is linked to this user. Ask an administrator to fix the link.")
+        )
+    return rows[0] if rows else None
+
+
+def _legacy_members_for_user(user=None):
+    """Temporary fsm fallback; absent DocType means clean-app mode."""
+    if not frappe.db.exists("DocType", "Installation Team Member"):
+        return []
+    user = user or frappe.session.user
+    members = set(
+        frappe.get_all(
+            "Installation Team Member", filters={"login_user": user}, pluck="name"
+        )
+    )
+    employee = _my_employee(user)
+    if employee:
+        members.update(
+            frappe.get_all(
+                "Installation Team Member",
+                filters={"employee": employee.name},
+                pluck="name",
+            )
+        )
+    return sorted(members)
+
+
+def _employee_map(employee_ids):
+    ids = sorted({value for value in employee_ids or [] if value})
+    if not ids:
+        return {}
+    return {
+        row.name: row
+        for row in frappe.get_all(
+            "Employee",
+            filters={"name": ["in", ids]},
+            fields=["name", "employee_name", "designation", "company", "status", "user_id"],
+        )
+    }
+
+
+def _legacy_member_map(member_ids):
+    ids = sorted({value for value in member_ids or [] if value})
+    if not ids or not frappe.db.exists("DocType", "Installation Team Member"):
+        return {}
+    fields = ["name", "member_name", "role"]
+    if frappe.db.has_column("Installation Team Member", "employee"):
+        fields.append("employee")
+    return {
+        row.name: row
+        for row in frappe.get_all(
+            "Installation Team Member", filters={"name": ["in", ids]}, fields=fields
+        )
+    }
+
+
+def _team_rows(work_order_names=None):
+    filters = {"parenttype": "Installation Work Order", "parentfield": "team"}
+    if work_order_names is not None:
+        if not work_order_names:
+            return []
+        filters["parent"] = ["in", list(work_order_names)]
+    fields = ["parent", "idx", "notes"]
+    meta = frappe.get_meta("Installation Work Order Team")
+    for legacy_field, _role, employee_field in SLOT_FIELDS:
+        if meta.has_field(legacy_field):
+            fields.extend([legacy_field, legacy_field + "_name"])
+        if meta.has_field(employee_field):
+            fields.append(employee_field)
+    return frappe.get_all(
+        "Installation Work Order Team",
+        filters=filters,
+        fields=fields,
+        order_by="parent asc, idx asc",
+    )
+
+
+def assignments_for_orders(work_order_names):
+    """Return {work_order: [{employee, employee_name, role, designation}]}.
+
+    Employee links win.  On fsm, an unpopulated Employee link falls back to
+    the legacy member's linked Employee, and finally to the legacy member id
+    and display name so the preview remains truthful before cutover.
+    """
+    rows = _team_rows(work_order_names)
+    employee_ids = []
+    member_ids = []
+    for row in rows:
+        for legacy_field, _role, employee_field in SLOT_FIELDS:
+            if row.get(employee_field):
+                employee_ids.append(row.get(employee_field))
+            if row.get(legacy_field):
+                member_ids.append(row.get(legacy_field))
+    members = _legacy_member_map(member_ids)
+    for member in members.values():
+        if member.get("employee"):
+            employee_ids.append(member.get("employee"))
+    employees = _employee_map(employee_ids)
+
+    result = {name: [] for name in work_order_names or []}
+    seen = {name: set() for name in result}
+    for row in rows:
+        parent = row.parent
+        result.setdefault(parent, [])
+        seen.setdefault(parent, set())
+        for legacy_field, role, employee_field in SLOT_FIELDS:
+            employee_id = row.get(employee_field)
+            member_id = row.get(legacy_field)
+            member = members.get(member_id)
+            if not employee_id and member:
+                employee_id = member.get("employee")
+            if not employee_id and not member_id:
+                continue
+            identity = employee_id or member_id
+            key = (identity, role)
+            if key in seen[parent]:
+                continue
+            seen[parent].add(key)
+            employee = employees.get(employee_id)
+            result[parent].append(
+                {
+                    "employee": employee_id,
+                    "legacy_member": member_id,
+                    "employee_name": (
+                        employee.employee_name
+                        if employee
+                        else row.get(legacy_field + "_name")
+                        or (member.member_name if member else None)
+                        or identity
+                    ),
+                    "role": role,
+                    "designation": (
+                        employee.designation
+                        if employee
+                        else SLOT_DESIGNATIONS[legacy_field]
+                    ),
+                }
+            )
+    return result
+
+
+def _allowed_work_order_names(user=None):
+    """None for managers, otherwise assigned Work Order names only."""
+    user = user or frappe.session.user
+    if _is_manager(user):
+        return None
+    if not _is_pure_technician(user):
+        return []
+    employee = _my_employee(user)
+    members = _legacy_members_for_user(user)
+    if not employee and not members:
+        return []
+    conditions = []
+    params = {}
+    if employee:
+        conditions.append(
+            "(technician_employee=%(employee)s OR driver_employee=%(employee)s "
+            "OR assistant_employee=%(employee)s)"
+        )
+        params["employee"] = employee.name
+    if members:
+        conditions.append(
+            "(technician IN %(members)s OR driver IN %(members)s "
+            "OR assistant IN %(members)s)"
+        )
+        params["members"] = tuple(members)
+    if not conditions:
+        return []
+    return frappe.db.sql(
+        """
+        SELECT DISTINCT parent
+        FROM `tabInstallation Work Order Team`
+        WHERE parenttype='Installation Work Order' AND parentfield='team'
+          AND ({})
+        """.format(" OR ".join(conditions)),
+        params,
+        pluck=True,
+    )
+
+
+def _parse_date(value):
+    if not value:
+        return None
+    try:
+        return getdate(value)
+    except Exception:
+        frappe.throw(_("Enter a valid date."))
+
+
+def _in_range(value, from_date, to_date):
+    if from_date is None and to_date is None:
+        return True
+    if value is None:
+        return False
+    return not ((from_date and value < from_date) or (to_date and value > to_date))
+
+
+def _company_currency(company=None):
+    company = company or frappe.db.get_default("company")
+    if company:
+        currency = frappe.db.get_value("Company", company, "default_currency")
+        if currency:
+            return currency
+    return frappe.db.get_default("currency")
+
+
+def _custody_payload():
+    if not _is_pure_technician():
+        return None
+    employee = _my_employee()
+    if not employee:
+        return {"setup_required": True, "reason": "employee", "balance": None}
+    if employee.designation not in COLLECTOR_DESIGNATIONS:
+        return None
+    company = employee.company or frappe.db.get_default("company")
+    if not company or not frappe.db.has_column("Company", COLLECTIONS_ACCOUNT_FIELD):
+        return {"setup_required": True, "reason": "account", "balance": None}
+    account = frappe.db.get_value("Company", company, COLLECTIONS_ACCOUNT_FIELD)
+    if not account:
+        return {"setup_required": True, "reason": "account", "balance": None}
+    balance = frappe.db.sql(
+        """
+        SELECT COALESCE(SUM(debit - credit), 0)
+        FROM `tabGL Entry`
+        WHERE account=%s AND party_type='Employee' AND party=%s AND docstatus=1
+        """,
+        (account, employee.name),
+    )[0][0]
+    return {
+        "setup_required": False,
+        "balance": flt(balance),
+        "currency": _company_currency(company),
+        "employee": employee.name,
+        "employee_name": employee.employee_name,
+    }
+
+
+@frappe.whitelist()
+def get_native_context():
+    employee = _my_employee() if frappe.session.user != "Administrator" else None
+    return {
+        "user": frappe.session.user,
+        "is_manager": _is_manager(),
+        "is_pure_technician": _is_pure_technician(),
+        "can_create_work_order": bool(
+            _is_manager() and frappe.has_permission("Installation Work Order", "create")
+        ),
+        "employee": employee,
+        "setup_required": bool(_is_pure_technician() and not employee),
+        "custody": _custody_payload(),
+    }
+
+
+@frappe.whitelist()
+def get_work_orders_list(
+    search=None,
+    status=None,
+    employee=None,
+    from_date=None,
+    to_date=None,
+    limit_start=0,
+    limit=20,
+):
+    """Native Work Orders list, scoped server-side by role/assignment."""
+    from_date = _parse_date(from_date)
+    to_date = _parse_date(to_date)
+    if from_date and to_date and from_date > to_date:
+        frappe.throw(_("From date must be before or equal to To date."))
+    allowed = _allowed_work_order_names()
+    if allowed == []:
+        return {
+            "rows": [],
+            "total": 0,
+            "employees": _employee_filter_options(),
+            "context": get_native_context(),
+        }
+
+    conditions = []
+    params = {}
+    if status:
+        if status not in ALL_STATUSES:
+            frappe.throw(_("Unknown work order status."))
+        conditions.append("status=%(status)s")
+        params["status"] = status
+    query = (search or "").strip()
+    if query:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append("(name LIKE %(query)s OR customer LIKE %(query)s)")
+        params["query"] = "%" + escaped + "%"
+    if allowed is not None:
+        conditions.append("name IN %(allowed)s")
+        params["allowed"] = tuple(allowed)
+    where = "WHERE " + " AND ".join(conditions) if conditions else ""
+    rows = frappe.db.sql(
+        """
+        SELECT name, status, customer, service_item, service_item_name,
+               scheduled_date, sales_order, installation_company
+        FROM `tabInstallation Work Order`
+        {}
+        ORDER BY name DESC
+        """.format(where),
+        params,
+        as_dict=True,
+    )
+
+    filtered = []
+    for row in rows:
+        scheduled = getdate(row.scheduled_date) if row.scheduled_date else None
+        if _in_range(scheduled, from_date, to_date):
+            row.scheduled_date = str(scheduled) if scheduled else None
+            filtered.append(row)
+
+    if employee:
+        assignments = assignments_for_orders([row.name for row in filtered])
+        filtered = [
+            row
+            for row in filtered
+            if any(
+                person.get("employee") == employee
+                or person.get("legacy_member") == employee
+                for person in assignments.get(row.name, [])
+            )
+        ]
+
+    total = len(filtered)
+    start = max(0, cint(limit_start))
+    page_length = min(max(cint(limit) or 20, 1), 100)
+    page = filtered[start : start + page_length]
+    assignments = assignments_for_orders([row.name for row in page])
+    for row in page:
+        people = assignments.get(row.name, [])
+        row.team = ", ".join(person["employee_name"] for person in people)
+        row.team_people = people
+        row.service_item_display = row.service_item_name or row.service_item or ""
+    return {
+        "rows": page,
+        "total": total,
+        "employees": _employee_filter_options(),
+        "context": get_native_context(),
+    }
+
+
+def _employee_filter_options():
+    rows = frappe.get_all(
+        "Employee",
+        filters={
+            "status": "Active",
+            "designation": ["in", list(INSTALLATION_DESIGNATIONS)],
+        },
+        fields=["name", "employee_name", "designation", "company"],
+        order_by="employee_name asc, name asc",
+    )
+    # Temporary fsm preview fallback: assigned legacy people without an
+    # Employee record still need to be filterable until cutover.
+    if frappe.db.exists("DocType", "Installation Team Member"):
+        known = {row.name for row in rows}
+        for member in frappe.get_all(
+            "Installation Team Member",
+            fields=["name", "member_name", "role", "employee"],
+            order_by="member_name asc",
+        ):
+            if member.employee and member.employee in known:
+                continue
+            rows.append(
+                frappe._dict(
+                    name=member.employee or member.name,
+                    employee_name=member.member_name or member.name,
+                    designation=SLOT_DESIGNATIONS.get((member.role or "").lower(), ""),
+                    company=None,
+                    legacy_member=member.name,
+                )
+            )
+    return rows
+
+
+@frappe.whitelist()
+def get_my_notifications():
+    """Reuse the existing Notification Log source; no duplicate bell data."""
+    from installations.installations.api.technician_notifications import (
+        get_my_notifications as _get_my_notifications,
+    )
+
+    return _get_my_notifications()
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_notification_read(name):
+    from installations.installations.api.technician_notifications import (
+        mark_notification_read as _mark_notification_read,
+    )
+
+    return _mark_notification_read(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_all_notifications_read():
+    from installations.installations.api.technician_notifications import (
+        mark_all_notifications_read as _mark_all_notifications_read,
+    )
+
+    return _mark_all_notifications_read()

@@ -1,0 +1,143 @@
+frappe.pages["installation-native-work-orders"].on_page_load = function (wrapper) {
+	const page = frappe.ui.make_app_page({
+		parent: wrapper,
+		title: __("Work Orders"),
+		single_column: true,
+	});
+	frappe.require(
+		[
+			"/assets/installations/css/native_screens.css",
+			"/assets/installations/js/native_screens.js",
+		],
+		() => render(page)
+	);
+};
+
+function render(page) {
+	const N = window.InstallationsNative;
+	const root = $('<div class="inst-native"></div>').appendTo(page.main);
+	const state = { rows: [], total: 0, employees: [], context: null, loading: false };
+	let timer = null;
+
+	root.html(`
+		<div class="inst-native-head">
+			<div>
+				<h2 class="inst-native-title">${N.esc(__("Work Orders"))}</h2>
+				<div class="inst-native-subtitle" data-subtitle></div>
+			</div>
+			<div class="inst-native-actions" data-actions></div>
+		</div>
+		<div class="inst-notifications" data-notifications style="display:none"></div>
+		<div class="inst-filters">
+			<div class="inst-filter"><label>${N.esc(__("Search by work order or customer"))}</label><input class="form-control" data-filter="search" type="search"></div>
+			<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-filter="status"><option value="">${N.esc(__("All"))}</option>${["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"].map((status) => `<option value="${N.esc(status)}">${N.esc(__(status))}</option>`).join("")}</select></div>
+			<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-filter="employee"><option value="">${N.esc(__("All employees"))}</option></select></div>
+			<div class="inst-filter"><label>${N.esc(__("From date"))}</label><input class="form-control" data-filter="from_date" type="date"></div>
+			<div class="inst-filter"><label>${N.esc(__("To date"))}</label><input class="form-control" data-filter="to_date" type="date"></div>
+			<button type="button" class="btn btn-default" data-clear>${N.esc(__("Clear filters"))}</button>
+		</div>
+		<div data-body><div class="inst-loading">${N.esc(__("Loading..."))}</div></div>
+		<div class="inst-footer"><span data-showing></span><button type="button" class="btn btn-default" data-more style="display:none">${N.esc(__("Load more"))}</button></div>
+	`);
+
+	function filters() {
+		const values = {};
+		root.find("[data-filter]").each(function () {
+			values[$(this).attr("data-filter")] = $(this).val() || null;
+		});
+		return values;
+	}
+
+	function render_actions() {
+		const actions = root.find("[data-actions]").empty();
+		if (state.context && state.context.custody) actions.append(N.custody_badge(state.context));
+		if (state.context && state.context.is_pure_technician) {
+			actions.append(N.bell_button(root.find("[data-notifications]")));
+		}
+		if (state.context && state.context.can_create_work_order) {
+			$('<button type="button" class="btn btn-primary"></button>')
+				.text(__("New Work Order"))
+				.on("click", () => frappe.new_doc("Installation Work Order"))
+				.appendTo(actions);
+		}
+	}
+
+	function render_employees() {
+		const select = root.find('[data-filter="employee"]');
+		const current = select.val();
+		select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);
+		state.employees.forEach((employee) => {
+			select.append(`<option value="${N.esc(employee.name)}">${N.esc(employee.employee_name || employee.name)}</option>`);
+		});
+		select.val(current || "");
+	}
+
+	function render_rows() {
+		root.find("[data-subtitle]").text(__("{0} work orders", [state.total]));
+		root.find("[data-showing]").text(__("Showing {0} of {1}", [state.rows.length, state.total]));
+		root.find("[data-more]").toggle(state.rows.length < state.total);
+		if (state.context && state.context.setup_required) {
+			root.find("[data-body]").html(`<div class="inst-empty">${N.esc(__("Your user is not linked to an employee. Ask an administrator to complete the setup."))}</div>`);
+			return;
+		}
+		if (!state.rows.length) {
+			root.find("[data-body]").html(`<div class="inst-empty">${N.esc(__("No work orders found."))}</div>`);
+			return;
+		}
+		root.find("[data-body]").html(`
+			<div class="inst-table-wrap"><table class="table table-hover">
+				<thead><tr>
+					<th>${N.esc(__("Work Order"))}</th><th>${N.esc(__("Status"))}</th><th>${N.esc(__("Customer"))}</th>
+					<th>${N.esc(__("Service Item"))}</th><th>${N.esc(__("Scheduled Date"))}</th><th>${N.esc(__("Sales Order"))}</th><th>${N.esc(__("Team"))}</th>
+				</tr></thead>
+				<tbody>${state.rows.map((row) => `
+					<tr data-work-order="${N.esc(row.name)}">
+						<td><strong>${N.esc(row.name)}</strong></td>
+						<td>${N.status_pill(row.status)}</td>
+						<td>${N.esc(row.customer || "-")}</td>
+						<td>${N.esc(row.service_item_display || "-")}</td>
+						<td>${N.esc(N.date_label(row.scheduled_date))}</td>
+						<td>${N.esc(row.sales_order || "-")}</td>
+						<td>${N.esc(row.team || "-")}</td>
+					</tr>`).join("")}</tbody>
+			</table></div>`);
+		root.find("tr[data-work-order]").on("click", function () {
+			N.open_work_order($(this).attr("data-work-order"));
+		});
+	}
+
+	async function load(reset) {
+		if (state.loading) return;
+		state.loading = true;
+		if (reset) root.find("[data-body]").html(`<div class="inst-loading">${N.esc(__("Loading..."))}</div>`);
+		try {
+			const response = await frappe.call({
+				method: `${N.api}.get_work_orders_list`,
+				args: { ...filters(), limit_start: reset ? 0 : state.rows.length, limit: 20 },
+			});
+			const data = response.message || {};
+			state.rows = reset ? data.rows || [] : state.rows.concat(data.rows || []);
+			state.total = data.total || 0;
+			state.employees = data.employees || [];
+			state.context = data.context || null;
+			render_actions();
+			render_employees();
+			render_rows();
+		} catch (e) {
+			root.find("[data-body]").html(N.error_html(__("Could not load work orders.")));
+		} finally {
+			state.loading = false;
+		}
+	}
+
+	root.find("[data-filter]").on("input change", () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => load(true), 300);
+	});
+	root.find("[data-clear]").on("click", () => {
+		root.find("[data-filter]").val("");
+		load(true);
+	});
+	root.find("[data-more]").on("click", () => load(false));
+	load(true);
+}
