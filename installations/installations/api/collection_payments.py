@@ -346,9 +346,19 @@ def validate_finish_work_vouchers(work):
         if not mode or not mode.enabled:
             frappe.throw(_("Choose an enabled mode of payment."))
         if mode.type == "Cash":
-            if not default_technicians_collections_account(company):
+            collections_account = default_technicians_collections_account(company)
+            if not collections_account:
                 frappe.throw(
                     _("Set the Default Technicians Collections Account on the Company before finishing the work.")
+                )
+            if frappe.db.get_value("Account", collections_account, "account_type") != "Receivable":
+                frappe.throw(
+                    _(
+                        "The Default Technicians Collections Account must be a "
+                        "Receivable-type account so cash collections can carry "
+                        "the collecting employee as party. Ask Accounts to fix "
+                        "the Company setting before finishing the work."
+                    )
                 )
             if not frappe.db.get_value("Company", company, "default_receivable_account"):
                 frappe.throw(

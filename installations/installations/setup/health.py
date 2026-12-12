@@ -28,15 +28,32 @@ def get_installations_health(company=None):
 
     check("company", bool(company), _("Choose a default company."))
     account = config.collections_account(company)
-    account_ok = bool(account) and frappe.db.get_value(
-        "Account", account, ["company", "is_group", "disabled"], as_dict=True
+    row = (
+        frappe.db.get_value(
+            "Account",
+            account,
+            ["company", "is_group", "disabled", "account_type"],
+            as_dict=True,
+        )
+        if account
+        else None
     )
-    if account_ok:
-        row = frappe.db.get_value("Account", account, ["company", "is_group", "disabled"], as_dict=True)
-        account_ok = row.company == company and not row.is_group and not row.disabled
+    # The cash Journal Entry carries the collecting Employee as party, so
+    # ERPNext requires the collections account type to be Receivable.
+    account_ok = bool(
+        row
+        and row.company == company
+        and not row.is_group
+        and not row.disabled
+        and row.account_type == "Receivable"
+    )
     check(
         "collections_account", account_ok,
-        _("Choose the Default Technicians Collections Account on the Company."),
+        _(
+            "Choose the Default Technicians Collections Account on the Company. "
+            "It must be a Receivable-type account so cash collections can carry "
+            "the collecting employee as party."
+        ),
     )
     check(
         "receivable_account", bool(config.company_value(company, "default_receivable_account")),

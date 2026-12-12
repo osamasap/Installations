@@ -56,7 +56,9 @@ bench --site <your-site> install-app installations
 After installation, an administrator:
 
 1. Chooses the Default Technicians Collections Account and the other
-   Company installation settings.
+   Company installation settings. The collections account must be a
+   Receivable-type account in the company chart, because cash
+   collections carry the collecting Employee as party.
 2. Sets a company default account on every non-cash Mode of Payment used
    for collections.
 3. Creates Employees with the fixed installation designations and links
