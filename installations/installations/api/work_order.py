@@ -22,8 +22,8 @@ def _candidate_orders(statuses, from_date=None, to_date=None):
 	it — or, when it has no scheduled date yet, when it was created
 	inside it, so unscheduled orders are not invisible. (There is no
 	posting_date field on the Work Order.) Scope: managers see all,
-	team members see their assigned orders, area responsibles see
-	their area's orders, anyone else sees nothing.
+	assigned employees see their orders, Accounts see their
+	company scope, and anyone else sees nothing.
 	"""
 	filters = {"status": ["in", statuses]}
 	or_filters = None
@@ -145,13 +145,13 @@ def _work_orders_for_map(statuses, from_date=None, to_date=None):
 
 
 def _team_summary(doc):
-	"""The crew of a Work Order as a short list of {member, role} dicts."""
+	"""The crew of a Work Order as a short list of {employee, role} dicts."""
 	from installations.installations.doctype.installation_work_order.installation_work_order import (
 		team_assignments,
 	)
 
 	return [
-		{"member": row.member_name or row.team_member, "role": row.role}
+		{"employee": row.employee, "employee_name": row.employee_name, "role": row.role}
 		for row in team_assignments(doc)
 	]
 
@@ -215,8 +215,8 @@ def get_open_work_order_count():
 	"""Number of open Installation Work Orders the current user may see.
 
 	Open = status in OPEN_WORK_ORDER_STATUSES (Open, Assigned, In Progress,
-	Done - Pending Approval). Managers see all open orders; a team member
-	sees only the orders they are on the team of; anyone else sees 0.
+	Done - Pending Approval). Managers see all open orders; assigned employees
+	see only their orders; Accounts see their company scope.
 	Feeds the open-count badge on the Work Order shortcut row.
 	"""
 	allowed = get_allowed_work_order_names()
@@ -275,7 +275,7 @@ def get_work_orders_for_schedule(limit_page_length=50):
 			order_by="idx",
 		)
 		order["team"] = [
-			{"member": row.member_name, "role": row.role}
+			{"employee": row.employee, "employee_name": row.employee_name, "role": row.role}
 			for row in team_assignments(frappe._dict(team=rows))
 		]
 	return orders
@@ -283,13 +283,7 @@ def get_work_orders_for_schedule(limit_page_length=50):
 
 @frappe.whitelist()
 def get_report_suggestions(company=None):
-    """Suggested sentences for the technician's work report.
-
-    Read from the Company table the administrator maintains. A legacy
-    Installation Settings table is read only when the Company table is
-    empty, so an existing site keeps working until its settings screen
-    is retired.
-    """
+    """Suggested sentences maintained by the administrator on Company."""
     from installations.installations.setup import config
 
     company = company or config.default_company()
@@ -305,7 +299,4 @@ def get_report_suggestions(company=None):
             pluck="sentence",
             order_by="idx",
         )
-    if not suggestions and frappe.db.exists("DocType", "Installation Settings"):
-        settings = frappe.get_single("Installation Settings")
-        suggestions = [row.sentence for row in (settings.report_suggestions or []) if row.sentence]
     return {"suggestions": [sentence for sentence in suggestions if sentence]}

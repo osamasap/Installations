@@ -105,7 +105,7 @@ def installation_count_for(work):
     bundle_items = {row.bundle_item for row in (work.get("bundle_components") or [])}
     bundle_count = sum(flt(row.qty) for row in lines if row.item_code in bundle_items)
     service_item = work.get("service_item") or installations_config.default_service_item(
-        work.get("installation_company")
+        work.get("company")
     )
     count = bundle_count or sum(
         flt(row.qty) for row in lines if service_item and row.item_code == service_item
@@ -117,72 +117,65 @@ def installation_count_for(work):
 
 def visit_summary(work):
     installation_count = installation_count_for(work)
-
-    # The received amount is the total of the Collections tab rows
-    # (Osama, 2026-12-01): every collection from the customer is a
-    # row there, whatever the payment mode. Field Receipts are only a
-    # legacy mirror — a row recorded through record_collection has no
-    # receipt at all, so summing receipts showed 0 on orders like
-    # WO-2026-00053 even though the money was collected.
     rows = work.get("collections") or []
     received = sum(flt(row.amount) for row in rows)
-    receipt_names = [row.field_receipt for row in rows if row.field_receipt]
-    # Legacy orphan receipts: a Field Receipt with no mirroring
-    # Collections row (its row was deleted, or the receipt was made
-    # standalone in the old flow). It is still money collected from
-    # the customer, so it counts once here — never double-counted,
-    # because mirrored receipts are already in the rows above
-    # (WO-2026-00014: IFR-2026-00001, 250, has no row).
-    orphans = frappe.get_all("Installation Field Receipt",
-        filters={"work_order": work.name, "docstatus": ["<", 2],
-                 "name": ["not in", receipt_names]} if receipt_names else
-                {"work_order": work.name, "docstatus": ["<", 2]},
-        fields=["amount", "docstatus", "payment_entry"])
-    received += sum(flt(row.amount) for row in orphans)
-    # Collected but not yet deposited/settled: a row counts as settled
-    # only when its receipt Payment Entry is submitted. Cash sits in
-    # the collector's custody (submitted custody Journal Entry) until
-    # it is deposited, so a cash row counts as not deposited; a
-    # non-cash row counts once Accounts submits its draft receipt.
-    # A row mirrored from a legacy Field Receipt settles through the
-    # receipt instead (submitted receipt with a submitted Payment
-    # Entry). Unsettled is the same total: money already collected
-    # but not yet applied to the invoice, so the amount still to
-    # collect is reduced by it (a submitted receipt Payment Entry
-    # already reduces the invoice outstanding, so it is not
-    # subtracted twice).
     pe_names = [row.payment_entry for row in rows if row.payment_entry]
-    pe_names += [row.payment_entry for row in orphans if row.payment_entry]
-    submitted_pes = set(frappe.get_all("Payment Entry",
-        filters={"name": ["in", pe_names], "docstatus": 1}, pluck="name")) if pe_names else set()
-    settled_receipts = set(frappe.get_all("Installation Field Receipt",
-        filters={"name": ["in", receipt_names], "docstatus": 1,
-                 "payment_entry": ["in", list(submitted_pes)]},
-        pluck="name")) if receipt_names and submitted_pes else set()
-    def _is_settled(row):
-        if row.field_receipt:
-            return row.field_receipt in settled_receipts
-        return row.payment_entry in submitted_pes
-    not_deposited = sum(flt(row.amount) for row in rows if not _is_settled(row))
-    not_deposited += sum(flt(row.amount) for row in orphans
-        if not (row.docstatus == 1 and row.payment_entry in submitted_pes))
+    submitted_pes = (
+        set(
+            frappe.get_all(
+                "Payment Entry",
+                filters={"name": ["in", pe_names], "docstatus": 1},
+                pluck="name",
+            )
+        )
+        if pe_names
+        else set()
+    )
+    # Cash is in the collector Employee's custody until deposited; a
+    # non-cash row is settled for this banner when Accounts submits its
+    # draft Payment Entry. Unsettled collections reduce the amount still
+    # to collect without double-counting submitted Payment Entries.
+    not_deposited = sum(
+        flt(row.amount) for row in rows if row.payment_entry not in submitted_pes
+    )
     unsettled = not_deposited
-    names = set(frappe.get_all("Sales Invoice",
-        filters={"custom_installation_work_order": work.name, "docstatus": 1, "is_return": 0},
-        pluck="name"))
+    names = set(
+        frappe.get_all(
+            "Sales Invoice",
+            filters={
+                "custom_installation_work_order": work.name,
+                "docstatus": 1,
+                "is_return": 0,
+            },
+            pluck="name",
+        )
+    )
     if work.sales_invoice:
         names.add(work.sales_invoice)
     if work.sales_order:
-        names.update(frappe.get_all("Sales Invoice Item",
-            filters={"sales_order": work.sales_order, "docstatus": 1}, pluck="parent"))
+        names.update(
+            frappe.get_all(
+                "Sales Invoice Item",
+                filters={"sales_order": work.sales_order, "docstatus": 1},
+                pluck="parent",
+            )
+        )
     _, currency = price_context(work)
-    invoices = frappe.get_all("Sales Invoice", filters={"name": ["in", list(names)],
-        "docstatus": 1, "is_return": 0, "customer": work.customer, "currency": currency},
-        fields=["outstanding_amount"]) if names else []
-    # Manually added services (Osama, 2026-12-01) increase the amount
-    # to collect: they are extra money on top of the order, so they are
-    # added to the amount due until they are invoiced (then the invoice
-    # outstanding carries them and they drop out of this addition).
+    invoices = (
+        frappe.get_all(
+            "Sales Invoice",
+            filters={
+                "name": ["in", list(names)],
+                "docstatus": 1,
+                "is_return": 0,
+                "customer": work.customer,
+                "currency": currency,
+            },
+            fields=["outstanding_amount"],
+        )
+        if names
+        else []
+    )
     manual_extra = uninvoiced_manual_services_total(work)
     if invoices:
         due = sum(flt(row.outstanding_amount) for row in invoices) - unsettled + manual_extra
@@ -193,59 +186,58 @@ def visit_summary(work):
     elif manual_extra:
         due, basis = manual_extra, "Additional services"
     else:
-        # No submitted invoice and no collection target: do not fall back
-        # to the Sales Order total. The order value is only an estimate
-        # and the amount to collect is set by the invoice (or the target)
-        # once it exists; until then the banner shows "Pending confirmation".
         due, basis = None, None
-    customer_name = frappe.db.get_value("Customer", work.customer, "customer_name") if work.customer else None
-    return {"customer_name": customer_name or work.customer,
-            "installation_count": installation_count or 0, "amount_received": received,
-            "amount_not_deposited": not_deposited,
-            "amount_to_collect": max(flt(due), 0) if due is not None else None,
-            "collection_basis": basis, "currency": currency}
+    customer_name = (
+        frappe.db.get_value("Customer", work.customer, "customer_name")
+        if work.customer
+        else None
+    )
+    return {
+        "customer_name": customer_name or work.customer,
+        "installation_count": installation_count or 0,
+        "amount_received": received,
+        "amount_not_deposited": not_deposited,
+        "amount_to_collect": max(flt(due), 0) if due is not None else None,
+        "collection_basis": basis,
+        "currency": currency,
+    }
 
 
 def collection_options(work):
-    if not frappe.has_permission("Installation Field Receipt", "create"):
-        return {"collectors": [], "modes": [], "default_mode": None, "can_record": False,
-                "current_collector": None}
+    """Banner collection options for the assigned collector Employee."""
+    from installations.installations.api.schedule_access import employees_for_user
     from installations.installations.doctype.installation_work_order.installation_work_order import (
         team_assignments,
     )
-    from installations.installations.api.schedule_access import team_members_for_user
 
-    # Only a Technician/Driver assigned to THIS work order may record
-    # a collection, and only for a Technician/Driver on the same order
-    # (the driver has no login, so the technician records the
-    # collection on the driver's behalf when the driver took the cash).
-    # Supervisors/managers and accounts staff do not record
-    # collections — Accounts reviews and submits the draft Payment
-    # Entry the collection creates. The banner
-    # collection form is a field-team tool, so it is hidden from
-    # everyone who is not on this order's team.
-    my_members = set(team_members_for_user(frappe.session.user))
-    assignments = [row for row in team_assignments(work) if row.role in ("Technician", "Driver")]
-    on_team = any(row.team_member in my_members for row in assignments)
+    my_employees = set(employees_for_user(frappe.session.user))
+    assignments = [
+        row for row in team_assignments(work) if row.role in ("Technician", "Driver")
+    ]
+    on_team = any(row.employee in my_employees for row in assignments)
     collectors = []
     if on_team:
-        for row in assignments:
-            collectors.append({"value": row.team_member, "label": row.member_name or row.team_member})
-    # The collector is the person who is logged in and recording — the
-    # banner shows their own name and does not let them change it, so a
-    # collection is always recorded in the name of the person who
-    # actually took the cash (and it settles into their own custody
-    # account). A driver without a login is recorded from the
-    # Collections tab, where the technician picks the driver.
+        collectors = [
+            {"value": row.employee, "label": row.employee_name or row.employee}
+            for row in assignments
+        ]
     current_collector = next(
-        (row.team_member for row in assignments if row.team_member in my_members), None
+        (row.employee for row in assignments if row.employee in my_employees), None
     )
-    modes = frappe.get_all("Mode of Payment", filters={"enabled": 1},
-                          fields=["name", "type"], order_by="name asc")
+    modes = frappe.get_all(
+        "Mode of Payment",
+        filters={"enabled": 1},
+        fields=["name", "type"],
+        order_by="name asc",
+    )
     cash = next((row.name for row in modes if row.type == "Cash"), None)
-    return {"collectors": collectors, "modes": [row.name for row in modes],
-            "default_mode": cash, "can_record": bool(on_team),
-            "current_collector": current_collector}
+    return {
+        "collectors": collectors,
+        "modes": [row.name for row in modes],
+        "default_mode": cash,
+        "can_record": bool(on_team),
+        "current_collector": current_collector,
+    }
 
 
 @frappe.whitelist()
@@ -263,7 +255,7 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         frappe.throw(_("This work order is closed; no more amounts can be received."))
     options = collection_options(work)
     if collector not in {row["value"] for row in options["collectors"]}:
-        frappe.throw(_("You are not permitted to record collection for this team member."), frappe.PermissionError)
+        frappe.throw(_("You are not permitted to record collection for this employee."), frappe.PermissionError)
     # The banner collector is the person who is logged in and recording
     # — it is shown locked in the form, and the server enforces it too,
     # so a collection is always recorded in the name of the person who
@@ -311,7 +303,6 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
                 "name": new_row.name, "collector": new_row.collector,
                 "amount": new_row.amount, "mode_of_payment": new_row.mode_of_payment,
                 "payment_entry": new_row.payment_entry, "journal_entry": new_row.journal_entry,
-                "field_receipt": new_row.field_receipt,
             }}
 
 

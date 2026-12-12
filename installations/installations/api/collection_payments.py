@@ -18,18 +18,13 @@ from frappe.utils import flt
 def build_collection_payment_entry(work, collector, amount, mode_of_payment):
     """Build (do not insert) a draft receipt Payment Entry for a
     collections row. work is the Installation Work Order document."""
-    company = work.installation_company or frappe.db.get_default("company")
-    paid_to = None
+    company = work.company or frappe.db.get_default("company")
     is_cash = frappe.db.get_value("Mode of Payment", mode_of_payment, "type") == "Cash"
-    from installations.installations.api.installation_treasury import (
-        custody_account_for,
-        non_cash_collection_account,
+    paid_to = (
+        default_technicians_collections_account(company)
+        if is_cash
+        else mode_default_account(company, mode_of_payment)
     )
-
-    if is_cash:
-        paid_to = custody_account_for(collector, company)
-    if not paid_to:
-        paid_to = non_cash_collection_account(company, mode_of_payment)
     if not paid_to:
         frappe.throw(_("Set a default account for {0} before recording the collection.").format(mode_of_payment))
     from erpnext.accounts.party import get_party_account
@@ -137,12 +132,23 @@ def rebuild_collection_payment_entry(work, row):
     return pe_name
 
 
-def default_technician_custody_account(company):
+def default_technicians_collections_account(company):
     """The company's Default Technicians Collections Account (a Custom Field
     on Company, set from the Accounts tab). One shared account for all
     technicians' cash collections — it replaces the per-person custody
     accounts (Osama, 2026-11-30). Returns None when it is not set."""
-    return frappe.db.get_value("Company", company, "custom_default_technician_custody_account")
+    return frappe.db.get_value("Company", company, "custom_default_technicians_collections_account")
+
+
+def mode_default_account(company, mode_of_payment):
+    """The Mode of Payment's own default account for the company."""
+    if not company or not mode_of_payment:
+        return None
+    return frappe.db.get_value(
+        "Mode of Payment Account",
+        {"parent": mode_of_payment, "company": company},
+        "default_account",
+    )
 
 
 @frappe.whitelist()
@@ -155,7 +161,7 @@ def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filt
     custody account is Receivable-type, so the standard filter hides
     it in a Receive entry with an Employee party (Paid From allows
     Payable only) — exactly the deposit case, where a technician hands
-    his collected cash to the treasury. The server already accepts it
+    collected cash to Accounts. The server already accepts it
     there (validate_party_details exempts Employee); only the picker
     needed widening (Osama, 2026-12-12). The account is read from the
     Company setting, never hardcoded.
@@ -166,19 +172,19 @@ def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filt
         return []
 
     account_types = [t for t in (filters.get("account_types") or []) if t]
-    custody_account = default_technician_custody_account(company)
-    if not account_types and not custody_account:
+    collections_account = default_technicians_collections_account(company)
+    if not account_types and not collections_account:
         return []
 
     conditions = ["company = %(company)s", "is_group = 0", "disabled = 0"]
-    if account_types and custody_account:
+    if account_types and collections_account:
         conditions.append(
-            "(account_type in %(account_types)s or name = %(custody_account)s)"
+            "(account_type in %(account_types)s or name = %(collections_account)s)"
         )
     elif account_types:
         conditions.append("account_type in %(account_types)s")
     else:
-        conditions.append("name = %(custody_account)s")
+        conditions.append("name = %(collections_account)s")
     if filters.get("exclude_account"):
         conditions.append("name != %(exclude_account)s")
     conditions.append(
@@ -200,7 +206,7 @@ def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filt
         {
             "company": company,
             "account_types": tuple(account_types),
-            "custody_account": custody_account,
+            "collections_account": collections_account,
             "exclude_account": filters.get("exclude_account"),
             "txt": "%%%s%%" % (txt or ""),
             "_txt": (txt or "").replace("%", ""),
@@ -211,7 +217,7 @@ def payment_entry_account_query(doctype, txt, searchfield, start, page_len, filt
 
 
 @frappe.whitelist()
-def get_technician_custody_account(company):
+def get_technicians_collections_account(company):
     """The company's Default Technicians Collections Account and its
     currency, for pre-filling Paid From on a Receive Payment Entry
     with an Employee party (depositing a technician's collected
@@ -219,7 +225,7 @@ def get_technician_custody_account(company):
     (Osama, 2026-12-12). Returns {} when not configured."""
     if not company or not frappe.has_permission("Account", "read"):
         return {}
-    account = default_technician_custody_account(company)
+    account = default_technicians_collections_account(company)
     if not account:
         return {}
     return {
@@ -244,16 +250,16 @@ def build_cash_custody_journal_entry(work, row):
     credited. The per-person custody accounts are no longer used —
     one shared default account carries every technician's cash, and
     the Employee party is what tells them apart."""
-    company = work.installation_company or frappe.db.get_default("company")
-    custody = default_technician_custody_account(company)
+    company = work.company or frappe.db.get_default("company")
+    custody = default_technicians_collections_account(company)
     if not custody:
         frappe.throw(_("Set the Default Technicians Collections Account on the Company before finishing the work."))
     receivable = frappe.db.get_value("Company", company, "default_receivable_account")
     if not receivable:
         frappe.throw(_("Set the Default Receivable Account on the Company before finishing the work."))
-    employee = frappe.db.get_value("Installation Team Member", row.collector, "employee")
-    if not employee:
-        frappe.throw(_("Link an Employee to the team member {0} before finishing the work.").format(row.collector))
+    employee = row.collector
+    if not employee or not frappe.db.exists("Employee", employee):
+        frappe.throw(_("Choose a collecting employee before finishing the work."))
     je = frappe.new_doc("Journal Entry")
     je.voucher_type = "Journal Entry"
     je.company = company
@@ -279,7 +285,7 @@ def create_cash_custody_journal_entry(work, row, submit=False):
     return its name. Runs as Administrator: the technician saving the
     Work Order has no Journal Entry permission, so the voucher is
     created by the system. At Finish Work it is SUBMITTED at once
-    (Osama, 2026-11-30: "مرحلة مش مسودة") — the money moves when the
+    — the money moves when the
     technician presses Finish Work, and Accounts does not review it
     first. A rebuild (an amount corrected before Finish Work) stays
     a draft (submit=False)."""
@@ -314,99 +320,108 @@ def rebuild_cash_custody_journal_entry(work, row):
     return je_name
 
 
-def create_finish_work_vouchers(work):
-    """On Finish Work (the transition to Done - Pending Approval),
-    create the voucher for each collections row that has none yet
-    (Osama, 2026-11-30). Nothing is created when the collection is
-    recorded — the vouchers are made once, when the technician
-    presses Finish Work:
-    - Cash -> a SUBMITTED custody Journal Entry (debit the default
-      custody account, Employee party = collector; credit the
-      default receivable account, Customer party) — the money moves
-      at once ("مرحلة مش مسودة").
-    - Insta / Wallet (any non-cash mode) -> a DRAFT receipt Payment
-      Entry (debit the matching Company InstaPay/electronic-wallet
-      account setting, or the mode's default account when that setting
-      is empty; credit the customer) for Accounts to review and
-      submit — it stays a draft.
-    Rows mirrored from a Field Receipt settle through the receipt
-    and are skipped. A failure is logged and never blocks the
-    finish — Accounts sees the error and creates the voucher by
-    hand from the row."""
+def validate_finish_work_vouchers(work):
+    """Block Finish Work when a collection cannot post.
+
+    Cash needs the Company Default Technicians Collections Account and
+    receivable account; every non-cash mode needs its own Mode of Payment
+    default account. The collector must be an active technician/driver
+    Employee in the Work Order company. This prevents a finished order
+    with a silently unposted collection.
+    """
+    from installations.installations.api.employee_assignment import employee_can_collect
+
+    company = work.company or frappe.db.get_default("company")
     for row in work.get("collections") or []:
-        if row.field_receipt:
-            continue
         if row.payment_entry or row.journal_entry:
             continue
-        try:
-            if is_cash_mode(row.mode_of_payment):
-                je_name = create_cash_custody_journal_entry(work, row, submit=True)
-                row.journal_entry = je_name
-                frappe.db.set_value(
-                    "Installation Work Order Collection", row.name, "journal_entry", je_name
+        if not employee_can_collect(row.collector):
+            frappe.throw(_("Only an active technician or driver employee can collect."))
+        employee_company = frappe.db.get_value("Employee", row.collector, "company")
+        if employee_company != company:
+            frappe.throw(_("The collecting employee belongs to another company."))
+        mode = frappe.db.get_value(
+            "Mode of Payment", row.mode_of_payment, ["type", "enabled"], as_dict=True
+        )
+        if not mode or not mode.enabled:
+            frappe.throw(_("Choose an enabled mode of payment."))
+        if mode.type == "Cash":
+            if not default_technicians_collections_account(company):
+                frappe.throw(
+                    _("Set the Default Technicians Collections Account on the Company before finishing the work.")
                 )
-            else:
-                # Non-cash stays a DRAFT for Accounts to review and
-                # submit (Osama, 2026-11-30) — only the cash custody
-                # Journal Entry posts at once.
-                pe_name = create_collection_payment_entry(work, row)
-                row.payment_entry = pe_name
-                row.payment_entry = pe_name
-                frappe.db.set_value(
-                    "Installation Work Order Collection", row.name, "payment_entry", pe_name
+            if not frappe.db.get_value("Company", company, "default_receivable_account"):
+                frappe.throw(
+                    _("Set the Default Receivable Account on the Company before finishing the work.")
                 )
-        except Exception:
-            frappe.log_error(
-                "Finish Work voucher failed for collection row {0} on {1}".format(
-                    row.name, work.name
-                ),
-                "Installation Work Order finish work voucher",
+        elif not mode_default_account(company, row.mode_of_payment):
+            frappe.throw(
+                _("Set a default account for {0} before finishing the work.").format(
+                    row.mode_of_payment
+                )
+            )
+
+
+def create_finish_work_vouchers(work):
+    """Create one voucher per collection row at Finish Work.
+
+    Cash becomes a submitted Journal Entry to the Company collections
+    account with the collecting Employee as party. Non-cash becomes a
+    draft Payment Entry to the Mode of Payment default account for
+    Accounts to review. Setup is validated first; an unexpected voucher
+    failure raises so the finish does not silently leave money unposted.
+    """
+    validate_finish_work_vouchers(work)
+    for row in work.get("collections") or []:
+        if row.payment_entry or row.journal_entry:
+            continue
+        if is_cash_mode(row.mode_of_payment):
+            je_name = create_cash_custody_journal_entry(work, row, submit=True)
+            row.journal_entry = je_name
+            frappe.db.set_value(
+                "Installation Work Order Collection", row.name, "journal_entry", je_name
+            )
+        else:
+            pe_name = create_collection_payment_entry(work, row)
+            row.payment_entry = pe_name
+            frappe.db.set_value(
+                "Installation Work Order Collection", row.name, "payment_entry", pe_name
             )
 
 
 @frappe.whitelist()
 def get_my_custody_balance():
-    """The logged-in technician/driver's custody balance on the
-    company's Default Technicians Collections Account: the GL
-    balance (debit - credit) for their Employee party, from submitted
-    entries only. Shown on the Work Order list as a card — "the total
-    account with the technician until it is delivered as a total"
-    (Osama, 2026-11-30). Only the shared the configured account account is counted
-    (the new system); the old per-person custody accounts are not.
-    Returns None when the user is not a field technician/driver, or
-    has no Employee linked, so managers and accounts see no card."""
+    """The logged-in collector Employee's balance on the Company account."""
     if frappe.session.user in ("Guest", "Administrator"):
-        return None
-    if frappe.session.user == "Administrator":
         return None
     roles = set(frappe.get_roles(frappe.session.user))
     if "Installation Technician" not in roles:
         return None
     if roles & {"System Manager", "Installation Manager"}:
         return None
-    company = frappe.db.get_default("company")
-    custody = default_technician_custody_account(company)
-    if not custody:
-        return None
-    from installations.installations.api.schedule_access import team_members_for_user
-
-    members = team_members_for_user(frappe.session.user)
-    if not members:
-        return None
     employees = frappe.get_all(
-        "Installation Team Member",
-        filters={"name": ["in", list(members)], "employee": ["is", "set"]},
-        pluck="employee",
+        "Employee",
+        filters={"user_id": frappe.session.user},
+        fields=["name", "company", "designation", "status"],
     )
-    if not employees:
+    if len(employees) != 1:
+        return None
+    employee = employees[0]
+    from installations.installations.api.employee_assignment import employee_can_collect
+
+    if not employee_can_collect(employee.name):
+        return None
+    company = employee.company or frappe.db.get_default("company")
+    custody = default_technicians_collections_account(company)
+    if not custody:
         return None
     balance = frappe.db.sql(
         """
         SELECT COALESCE(SUM(debit - credit), 0)
         FROM `tabGL Entry`
-        WHERE account = %s AND party_type = 'Employee' AND party IN %s AND docstatus = 1
+        WHERE account = %s AND party_type = 'Employee' AND party = %s AND docstatus = 1
         """,
-        (custody, tuple(employees)),
+        (custody, employee.name),
     )[0][0]
     return {
         "balance": flt(balance),

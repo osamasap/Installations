@@ -99,8 +99,7 @@ def download_map_tiles(boxes, max_zoom=15):
 	Skips tiles already on disk (so expanding the coverage only fetches
 	the new part, and re-running only re-fetches what changed). Uses
 	conditional requests so unchanged tiles come back as 304 and are
-	not re-downloaded. At the end it refreshes the Settings fields
-	(Map Tiles Last Updated / Map Tiles on Disk).
+	not re-downloaded.
 	"""
 	import requests
 
@@ -109,7 +108,9 @@ def download_map_tiles(boxes, max_zoom=15):
 	# Wider context area at low zoom (8-10) so zooming out shows the
 	# whole region, not just the coverage box.
 	context_zooms = [z for z in CONTEXT_ZOOMS if z <= max_zoom]
-	jobs = sorted(set(jobs) | set(tile_list_for_boxes([CONTEXT_BOX], context_zooms)))
+	context_boxes = config.map_context_boxes()
+	if context_boxes:
+		jobs = sorted(set(jobs) | set(tile_list_for_boxes(context_boxes, context_zooms)))
 	root = tiles_dir()
 	session = requests.Session()
 	session.headers.update({"User-Agent": config.map_user_agent()})
@@ -122,8 +123,11 @@ def download_map_tiles(boxes, max_zoom=15):
 			skipped += 1
 			_publish_tile(path, z, x, y)
 			continue
-		# Esri's URL order is {z}/{y}/{x} (y before x).
-		url = TILE_URL.format(z=z, y=y, x=x)
+		template = config.map_tile_url_template()
+		if not template:
+			failed.append((z, x, y))
+			continue
+		url = template.format(z=z, y=y, x=x)
 		data = None
 		for _attempt in range(MAX_RETRIES + 1):
 			try:
@@ -148,13 +152,6 @@ def download_map_tiles(boxes, max_zoom=15):
 		_publish_tile(path, z, x, y)
 		downloaded += 1
 
-	# Refresh the Settings status fields (best effort; never fail the job).
-	try:
-		frappe.db.set_single_value("Installation Settings", "map_tiles_last_updated", frappe.utils.now_datetime())
-		frappe.db.set_single_value("Installation Settings", "map_tiles_count", count_tiles_on_disk())
-		frappe.db.commit()
-	except Exception:
-		frappe.db.rollback()
 	frappe.logger("installations").info(
 		"Map tiles update: {0} downloaded, {1} already on disk, {2} failed (coverage boxes {3})".format(
 			downloaded, skipped, len(failed), boxes
@@ -187,11 +184,13 @@ def update_map_tiles():
 
 @frappe.whitelist()
 def get_map_tiles_status():
-    """Current map-tile status for the settings form."""
+    """Current optional map-tile configuration and on-disk count."""
+    if not set(frappe.get_roles()).intersection(
+        {"System Manager", "Installation Manager"}
+    ):
+        frappe.throw(_("Only a manager can view map tile status."), frappe.PermissionError)
     return {
         "coverage": config.map_coverage_boxes(),
         "configured": bool(config.map_coverage_boxes() and config.map_tile_url_template()),
-        "last_updated": frappe.db.get_single_value("Installation Settings", "map_tiles_last_updated")
-        if frappe.db.exists("DocType", "Installation Settings") else None,
         "count": count_tiles_on_disk(),
     }

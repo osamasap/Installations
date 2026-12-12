@@ -73,6 +73,8 @@
 		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
 		if (p === "desk/installation-work-order") return true;
 		if (p.indexOf("desk/installation-work-order/") === 0) return true;
+		if (p === "app/installation-native-work-orders") return true;
+		if (p === "desk/installations/installation-native-work-orders") return true;
 		return false;
 	}
 
@@ -80,33 +82,41 @@
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
 		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
-		if (p.indexOf("installations/") === 0) return true;
-		if (p.indexOf("app/installation-") === 0) return true;
-		if (p === "app/dashboard-view/Installations") return true;
-		if (p.indexOf("app/dashboard-view/Installations/") === 0) return true;
-		if (p.indexOf("app/query-report/") === 0) return true;
-		if (p.indexOf("app/report/") === 0) return true;
-		if (p === "desk/installations") return true;
-		if (p.indexOf("desk/installations/") === 0) return true;
-		if (p === "app/installations") return true;
-		if (p.indexOf("app/installations/") === 0) return true;
-		if (p === "desk/installation-work-order") return true;
-		if (p.indexOf("desk/installation-work-order/") === 0) return true;
-		return false;
+		var allowed = [
+			"desk/installations",
+			"app/installations",
+			"desk/installations/installation-native-work-orders",
+			"desk/installations/installation-native-schedule",
+			"desk/installations/installation-native-reports",
+			"desk/installations/installation-native-dashboard",
+			"app/installation-native-work-orders",
+			"app/installation-native-schedule",
+			"app/installation-native-reports",
+			"app/installation-native-dashboard",
+			"desk/installation-work-order",
+			"desk/installations/installation-work-order",
+			"app/installation-work-order",
+		];
+		if (allowed.indexOf(p) !== -1) return true;
+		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
+			p.indexOf("app/installation-native-reports/") === 0 ||
+			p.indexOf("desk/installation-work-order/") === 0 ||
+			p.indexOf("desk/installations/installation-work-order/") === 0 ||
+			p.indexOf("app/installation-work-order/") === 0;
 	}
 
 	function go_to_work_orders() {
 		if (is_allowed_tech_path(window.location.pathname)) return;
 		if (window.frappe && frappe.set_route) {
-			frappe.set_route("List", "Installation Work Order");
+			frappe.set_route("installation-native-work-orders");
 		} else {
-			window.location.href = "/app/installation-work-order";
+			window.location.href = "/desk/installations/installation-native-work-orders";
 		}
 	}
 
 	function go_to_schedule() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/desk/installations";
+		window.location.href = "/desk/installations/installation-native-work-orders";
 	}
 
 	function inject_css() {

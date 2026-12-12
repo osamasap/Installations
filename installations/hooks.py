@@ -52,17 +52,9 @@ required_apps = ["erpnext"]
 # Frappe's Desk shows the bell but plays no sound, so it listens for
 # the same realtime "notification" event the bell uses and beeps with
 # the Web Audio API (no audio file). Same retry timing as above.
-# A third file (2026-12-12) keeps Installations Workspace shortcuts in
-# the SAME tab. The sidebar uses native Desk Page links to the
-# Installations Desk shell, but Workspace Shortcut widgets still call
-# window.open(url, "_blank") for URL shortcuts and cannot carry a Page
-# sub-route, so the section shortcuts store Desk shell URLs and this
-# file turns their ordinary click into a Desk router navigation.
-# Modifier clicks (Ctrl/Cmd/Shift/middle) still open a new tab.
 app_include_js = [
 	"/assets/installations/js/tech_lockdown.js",
 	"/assets/installations/js/notification_sound.js",
-	"/assets/installations/js/same_tab_links.js",
 ]
 # app_include_css = "/assets/installations/css/installations.css"
 
@@ -267,18 +259,13 @@ doc_events = {
 # workspace ships with the app.
 fixtures = [
 	{"dt": "Workspace", "filters": [["name", "=", "Installations"]]},
-	{"dt": "Number Card", "filters": [["module", "=", "Installations"]]},
-	{"dt": "Dashboard Chart", "filters": [["module", "=", "Installations"]]},
-	{"dt": "Dashboard", "filters": [["name", "=", "Installations"]]},
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},
 	{"dt": "Role", "filters": [["name", "in", ["Installation Manager", "Installation Technician"]]]},
-	# All shipped Custom Fields (see setup/custom_fields.py). Legacy
-	# per-employee custody and InstaPay/wallet account fields are excluded
-	# so an export can never reintroduce them into the clean app: cash uses
+	# All shipped Custom Fields (see setup/custom_fields.py). Cash uses
 	# the one Company collections account and non-cash modes use their own
 	# Mode of Payment default account.
-	{"dt": "Custom Field", "filters": [["module", "=", "Installations"], ["fieldname", "not in", ["custody_account", "custom_default_instapay_account", "custom_default_electronic_wallet_account", "custom_installation_collection_channel"]]]},
+	{"dt": "Custom Field", "filters": [["module", "=", "Installations"]]},
 	{"dt": "Workflow Action Master", "filters": [["name", "in", ["Assign", "Start Work", "Finish Work", "Return Work", "Close", "Cancel", "Reopen"]]]},
 	# No Custom DocPerm fixture: a partial fixture would strip standard
 	# Accounts permissions on a fresh site. Additive permissions are
@@ -329,9 +316,9 @@ fixtures = [
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-# Show the Installation Work Orders created from a Sales Invoice on the
-# invoice's Connections (dashboard). One invoice can create several Work
-# Orders (one per service item); all of them appear there.
+# Show Installation Work Orders linked to a Sales Invoice on the
+# invoice's Connections. Work Orders are created from Sales Orders or
+# external requests, never from Sales Invoices.
 override_doctype_dashboards = {
 	"Sales Invoice": "installations.installations.api.dashboard.get_sales_invoice_dashboard_data"
 }
@@ -408,9 +395,7 @@ before_request = ["installations.installations.api.schedule_access.technician_de
 
 
 permission_query_conditions = {
-    "Dashboard": "installations.installations.api.schedule_access.dashboard_query",
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
-    "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_query",
     # Role-based sales scoping (Osama, 2026-12-02): a branch manager
     # sees only his branch's orders (his Sales Person subtree), a
     # seller only his own. Rules attach to ROLES, not people.
@@ -420,9 +405,7 @@ permission_query_conditions = {
     "Delivery Note": "installations.installations.api.sales_access.delivery_note_query",
 }
 has_permission = {
-    "Dashboard": "installations.installations.api.schedule_access.dashboard_permission",
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
-    "Installation Field Receipt": "installations.installations.api.schedule_access.receipt_permission",
     # Role-based sales scoping (Osama, 2026-12-02) — see above.
     "Sales Order": "installations.installations.api.sales_access.sales_order_permission",
     "Quotation": "installations.installations.api.sales_access.quotation_permission",

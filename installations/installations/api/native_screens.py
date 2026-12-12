@@ -1,10 +1,7 @@
 """Native Desk screen APIs for the clean Installations app.
 
-These endpoints are additive during the Stage 6 build: the current fsm
-Studio routes keep using their existing APIs, while native Desk Pages use
-Employee identity first.  Legacy Team Member references are read only as a
-temporary fallback on fsm, where the Employee link fields added in Stage 3
-are not populated yet.  No endpoint creates accounts or master data.
+Identity is the ERPNext Employee and assignment eligibility is the fixed
+installation Designation. No endpoint creates accounts or master data.
 """
 
 import json
@@ -13,6 +10,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate
 
+from installations.installations.setup import config
 from installations.installations.setup.designations import (
     COLLECTOR_DESIGNATIONS,
     INSTALLATION_DESIGNATIONS,
@@ -29,11 +27,12 @@ ALL_STATUSES = (
     "Cancelled",
 )
 SLOT_FIELDS = (
-    ("technician", "Technician", "technician_employee"),
-    ("driver", "Driver", "driver_employee"),
-    ("assistant", "Assistant", "assistant_employee"),
+    ("technician", "Technician"),
+    ("driver", "Driver"),
+    ("assistant", "Assistant"),
 )
-COLLECTIONS_ACCOUNT_FIELD = "custom_default_technician_custody_account"
+FINANCE_ROLES = frozenset(("Accounts User", "Accounts Manager"))
+COLLECTIONS_ACCOUNT_FIELD = "custom_default_technicians_collections_account"
 
 
 def _roles(user=None):
@@ -70,28 +69,6 @@ def _my_employee(user=None):
     return rows[0] if rows else None
 
 
-def _legacy_members_for_user(user=None):
-    """Temporary fsm fallback; absent DocType means clean-app mode."""
-    if not frappe.db.exists("DocType", "Installation Team Member"):
-        return []
-    user = user or frappe.session.user
-    members = set(
-        frappe.get_all(
-            "Installation Team Member", filters={"login_user": user}, pluck="name"
-        )
-    )
-    employee = _my_employee(user)
-    if employee:
-        members.update(
-            frappe.get_all(
-                "Installation Team Member",
-                filters={"employee": employee.name},
-                pluck="name",
-            )
-        )
-    return sorted(members)
-
-
 def _employee_map(employee_ids):
     ids = sorted({value for value in employee_ids or [] if value})
     if not ids:
@@ -106,21 +83,6 @@ def _employee_map(employee_ids):
     }
 
 
-def _legacy_member_map(member_ids):
-    ids = sorted({value for value in member_ids or [] if value})
-    if not ids or not frappe.db.exists("DocType", "Installation Team Member"):
-        return {}
-    fields = ["name", "member_name", "role"]
-    if frappe.db.has_column("Installation Team Member", "employee"):
-        fields.append("employee")
-    return {
-        row.name: row
-        for row in frappe.get_all(
-            "Installation Team Member", filters={"name": ["in", ids]}, fields=fields
-        )
-    }
-
-
 def _team_rows(work_order_names=None):
     filters = {"parenttype": "Installation Work Order", "parentfield": "team"}
     if work_order_names is not None:
@@ -128,12 +90,8 @@ def _team_rows(work_order_names=None):
             return []
         filters["parent"] = ["in", list(work_order_names)]
     fields = ["parent", "idx", "notes"]
-    meta = frappe.get_meta("Installation Work Order Team")
-    for legacy_field, _role, employee_field in SLOT_FIELDS:
-        if meta.has_field(legacy_field):
-            fields.extend([legacy_field, legacy_field + "_name"])
-        if meta.has_field(employee_field):
-            fields.append(employee_field)
+    for field, _role in SLOT_FIELDS:
+        fields.extend([field, field + "_name"])
     return frappe.get_all(
         "Installation Work Order Team",
         filters=filters,
@@ -143,43 +101,26 @@ def _team_rows(work_order_names=None):
 
 
 def assignments_for_orders(work_order_names):
-    """Return {work_order: [{employee, employee_name, role, designation}]}.
-
-    Employee links win.  On fsm, an unpopulated Employee link falls back to
-    the legacy member's linked Employee, and finally to the legacy member id
-    and display name so the preview remains truthful before cutover.
-    """
+    """Return {work_order: [{employee, employee_name, role, designation}]}."""
     rows = _team_rows(work_order_names)
-    employee_ids = []
-    member_ids = []
-    for row in rows:
-        for legacy_field, _role, employee_field in SLOT_FIELDS:
-            if row.get(employee_field):
-                employee_ids.append(row.get(employee_field))
-            if row.get(legacy_field):
-                member_ids.append(row.get(legacy_field))
-    members = _legacy_member_map(member_ids)
-    for member in members.values():
-        if member.get("employee"):
-            employee_ids.append(member.get("employee"))
+    employee_ids = [
+        row.get(field)
+        for row in rows
+        for field, _role in SLOT_FIELDS
+        if row.get(field)
+    ]
     employees = _employee_map(employee_ids)
-
     result = {name: [] for name in work_order_names or []}
     seen = {name: set() for name in result}
     for row in rows:
         parent = row.parent
         result.setdefault(parent, [])
         seen.setdefault(parent, set())
-        for legacy_field, role, employee_field in SLOT_FIELDS:
-            employee_id = row.get(employee_field)
-            member_id = row.get(legacy_field)
-            member = members.get(member_id)
-            if not employee_id and member:
-                employee_id = member.get("employee")
-            if not employee_id and not member_id:
+        for field, role in SLOT_FIELDS:
+            employee_id = row.get(field)
+            if not employee_id:
                 continue
-            identity = employee_id or member_id
-            key = (identity, role)
+            key = (employee_id, role)
             if key in seen[parent]:
                 continue
             seen[parent].add(key)
@@ -187,19 +128,16 @@ def assignments_for_orders(work_order_names):
             result[parent].append(
                 {
                     "employee": employee_id,
-                    "legacy_member": member_id,
                     "employee_name": (
                         employee.employee_name
                         if employee
-                        else row.get(legacy_field + "_name")
-                        or (member.member_name if member else None)
-                        or identity
+                        else row.get(field + "_name") or employee_id
                     ),
                     "role": role,
                     "designation": (
                         employee.designation
                         if employee
-                        else SLOT_DESIGNATIONS[legacy_field]
+                        else SLOT_DESIGNATIONS[field]
                     ),
                 }
             )
@@ -207,40 +145,33 @@ def assignments_for_orders(work_order_names):
 
 
 def _allowed_work_order_names(user=None):
-    """None for managers, otherwise assigned Work Order names only."""
+    """None for managers; Accounts by Company scope; field staff assigned."""
     user = user or frappe.session.user
     if _is_manager(user):
         return None
+    if _roles(user) & FINANCE_ROLES:
+        companies = frappe.get_list("Company", pluck="name", user=user)
+        if not companies:
+            return []
+        return frappe.get_all(
+            "Installation Work Order",
+            filters={"company": ["in", companies]},
+            pluck="name",
+        )
     if not _is_pure_technician(user):
         return []
     employee = _my_employee(user)
-    members = _legacy_members_for_user(user)
-    if not employee and not members:
-        return []
-    conditions = []
-    params = {}
-    if employee:
-        conditions.append(
-            "(technician_employee=%(employee)s OR driver_employee=%(employee)s "
-            "OR assistant_employee=%(employee)s)"
-        )
-        params["employee"] = employee.name
-    if members:
-        conditions.append(
-            "(technician IN %(members)s OR driver IN %(members)s "
-            "OR assistant IN %(members)s)"
-        )
-        params["members"] = tuple(members)
-    if not conditions:
+    if not employee:
         return []
     return frappe.db.sql(
         """
         SELECT DISTINCT parent
         FROM `tabInstallation Work Order Team`
         WHERE parenttype='Installation Work Order' AND parentfield='team'
-          AND ({})
-        """.format(" OR ".join(conditions)),
-        params,
+          AND (technician=%(employee)s OR driver=%(employee)s
+               OR assistant=%(employee)s)
+        """,
+        {"employee": employee.name},
         pluck=True,
     )
 
@@ -309,12 +240,14 @@ def get_native_context():
         "user": frappe.session.user,
         "is_manager": _is_manager(),
         "is_pure_technician": _is_pure_technician(),
+        "is_accounts": bool(_roles() & FINANCE_ROLES),
         "can_create_work_order": bool(
             _is_manager() and frappe.has_permission("Installation Work Order", "create")
         ),
         "employee": employee,
         "setup_required": bool(_is_pure_technician() and not employee),
         "custody": _custody_payload(),
+        "map_default_center": config.map_default_center(),
     }
 
 
@@ -361,7 +294,7 @@ def get_work_orders_list(
     rows = frappe.db.sql(
         """
         SELECT name, status, customer, service_item, service_item_name,
-               scheduled_date, sales_order, installation_company
+               scheduled_date, sales_order, company
         FROM `tabInstallation Work Order`
         {}
         ORDER BY name DESC
@@ -383,8 +316,7 @@ def get_work_orders_list(
             row
             for row in filtered
             if any(
-                person.get("employee") == employee
-                or person.get("legacy_member") == employee
+person.get("employee") == employee
                 for person in assignments.get(row.name, [])
             )
         ]
@@ -408,7 +340,7 @@ def get_work_orders_list(
 
 
 def _employee_filter_options():
-    rows = frappe.get_all(
+    return frappe.get_all(
         "Employee",
         filters={
             "status": "Active",
@@ -417,27 +349,6 @@ def _employee_filter_options():
         fields=["name", "employee_name", "designation", "company"],
         order_by="employee_name asc, name asc",
     )
-    # Temporary fsm preview fallback: assigned legacy people without an
-    # Employee record still need to be filterable until cutover.
-    if frappe.db.exists("DocType", "Installation Team Member"):
-        known = {row.name for row in rows}
-        for member in frappe.get_all(
-            "Installation Team Member",
-            fields=["name", "member_name", "role", "employee"],
-            order_by="member_name asc",
-        ):
-            if member.employee and member.employee in known:
-                continue
-            rows.append(
-                frappe._dict(
-                    name=member.employee or member.name,
-                    employee_name=member.member_name or member.name,
-                    designation=SLOT_DESIGNATIONS.get((member.role or "").lower(), ""),
-                    company=None,
-                    legacy_member=member.name,
-                )
-            )
-    return rows
 
 
 @frappe.whitelist()
@@ -522,34 +433,13 @@ def search_assignment_candidates(doctype, txt, searchfield, start, page_len, fil
 
 @frappe.whitelist()
 def get_work_order_native_context(work_order):
-    """Role, custody and Employee mapping data for the native detail form."""
+    """Role, custody and assignment data for the native detail form."""
     doc = frappe.get_doc("Installation Work Order", work_order)
     doc.check_permission("read")
-    assignments = assignments_for_orders([doc.name]).get(doc.name, [])
-    legacy_to_employee = {
-        person["legacy_member"]: person["employee"]
-        for person in assignments
-        if person.get("legacy_member") and person.get("employee")
-    }
-    # Collection and execution rows may reference a legacy person who is no
-    # longer in the team table; map those too for display during transition.
-    legacy_ids = set()
-    for row in doc.get("collections") or []:
-        if row.get("collector"):
-            legacy_ids.add(row.collector)
-    for row in doc.get("execution_quantities") or []:
-        if row.get("team_member"):
-            legacy_ids.add(row.team_member)
-    for member_id, member in _legacy_member_map(legacy_ids).items():
-        if member.get("employee"):
-            legacy_to_employee[member_id] = member.employee
-    employee_to_legacy = {employee: member for member, employee in legacy_to_employee.items()}
     return {
         "context": get_native_context(),
-        "assignments": assignments,
-        "legacy_to_employee": legacy_to_employee,
-        "employee_to_legacy": employee_to_legacy,
-        "company": doc.get("installation_company") or frappe.db.get_default("company"),
+        "assignments": assignments_for_orders([doc.name]).get(doc.name, []),
+        "company": doc.get("company") or frappe.db.get_default("company"),
     }
 
 
@@ -591,9 +481,8 @@ def _coordinates(value):
 def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None):
     """Native schedule data for Map/Calendar/Grid/Timeline/Gantt.
 
-    Manager/supervisor only.  Resources are active Employees with one of
-    the four fixed installation designations, plus temporary legacy-only
-    people on fsm so existing assignments remain visible before cutover.
+    Manager/supervisor only. Resources are active Employees with one of
+    the four fixed installation designations.
     """
     _require_schedule_manager()
     from_date = _parse_date(from_date) or getdate()
@@ -634,10 +523,7 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
     for row in events:
         team = assignments.get(row.name, [])
         row.team = team
-        if employee and not any(
-            person.get("employee") == employee or person.get("legacy_member") == employee
-            for person in team
-        ):
+        if employee and not any(person.get("employee") == employee for person in team):
             continue
         if query:
             haystack = " ".join(
@@ -660,6 +546,7 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
         "from_date": str(from_date),
         "to_date": str(to_date),
         "can_reschedule": True,
+        "map_default_center": config.map_default_center(),
         "context": get_native_context(),
     }
 
@@ -679,9 +566,7 @@ def reschedule_work_order(work_order, scheduled_date, start_time, end_time, allo
         frappe.throw(_("End must be after Start."))
 
     my_people = assignments_for_orders([doc.name]).get(doc.name, [])
-    my_ids = {
-        person.get("employee") or person.get("legacy_member") for person in my_people
-    }
+    my_ids = {person.get("employee") for person in my_people}
     conflicts = []
     if my_ids:
         others = frappe.get_all(
@@ -702,7 +587,7 @@ def reschedule_work_order(work_order, scheduled_date, start_time, end_time, allo
             clash = [
                 person
                 for person in other_assignments.get(row.name, [])
-                if (person.get("employee") or person.get("legacy_member")) in my_ids
+                if person.get("employee") in my_ids
             ]
             if clash:
                 conflicts.append(
@@ -762,7 +647,7 @@ def _finished_orders(from_date, to_date):
 
 
 def _person_key(person):
-    return person.get("employee") or person.get("legacy_member")
+    return person.get("employee")
 
 
 def _pivot(people_counts, columns, people_meta):
@@ -775,8 +660,6 @@ def _pivot(people_counts, columns, people_meta):
         rows.append(
             {
                 "employee": meta.get("employee"),
-                "legacy_member": meta.get("legacy_member"),
-                "member": person_id,
                 "member_name": meta.get("employee_name") or person_id,
                 "employee_name": meta.get("employee_name") or person_id,
                 "role": role,
@@ -825,8 +708,6 @@ def get_reports_hub():
     rows = [
         {
             "employee": meta[person_id].get("employee"),
-            "legacy_member": meta[person_id].get("legacy_member"),
-            "member": person_id,
             "member_name": meta[person_id]["employee_name"],
             "employee_name": meta[person_id]["employee_name"],
             "role": meta[person_id]["role"],
@@ -913,48 +794,34 @@ def get_collections_report(from_date=None, to_date=None):
         if due is not None:
             amount_to_collect += flt(due)
 
-    fields = ["parent", "collector", "amount", "mode_of_payment"]
-    if frappe.get_meta("Installation Work Order Collection").has_field("collector_employee"):
-        fields.append("collector_employee")
     rows = frappe.get_all(
         "Installation Work Order Collection",
         filters={"parent": ["in", list(order_names)]} if order_names else {"parent": ["=", ""]},
-        fields=fields,
+        fields=["parent", "collector", "amount", "mode_of_payment"],
     )
-    legacy_ids = {row.collector for row in rows if row.collector}
-    legacy_map = _legacy_member_map(legacy_ids)
-    employee_ids = {
-        row.get("collector_employee") or (legacy_map.get(row.collector) or {}).get("employee")
-        for row in rows
-    }
-    employees = _employee_map(employee_ids)
+    employees = _employee_map([row.collector for row in rows])
     modes = set()
     people = {}
     meta = {}
     total_by_mode = {}
     total_received = 0
     for row in rows:
-        legacy = legacy_map.get(row.collector)
-        employee_id = row.get("collector_employee") or (legacy.get("employee") if legacy else None)
-        person_id = employee_id or row.collector
+        person_id = row.collector
         if not person_id:
             continue
         assigned = next(
             (
                 person
                 for person in assignments.get(row.parent, [])
-                if _person_key(person) == person_id or person.get("legacy_member") == row.collector
+                if person.get("employee") == person_id
             ),
             None,
         )
-        employee = employees.get(employee_id)
-        role = assigned["role"] if assigned else (legacy.role if legacy else "")
+        employee = employees.get(person_id)
+        role = assigned["role"] if assigned else ""
         meta[person_id] = {
-            "employee": employee_id,
-            "legacy_member": row.collector,
-            "employee_name": (
-                employee.employee_name if employee else (legacy.member_name if legacy else person_id)
-            ),
+            "employee": person_id,
+            "employee_name": employee.employee_name if employee else person_id,
             "designation": employee.designation if employee else (assigned or {}).get("designation"),
         }
         amount = flt(row.amount)
@@ -970,8 +837,6 @@ def get_collections_report(from_date=None, to_date=None):
         result_rows.append(
             {
                 "employee": meta[person_id].get("employee"),
-                "legacy_member": meta[person_id].get("legacy_member"),
-                "member": person_id,
                 "member_name": meta[person_id]["employee_name"],
                 "employee_name": meta[person_id]["employee_name"],
                 "role": role,
@@ -1143,8 +1008,6 @@ def get_performance_report(from_date=None, to_date=None):
         rows.append(
             {
                 "employee": meta[person_id].get("employee"),
-                "legacy_member": meta[person_id].get("legacy_member"),
-                "member": person_id,
                 "member_name": meta[person_id]["employee_name"],
                 "employee_name": meta[person_id]["employee_name"],
                 "role": role,

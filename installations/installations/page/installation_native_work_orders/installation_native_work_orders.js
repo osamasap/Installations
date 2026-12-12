@@ -32,8 +32,8 @@ function render(page) {
 			<div class="inst-filter"><label>${N.esc(__("Search by work order or customer"))}</label><input class="form-control" data-filter="search" type="search"></div>
 			<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-filter="status"><option value="">${N.esc(__("All"))}</option>${["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"].map((status) => `<option value="${N.esc(status)}">${N.esc(__(status))}</option>`).join("")}</select></div>
 			<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-filter="employee"><option value="">${N.esc(__("All employees"))}</option></select></div>
-			<div class="inst-filter"><label>${N.esc(__("From date"))}</label><input class="form-control" data-filter="from_date" type="date"></div>
-			<div class="inst-filter"><label>${N.esc(__("To date"))}</label><input class="form-control" data-filter="to_date" type="date"></div>
+			<div class="inst-filter"><label>${N.esc(__("From date"))}</label><input class="form-control" data-filter="from_date" type="date" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("From date"))}"></div>
+			<div class="inst-filter"><label>${N.esc(__("To date"))}</label><input class="form-control" data-filter="to_date" type="date" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("To date"))}"></div>
 			<button type="button" class="btn btn-default" data-clear>${N.esc(__("Clear filters"))}</button>
 		</div>
 		<div data-body><div class="inst-loading">${N.esc(__("Loading..."))}</div></div>

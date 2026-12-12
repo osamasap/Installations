@@ -42,9 +42,9 @@ def make_invoice(source_name):
         invoice = frappe.get_doc({
             "doctype": "Sales Invoice",
             "customer": work.customer,
-            "company": frappe.defaults.get_user_default("Company") or frappe.db.get_single_value(
-                "Global Defaults", "default_company"
-            ),
+            "company": work.company
+            or frappe.defaults.get_user_default("Company")
+            or frappe.db.get_single_value("Global Defaults", "default_company"),
         })
         invoice.append("items", {"item_code": work.service_item, "qty": 1})
     else:
@@ -108,7 +108,7 @@ def validate_invoice(doc, method=None):
     used = set()
     for item in doc.items:
         if (not doc.update_stock and not item.sales_order
-                and (item.get("custom_bundle_parent") or item.get("haier_bundle_parent")) and str(item.item_name or "").startswith("\u21b3")
+                and item.get("custom_bundle_parent") and str(item.item_name or "").startswith("\u21b3")
                 and (item.rate or item.amount)):
             frappe.throw(_("A bundled component has an extra charge. Review the draft before submitting."))
         row_name = item.get("custom_installation_service_row")

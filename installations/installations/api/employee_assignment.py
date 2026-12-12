@@ -1,8 +1,7 @@
 """Employee/Designation assignment rules for the clean Installations app.
 
-This module is additive during migration: native screens will use it for
-assignment candidates, while legacy Team Member flows remain authoritative
-until cutover.  It never returns FCM tokens or unrelated HR fields.
+Native screens and Work Order validation use these rules. It never
+returns FCM tokens or unrelated HR fields.
 """
 
 import json

@@ -85,18 +85,13 @@ frappe.ui.form.on("Installation Work Order", {
 		if (!frm.is_new() && supervisor && frm.doc.status === "Closed") {
 			frm.add_custom_button(__("Reopen Work Order"), () => apply_workflow_action(frm, "Reopen"));
 		}
-		// All Work Orders (Osama, 2026-11-30): the technician/driver
-		// page used to have a "Workflow Guide" button that opened the
-		// guide in a NEW tab. It now goes to the Work Order list
-		// (all the orders this user can see) in the SAME tab, via the
-		// Desk router — no new tab.
+		// All Work Orders opens the native list in the same tab.
 		frm.add_custom_button(__("All Work Orders"), () => {
 			frappe.set_route("installation-native-work-orders");
 		});
 
 		bind_location_link(frm);
 		bind_location_pin_navigation(frm);
-		bind_team_queries(frm);
 		bind_employee_assignment_queries(frm);
 		configure_native_detail(frm);
 		bind_12h_time_fields(frm);
@@ -135,7 +130,7 @@ frappe.ui.form.on("Installation Work Order", {
 		}
 	},
 	// A new Collections row belongs to the person who is logged in and
-	// adding it — fill their own team member in automatically. The
+	// adding it — fill their own Employee in automatically. The
 	// Collector column is read-only in the grid (see
 	// configure_collections_grid), so it cannot be changed to someone
 	// else, and the server enforces the same rule in
@@ -158,6 +153,8 @@ frappe.ui.form.on("Installation Work Order", {
 	// Re-bind the pin navigation when the location changes (the control
 	// may re-render the map, dropping the marker listener).
 	location(frm) {
+		localize_location_map(frm);
+		apply_empty_location_map_default(frm);
 		bind_location_pin_navigation(frm);
 	},
 	// The Services table totals update live as rows are added or removed.
@@ -208,33 +205,6 @@ const TEAM_COLUMNS = [
 	["assistant", "Assistant"],
 ];
 
-function bind_team_queries(frm) {
-	const team_field = frm.fields_dict.team;
-	if (!team_field || !team_field.grid) return;
-	for (const [field, role] of TEAM_COLUMNS) {
-		frm.set_query(field, "team", function (doc, cdt, cdn) {
-			// Everyone already picked anywhere on this team (any row,
-			// any column), except this row's own current value for this
-			// column — so a picked person never appears twice, and the
-			// value already in this slot stays selectable.
-			const current =
-				cdn && locals[cdt] && locals[cdt][cdn] ? locals[cdt][cdn][field] : null;
-			let exclude = [];
-			for (const row of doc.team || []) {
-				for (const [f] of TEAM_COLUMNS) {
-					const member = row[f];
-					if (member && member !== current) exclude.push(member);
-				}
-			}
-			const filters = [["Installation Team Member", "role", "=", role]];
-			if (exclude.length) {
-				filters.push(["Installation Team Member", "name", "not in", exclude]);
-			}
-			return { filters };
-		});
-	}
-}
-
 // Collections tab: only a Technician/Driver assigned to this Work Order
 // may add or change rows, and only while the order is open (not Closed
 // or Cancelled). Managers, accounts and everyone else see the grid
@@ -245,7 +215,7 @@ function bind_team_queries(frm) {
 // Each person records their own collections: the driver and the
 // technician each have their own login, and no one can pick someone
 // else as the collector. A new row gets the logged-in user's own
-// team member filled in automatically, and the Collector column is
+// Employee filled in automatically, and the Collector column is
 // read-only in the grid, so the name cannot be changed to another
 // person. (The banner collection form works the same way — the
 // collector there is the logged-in user, locked.)
@@ -263,17 +233,14 @@ function configure_collections_grid(frm) {
 		// amount can be corrected after adding. A new row (still
 		// unsaved) keeps the mode editable so it can be chosen.
 		lock_collection_mode(frm);
-		// The collector name and the payment method must not be
-		// hyperlinks (Osama, 2026-11-30): clicking them used to open
-		// the Team Member / Mode of Payment document and take the
-		// technician, driver or supervisor away from the Work Order
-		// screen. They stay plain text.
+		// The collector name and payment method stay plain text so a
+		// click does not take field staff away from the Work Order.
 		disable_collection_links(frm);
 	}
 	const current = options.current_collector;
 	frm.set_query("collector", "collections", function () {
-		if (!current) return { filters: [["Installation Team Member", "name", "=", ""]] };
-		return { filters: [["Installation Team Member", "name", "=", current]] };
+		if (!current) return { filters: [["Employee", "name", "=", ""]] };
+		return { filters: [["Employee", "name", "=", current]] };
 	});
 }
 
@@ -295,11 +262,8 @@ function lock_collection_mode(frm) {
 	});
 }
 
-// The collector name and the payment method in the Collections grid
-// are NOT hyperlinks (Osama, 2026-11-30). Clicking them used to open
-// the Team Member / Mode of Payment document and take the technician,
-// driver or supervisor away from the Work Order screen. They now stay
-// plain text: the click is stopped (delegated, so it survives grid
+// The collector name and payment method in the Collections grid stay
+// plain text. The click is stopped (delegated, so it survives grid
 // re-renders) and the link styling is removed. The receipt-entry
 // (Payment Entry) column is left as a link — Accounts opens it.
 function disable_collection_links(frm) {
@@ -439,7 +403,7 @@ function parse_location_link_js(value) {
 		if (c) return c;
 	}
 
-	// Google Maps "@lat,lng" (e.g. /place/.../@30.0444,31.2357,17z)
+	// Google Maps "@lat,lng" in a place URL
 	m = text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
 	if (m) {
 		const c = valid(m[1], m[2]);
@@ -537,6 +501,58 @@ function apply_location_link(frm, raw_value) {
 		frappe.msgprint(
 			__("Could not understand the pasted location link. It will be tried again on save.")
 		);
+	}
+}
+
+function localize_location_map(frm, attempts) {
+	const field = frm.fields_dict.location;
+	const wrapper = field && field.$wrapper && field.$wrapper[0];
+	if (!wrapper) return;
+	const english_help = "Copy and share this link to open location in Google Maps";
+	wrapper.querySelectorAll(".help-box, .text-muted, .small").forEach((node) => {
+		if ((node.textContent || "").trim() === english_help) {
+			node.textContent = __(english_help);
+		}
+	});
+	const zoom_in = wrapper.querySelector(".leaflet-control-zoom-in");
+	const zoom_out = wrapper.querySelector(".leaflet-control-zoom-out");
+	if (zoom_in) { zoom_in.title = __("Zoom in"); zoom_in.setAttribute("aria-label", __("Zoom in")); }
+	if (zoom_out) { zoom_out.title = __("Zoom out"); zoom_out.setAttribute("aria-label", __("Zoom out")); }
+	if ((!zoom_in || !zoom_out) && (attempts || 0) < 5) {
+		setTimeout(() => localize_location_map(frm, (attempts || 0) + 1), 400);
+	}
+}
+
+function apply_empty_location_map_default(frm, attempts) {
+	const field = frm.fields_dict.location;
+	const wrapper = field && field.$wrapper && field.$wrapper[0];
+	if (!wrapper) return;
+	let note = wrapper.querySelector(".inst-location-empty-note");
+	if (work_order_coords(frm)) {
+		if (note) note.remove();
+		return;
+	}
+	if (!note) {
+		note = document.createElement("div");
+		note.className = "inst-location-empty-note alert alert-info";
+		note.style.margin = "8px 0";
+		const map_node = wrapper.querySelector(".leaflet-container");
+		if (map_node && map_node.parentNode) map_node.parentNode.insertBefore(note, map_node);
+		else wrapper.appendChild(note);
+	}
+	note.textContent = __("No location set yet. Paste a Google Maps link above or choose a point on the map.");
+	const map = field.map;
+	if (!map || typeof map.setView !== "function") {
+		if ((attempts || 0) < 5) {
+			setTimeout(() => apply_empty_location_map_default(frm, (attempts || 0) + 1), 400);
+		}
+		return;
+	}
+	const center = frm.__inst_map_default_center;
+	if (center && isFinite(center.lat) && isFinite(center.lng)) {
+		map.setView([center.lat, center.lng], 11);
+	} else {
+		map.setView([0, 0], 2);
 	}
 }
 
@@ -856,9 +872,8 @@ function render_visit_summary(frm) {
 			});
 			frm.doc.__onload.visit_summary = response.message.summary;
 			render_visit_summary(frm);
-			// The receipt is mirrored into the Collections tab
-			// server-side — show the new row in the grid right away
-			// so the tab updates without reloading the form.
+			// Show the new Collections row in the grid right away so
+			// the tab updates without reloading the form.
 			const new_row = response.message.collection_row;
 			if (new_row) {
 				frm.doc.collections = frm.doc.collections || [];
@@ -873,7 +888,6 @@ function render_visit_summary(frm) {
 					mode_of_payment: new_row.mode_of_payment,
 					payment_entry: new_row.payment_entry,
 					journal_entry: new_row.journal_entry,
-					field_receipt: new_row.field_receipt,
 				});
 				frm.refresh_field("collections");
 			}
@@ -948,65 +962,54 @@ function configure_installation_job_type(frm) {
 
 
 
-// Native detail parity (Stage 6): Employee assignment pickers, custody
-// badge and an explicit dirty indicator on the standard Desk form.  The
-// Employee fields were added hidden/read-only in Stage 3; this script
-// presents them as the assignment columns.  Legacy Team Member columns
-// remain in the document during fsm transition and are kept in sync when
-// a legacy member is linked to the selected Employee.
+// Native detail: Employee assignment pickers by fixed designation. The
+// server determines eligibility from the slot, Company and Active status;
+// already-selected employees are excluded across rows and columns.
 const EMPLOYEE_TEAM_COLUMNS = [
-	["technician_employee", "technician", "Technician"],
-	["driver_employee", "driver", "Driver"],
-	["assistant_employee", "assistant", "Assistant"],
+	["technician", "Technician"],
+	["driver", "Driver"],
+	["assistant", "Assistant"],
 ];
 
 function native_company(frm) {
-	return frm.doc.installation_company || frappe.defaults.get_user_default("Company") || frappe.defaults.get_default("company");
+	return frm.doc.company || frappe.defaults.get_user_default("Company") || frappe.defaults.get_default("company");
 }
 
 function bind_employee_assignment_queries(frm) {
-	for (const [employee_field, slot] of EMPLOYEE_TEAM_COLUMNS) {
-		frm.set_query(employee_field, "team", function (doc, cdt, cdn) {
-			const current = cdn && locals[cdt] && locals[cdt][cdn] ? locals[cdt][cdn][employee_field] : null;
+	for (const [field, slot] of EMPLOYEE_TEAM_COLUMNS) {
+		frm.set_query(field, "team", function (doc, cdt, cdn) {
+			const current = cdn && locals[cdt] && locals[cdt][cdn] ? locals[cdt][cdn][field] : null;
 			const exclude = [];
 			for (const row of doc.team || []) {
-				for (const [field] of EMPLOYEE_TEAM_COLUMNS) {
-					if (row[field] && row[field] !== current) exclude.push(row[field]);
+				for (const [other_field] of EMPLOYEE_TEAM_COLUMNS) {
+					if (row[other_field] && row[other_field] !== current) exclude.push(row[other_field]);
 				}
 			}
 			return {
 				query: "installations.installations.api.native_screens.search_assignment_candidates",
-				filters: { slot, company: native_company(frm), exclude },
+				filters: { slot: slot.toLowerCase(), company: native_company(frm), exclude },
 			};
 		});
 	}
 }
 
 function configure_employee_grid(frm) {
-	const grid = frm.fields_dict.team && frm.fields_dict.team.grid;
-	if (!grid) return;
-	for (const [employee_field, legacy_field, label] of EMPLOYEE_TEAM_COLUMNS) {
-		grid.update_docfield_property(employee_field, "hidden", 0);
-		grid.update_docfield_property(employee_field, "in_list_view", 1);
-		grid.update_docfield_property(employee_field, "read_only", 0);
-		grid.update_docfield_property(employee_field, "label", __(label));
-		// Hide the legacy picker only when every populated legacy cell has
-		// an Employee value to show instead; otherwise fsm data would
-		// appear unassigned during transition.
-		const rows = frm.doc.team || [];
-		const can_hide = rows.every((row) => !row[legacy_field] || row[employee_field]);
-		grid.update_docfield_property(legacy_field, "hidden", can_hide ? 1 : 0);
-		grid.update_docfield_property(legacy_field, "in_list_view", can_hide ? 0 : 1);
+	const team = frm.fields_dict.team && frm.fields_dict.team.grid;
+	if (team) {
+		for (const [field, label] of EMPLOYEE_TEAM_COLUMNS) {
+			team.update_docfield_property(field, "hidden", 0);
+			team.update_docfield_property(field, "in_list_view", 1);
+			team.update_docfield_property(field, "read_only", 0);
+			team.update_docfield_property(field, "label", __(label));
+		}
+		if (typeof team.refresh === "function") team.refresh();
 	}
 	const collections = frm.fields_dict.collections && frm.fields_dict.collections.grid;
 	if (collections) {
-		collections.update_docfield_property("collector_employee", "hidden", 0);
-		collections.update_docfield_property("collector_employee", "in_list_view", 1);
-		collections.update_docfield_property("collector_employee", "read_only", 1);
-		collections.update_docfield_property("collector_employee", "label", __("Collector"));
-		const can_hide = (frm.doc.collections || []).every((row) => !row.collector || row.collector_employee);
-		collections.update_docfield_property("collector", "hidden", can_hide ? 1 : 0);
-		collections.update_docfield_property("collector", "in_list_view", can_hide ? 0 : 1);
+		collections.update_docfield_property("collector", "hidden", 0);
+		collections.update_docfield_property("collector", "in_list_view", 1);
+		collections.update_docfield_property("collector", "read_only", 1);
+		collections.update_docfield_property("collector", "label", __("Collector"));
 	}
 	const execution = frm.fields_dict.execution_quantities && frm.fields_dict.execution_quantities.grid;
 	if (execution) {
@@ -1014,41 +1017,7 @@ function configure_employee_grid(frm) {
 		execution.update_docfield_property("employee", "in_list_view", 1);
 		execution.update_docfield_property("employee", "read_only", 1);
 		execution.update_docfield_property("employee", "label", __("Employee"));
-		const can_hide = (frm.doc.execution_quantities || []).every((row) => !row.team_member || row.employee);
-		execution.update_docfield_property("team_member", "hidden", can_hide ? 1 : 0);
-		execution.update_docfield_property("team_member", "in_list_view", can_hide ? 0 : 1);
 	}
-	if (typeof grid.refresh === "function") grid.refresh();
-}
-
-function apply_native_employee_mapping(frm, mapping) {
-	let changed = false;
-	for (const row of frm.doc.team || []) {
-		for (const [employee_field, legacy_field] of EMPLOYEE_TEAM_COLUMNS) {
-			if (!row[employee_field] && row[legacy_field] && mapping[row[legacy_field]]) {
-				row[employee_field] = mapping[row[legacy_field]];
-				changed = true;
-			}
-		}
-	}
-	for (const row of frm.doc.collections || []) {
-		if (!row.collector_employee && row.collector && mapping[row.collector]) {
-			row.collector_employee = mapping[row.collector];
-			changed = true;
-		}
-	}
-	for (const row of frm.doc.execution_quantities || []) {
-		if (!row.employee && row.team_member && mapping[row.team_member]) {
-			row.employee = mapping[row.team_member];
-			changed = true;
-		}
-	}
-	if (changed) {
-		frm.refresh_field("team");
-		frm.refresh_field("collections");
-		frm.refresh_field("execution_quantities");
-	}
-	configure_employee_grid(frm);
 }
 
 function render_native_dirty(frm) {
@@ -1087,7 +1056,16 @@ function configure_native_detail(frm) {
 		render_native_dirty(frm);
 	}, 700);
 	configure_employee_grid(frm);
-	if (frm.is_new()) return;
+	if (frm.is_new()) {
+		frappe.call({
+			method: "installations.installations.api.native_screens.get_native_context",
+		}).then(({ message }) => {
+			if (!message || !frm.is_new()) return;
+			frm.__inst_map_default_center = message.map_default_center || null;
+			apply_empty_location_map_default(frm);
+		}).catch(() => {});
+		return;
+	}
 	const name = frm.doc.name;
 	frappe.call({
 		method: "installations.installations.api.native_screens.get_work_order_native_context",
@@ -1095,28 +1073,11 @@ function configure_native_detail(frm) {
 	}).then(({ message }) => {
 		if (!message || frm.doc.name !== name) return;
 		frm.doc.__onload = { ...frm.doc.__onload, native_context: message };
-		apply_native_employee_mapping(frm, message.legacy_to_employee || {});
+		frm.__inst_map_default_center = message.context && message.context.map_default_center || null;
+		apply_empty_location_map_default(frm);
+		configure_employee_grid(frm);
 		render_native_custody(frm, message.context);
 	}).catch(() => {});
-}
-
-// Keep the legacy fsm assignment in sync when an Employee is selected and
-// a linked legacy member exists.  In the clean app there is no legacy
-// field, so this handler simply leaves the Employee value as the record.
-frappe.ui.form.on("Installation Work Order Team", {
-	technician_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "technician_employee", "technician"); },
-	driver_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "driver_employee", "driver"); },
-	assistant_employee(frm, cdt, cdn) { sync_legacy_assignment(frm, cdt, cdn, "assistant_employee", "assistant"); },
-});
-
-function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
-	const row = locals[cdt] && locals[cdt][cdn];
-	const native = frm.doc.__onload && frm.doc.__onload.native_context;
-	if (!row || !native || !native.employee_to_legacy) return;
-	const legacy = row[employee_field] ? native.employee_to_legacy[row[employee_field]] : null;
-	if (legacy && row[legacy_field] !== legacy) {
-		frappe.model.set_value(cdt, cdn, legacy_field, legacy);
-	}
 }
 
 /* ------------------------------------------------------------------ */
@@ -1133,7 +1094,7 @@ function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
 /* Technician role gets this automatically. Adding a new technician   */
 /* or driver needs NO code change and NO custom permission — just     */
 /* create the User, give him the Installation Technician role and    */
-/* link him to his Installation Team Member.                           */
+/* link the User to an Employee with a fixed installation designation.                           */
 /*                                                                      */
 /* The server-side guard (technician_desk_guard, before_request hook) */
 /* is the backstop for full page loads and direct URL entry; this    */
@@ -1184,8 +1145,12 @@ function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;
+		if (p === "desk/installation-work-order") return true;
+		if (p.indexOf("desk/installation-work-order/") === 0) return true;
 		if (p === "desk/installations/installation-work-order") return true;
 		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
+		if (p === "app/installation-native-work-orders") return true;
+		if (p === "desk/installations/installation-native-work-orders") return true;
 		return false;
 	}
 
@@ -1194,7 +1159,7 @@ function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
 		if (window.frappe && frappe.set_route) {
 			frappe.set_route("installation-native-work-orders");
 		} else {
-			window.location.href = "/app/installation-work-order";
+			window.location.href = "/desk/installations/installation-native-work-orders";
 		}
 	}
 
@@ -1202,24 +1167,32 @@ function sync_legacy_assignment(frm, cdt, cdn, employee_field, legacy_field) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
 		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
-		if (p.indexOf("installations/") === 0) return true;
-		if (p.indexOf("app/installation-") === 0) return true;
-		if (p === "app/dashboard-view/Installations") return true;
-		if (p.indexOf("app/dashboard-view/Installations/") === 0) return true;
-		if (p.indexOf("app/query-report/") === 0) return true;
-		if (p.indexOf("app/report/") === 0) return true;
-		if (p === "desk/installations") return true;
-		if (p.indexOf("desk/installations/") === 0) return true;
-		if (p === "app/installations") return true;
-		if (p.indexOf("app/installations/") === 0) return true;
-		if (p === "desk/installation-work-order") return true;
-		if (p.indexOf("desk/installation-work-order/") === 0) return true;
-		return false;
+		var allowed = [
+			"desk/installations",
+			"app/installations",
+			"desk/installations/installation-native-work-orders",
+			"desk/installations/installation-native-schedule",
+			"desk/installations/installation-native-reports",
+			"desk/installations/installation-native-dashboard",
+			"app/installation-native-work-orders",
+			"app/installation-native-schedule",
+			"app/installation-native-reports",
+			"app/installation-native-dashboard",
+			"desk/installation-work-order",
+			"desk/installations/installation-work-order",
+			"app/installation-work-order",
+		];
+		if (allowed.indexOf(p) !== -1) return true;
+		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
+			p.indexOf("app/installation-native-reports/") === 0 ||
+			p.indexOf("desk/installation-work-order/") === 0 ||
+			p.indexOf("desk/installations/installation-work-order/") === 0 ||
+			p.indexOf("app/installation-work-order/") === 0;
 	}
 
 	function go_to_schedule() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/desk/installations";
+		window.location.href = "/desk/installations/installation-native-work-orders";
 	}
 
 	function inject_lockdown_css() {

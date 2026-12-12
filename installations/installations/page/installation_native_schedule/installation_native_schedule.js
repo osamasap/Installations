@@ -26,6 +26,7 @@ function render_schedule(page) {
 		events: [],
 		resources: [],
 		unlocated: [],
+		map_default_center: null,
 		map: null,
 		markers: [],
 	};
@@ -40,7 +41,7 @@ function render_schedule(page) {
 			${[["map", "Map"], ["calendar", "Calendar"], ["grid", "Grid"], ["timeline", "Team Timeline"], ["gantt", "Resource Gantt"]].map(([view, label]) => `<button type="button" class="btn btn-default" data-view="${view}">${N.esc(__(label))}</button>`).join("")}
 		</div>
 		<div class="inst-toolbar">
-			<div class="inst-filter"><label>${N.esc(__("Date"))}</label><input class="form-control" type="date" data-date value="${state.date}"></div>
+			<div class="inst-filter"><label>${N.esc(__("Date"))}</label><input class="form-control" type="date" data-date value="${state.date}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("Date"))}"></div>
 			<div class="inst-filter"><label>${N.esc(__("Range"))}</label><select class="form-control" data-mode><option value="day">${N.esc(__("Day"))}</option><option value="week">${N.esc(__("Week"))}</option><option value="month">${N.esc(__("Month"))}</option></select></div>
 			<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-status><option value="">${N.esc(__("All"))}</option>${["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"].map((status) => `<option value="${N.esc(status)}">${N.esc(__(status))}</option>`).join("")}</select></div>
 			<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-employee><option value="">${N.esc(__("All employees"))}</option></select></div>
@@ -61,8 +62,17 @@ function render_schedule(page) {
 		return [state.date, state.date];
 	}
 	function team_names(event) { return (event.team || []).map((person) => person.employee_name).join(", "); }
+	function time_range(event) {
+		return `<span class="inst-time-range" dir="ltr">${N.esc(event.scheduled_start_time)} - ${N.esc(event.scheduled_end_time)}</span>`;
+	}
+	function localize_leaflet_controls(container) {
+		const zoom_in = container.querySelector(".leaflet-control-zoom-in");
+		const zoom_out = container.querySelector(".leaflet-control-zoom-out");
+		if (zoom_in) { zoom_in.title = __("Zoom in"); zoom_in.setAttribute("aria-label", __("Zoom in")); }
+		if (zoom_out) { zoom_out.title = __("Zoom out"); zoom_out.setAttribute("aria-label", __("Zoom out")); }
+	}
 	function event_button(event, extra = "") {
-		return `<button type="button" class="inst-job" data-work-order="${N.esc(event.name)}"><strong>${N.esc(event.name)}</strong> ${N.esc(event.customer || "")}<br><span class="text-muted">${N.esc(event.scheduled_start_time)} - ${N.esc(event.scheduled_end_time)} ${extra}</span></button>`;
+		return `<button type="button" class="inst-job" data-work-order="${N.esc(event.name)}"><strong>${N.esc(event.name)}</strong> ${N.esc(event.customer || "")}<br><span class="text-muted">${time_range(event)} ${extra}</span></button>`;
 	}
 	function bind_open(scope) {
 		(scope || root).find("[data-work-order]").off("click.inst").on("click.inst", function () {
@@ -75,6 +85,22 @@ function render_schedule(page) {
 	}
 	function minutes(value) { const [h, m] = String(value || "09:00").split(":").map(Number); return h * 60 + (m || 0); }
 	function time_label(value) { return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`; }
+	function timeline_axis(start_hour, end_hour) {
+		const labels = [];
+		for (let hour = start_hour; hour <= end_hour; hour += 1) {
+			labels.push(`<span dir="ltr">${time_label(hour * 60)}</span>`);
+		}
+		return `<div class="inst-timeline-row inst-axis-row"><div class="inst-resource">${N.esc(__("Time"))}</div><div class="inst-axis-lane inst-hour-axis">${labels.join("")}</div></div>`;
+	}
+	function gantt_axis(from, days) {
+		const labels = [];
+		for (let offset = 0; offset < days; offset += 1) {
+			const date = parse_date(add_days(from, offset));
+			const label = date.toLocaleDateString(frappe.boot.lang || undefined, { weekday: "short", day: "numeric", month: "short" });
+			labels.push(`<span>${N.esc(label)}</span>`);
+		}
+		return `<div class="inst-timeline-row inst-axis-row"><div class="inst-resource">${N.esc(__("Date"))}</div><div class="inst-axis-lane inst-date-axis" style="grid-template-columns:repeat(${days},minmax(0,1fr))">${labels.join("")}</div></div>`;
+	}
 
 	async function reschedule(event, date, start, end) {
 		const args = { work_order: event.name, scheduled_date: date, start_time: start, end_time: end };
@@ -95,7 +121,7 @@ function render_schedule(page) {
 			<div class="inst-map-layout">
 				<div class="inst-map" data-map></div>
 				<div>
-					<div class="inst-side-list">${state.events.length ? state.events.map((event) => `<button type="button" class="inst-side-item" data-work-order="${N.esc(event.name)}"><strong>${N.esc(event.name)}</strong><br>${N.status_pill(event.status)}<div class="text-muted">${N.esc(event.customer || "")} · ${N.esc(event.scheduled_start_time)} - ${N.esc(event.scheduled_end_time)}${team_names(event) ? ` · ${N.esc(team_names(event))}` : ""}</div></button>`).join("") : `<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`}</div>
+					<div class="inst-side-list">${state.events.length ? state.events.map((event) => `<button type="button" class="inst-side-item" data-work-order="${N.esc(event.name)}"><strong>${N.esc(event.name)}</strong><br>${N.status_pill(event.status)}<div class="text-muted">${N.esc(event.customer || "")} · ${time_range(event)}${team_names(event) ? ` · ${N.esc(team_names(event))}` : ""}</div></button>`).join("") : `<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`}</div>
 					${state.unlocated.length ? `<div class="alert alert-info" style="margin-top:12px">${N.esc(__("{0} work order(s) without location", [state.unlocated.length]))}</div>` : ""}
 				</div>
 			</div>`);
@@ -114,6 +140,7 @@ function render_schedule(page) {
 			if (tile_errors === 3) frappe.show_alert({ message: __("Map tiles are unavailable; the list remains available."), indicator: "orange" });
 		});
 		tiles.addTo(map);
+		localize_leaflet_controls(body.find("[data-map]")[0]);
 		const located = state.events.filter((event) => event.coordinates);
 		located.forEach((event) => {
 			const marker = window.L.circleMarker([event.coordinates.lat, event.coordinates.lng], {
@@ -122,8 +149,14 @@ function render_schedule(page) {
 			marker.bindPopup(`<strong>${N.esc(event.name)}</strong><br>${N.esc(event.customer || "")}<br>${N.esc(__(event.status))}`);
 			marker.on("click", () => N.open_work_order(event.name));
 		});
-		if (located.length) map.fitBounds(located.map((event) => [event.coordinates.lat, event.coordinates.lng]), { padding: [30, 30] });
-		else map.setView([30.0444, 31.2357], 11);
+		if (located.length) {
+			map.fitBounds(located.map((event) => [event.coordinates.lat, event.coordinates.lng]), { padding: [30, 30] });
+		} else if (state.map_default_center) {
+			map.setView([state.map_default_center.lat, state.map_default_center.lng], 11);
+		} else {
+			map.setView([0, 0], 2);
+			frappe.show_alert({ message: __("Map default center is not configured."), indicator: "orange" });
+		}
 		setTimeout(() => map.invalidateSize(), 100);
 	}
 
@@ -146,7 +179,7 @@ function render_schedule(page) {
 
 	function render_grid() {
 		if (!state.events.length) { root.find("[data-body]").html(`<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`); return; }
-		root.find("[data-body]").html(`<div class="inst-table-wrap"><table class="table table-hover"><thead><tr><th>${N.esc(__("Date"))}</th><th>${N.esc(__("Customer"))}</th><th>${N.esc(__("Time"))}</th><th>${N.esc(__("Status"))}</th><th>${N.esc(__("Team"))}</th></tr></thead><tbody>${state.events.map((event) => `<tr data-work-order="${N.esc(event.name)}"><td>${N.esc(N.date_label(event.scheduled_date))}</td><td><strong>${N.esc(event.name)}</strong><br>${N.esc(event.customer || "")}</td><td>${N.esc(event.scheduled_start_time)} - ${N.esc(event.scheduled_end_time)}</td><td>${N.status_pill(event.status)}</td><td>${N.esc(team_names(event) || "-")}</td></tr>`).join("")}</tbody></table></div>`);
+		root.find("[data-body]").html(`<div class="inst-table-wrap"><table class="table table-hover"><thead><tr><th>${N.esc(__("Date"))}</th><th>${N.esc(__("Customer"))}</th><th>${N.esc(__("Time"))}</th><th>${N.esc(__("Status"))}</th><th>${N.esc(__("Team"))}</th></tr></thead><tbody>${state.events.map((event) => `<tr data-work-order="${N.esc(event.name)}"><td>${N.esc(N.date_label(event.scheduled_date))}</td><td><strong>${N.esc(event.name)}</strong><br>${N.esc(event.customer || "")}</td><td>${time_range(event)}</td><td>${N.status_pill(event.status)}</td><td>${N.esc(team_names(event) || "-")}</td></tr>`).join("")}</tbody></table></div>`);
 		bind_open(root.find("[data-body]"));
 	}
 
@@ -159,20 +192,22 @@ function render_schedule(page) {
 				map.get("").events.push(event);
 			}
 			(event.team || []).forEach((person) => {
-				const id = person.employee || person.legacy_member;
+				const id = person.employee;
 				if (!map.has(id)) map.set(id, { name: id, employee_name: person.employee_name, designation: person.designation, role: person.role, events: [] });
 				map.get(id).events.push(event);
 			});
 		});
-		return [...map.values()].filter((resource) => resource.events.length || state.view === "gantt");
+		return [...map.values()].filter((resource) => resource.name || resource.events.length);
 	}
 
 	function render_timeline() {
 		const day_events = state.events.filter((event) => event.scheduled_date === state.date);
-		const resources = resources_with_events().map((resource) => ({ ...resource, events: resource.events.filter((event) => event.scheduled_date === state.date) })).filter((resource) => resource.events.length);
+		const resources = resources_with_events()
+			.map((resource) => ({ ...resource, events: resource.events.filter((event) => event.scheduled_date === state.date) }))
+			.filter((resource) => resource.name || resource.events.length);
 		if (!day_events.length) { root.find("[data-body]").html(`<div class="inst-empty">${N.esc(__("No work orders on this day."))}</div>`); return; }
 		const start_hour = 6, end_hour = 20, span = (end_hour - start_hour) * 60;
-		root.find("[data-body]").html(`<div class="inst-timeline">${resources.map((resource) => {
+		root.find("[data-body]").html(`<div class="inst-timeline">${timeline_axis(start_hour, end_hour)}${resources.map((resource) => {
 			const sorted = [...resource.events].sort((a, b) => minutes(a.scheduled_start_time) - minutes(b.scheduled_start_time));
 			let lane_end = -1, lane = 0;
 			const jobs = sorted.map((event) => {
@@ -182,7 +217,7 @@ function render_schedule(page) {
 				lane_end = Math.max(lane_end, end);
 				return `<button type="button" class="inst-lane-job" draggable="true" data-work-order="${N.esc(event.name)}" data-start="${start}" data-end="${end}" style="inset-inline-start:${((start - start_hour * 60) / span) * 100}%;width:${((end - start) / span) * 100}%;top:${8 + lane * 42}px;background:${status_color(event.status)}" title="${N.esc(event.customer || "")}">${N.esc(event.name)} ${N.esc(event.scheduled_start_time)}</button>`;
 			}).join("");
-			return `<div class="inst-timeline-row"><div class="inst-resource">${N.esc(resource.employee_name)}<div class="text-muted small">${N.esc(resource.designation || "")}</div></div><div class="inst-lane" style="min-height:${54 + lane * 42}px">${jobs}</div></div>`;
+			return `<div class="inst-timeline-row"><div class="inst-resource">${N.esc(resource.employee_name)}<div class="text-muted small">${N.esc(resource.designation || "")}</div></div><div class="inst-lane inst-hour-lane" style="min-height:${54 + lane * 42}px;background-size:calc(100% / ${end_hour - start_hour}) 100%">${jobs}</div></div>`;
 		}).join("")}</div>`);
 		const body = root.find("[data-body]");
 		bind_open(body);
@@ -215,16 +250,19 @@ function render_schedule(page) {
 			const group = resource.role || resource.designation || __("Unassigned");
 			(grouped[group] = grouped[group] || []).push(resource);
 		});
-		let html = '<div class="inst-timeline">';
+		let html = `<div class="inst-timeline">${gantt_axis(from, days)}`;
 		Object.entries(grouped).forEach(([group, rows]) => {
-			html += `<div class="inst-timeline-row"><div class="inst-resource">${N.esc(__(group))}</div><div class="inst-lane"></div></div>`;
+			const only_unassigned = group === __("Unassigned") && rows.length === 1 && !rows[0].name;
+			if (!only_unassigned) {
+				html += `<div class="inst-timeline-row inst-group-row"><div class="inst-resource">${N.esc(__(group))}</div><div class="inst-lane" style="background-size:calc(100% / ${days}) 100%"></div></div>`;
+			}
 			rows.forEach((resource) => {
 				const jobs = resource.events.map((event) => {
 					const offset = Math.round((parse_date(event.scheduled_date) - parse_date(from)) / 86400000);
 					const overdue = event.scheduled_date < today && !["Closed", "Cancelled"].includes(event.status);
 					return `<button type="button" class="inst-gantt-job" draggable="true" data-work-order="${N.esc(event.name)}" style="inset-inline-start:${(offset / days) * 100}%;width:${100 / days}%;background:${overdue ? "#dc2626" : status_color(event.status)}" title="${N.esc(event.customer || "")}">${N.esc(event.name)}</button>`;
 				}).join("");
-				html += `<div class="inst-timeline-row"><div class="inst-resource">${N.esc(resource.employee_name)}</div><div class="inst-lane" data-gantt-lane>${jobs}</div></div>`;
+				html += `<div class="inst-timeline-row"><div class="inst-resource">${N.esc(resource.employee_name)}</div><div class="inst-lane" data-gantt-lane style="background-size:calc(100% / ${days}) 100%">${jobs}</div></div>`;
 			});
 		});
 		root.find("[data-body]").html(`${html}</div>`);
@@ -271,6 +309,7 @@ function render_schedule(page) {
 			state.events = data.events || [];
 			state.resources = data.resources || [];
 			state.unlocated = data.unlocated || [];
+			state.map_default_center = data.map_default_center || null;
 			const select = root.find("[data-employee]");
 			const current = select.val();
 			select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);

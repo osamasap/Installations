@@ -1,8 +1,7 @@
-// Installation Work Order list: filter by team member name.
+// Installation Work Order list: filter by assigned Employee.
 //
-// A "Team Member" picker sits in the list toolbar. The Link shows the
-// member's NAME (Installation Team Member has title_field=member_name).
-// Picking one filters the list to Work Orders whose team contains that
+// An Employee picker sits in the list toolbar. Picking one filters the
+// list to Work Orders whose team contains that
 // member in any of the three columns (Technician, Driver or Assistant);
 // clearing it removes the filter again.
 //
@@ -61,16 +60,16 @@ frappe.listview_settings["Installation Work Order"] = {
 	onload: function (listview) {
 		listview.page.add_field({
 			fieldtype: "Link",
-			fieldname: "team_member",
-			options: "Installation Team Member",
-			label: __("Team Member"),
+			fieldname: "employee",
+			options: "Employee",
+			label: __("Employee"),
 			onchange: function () {
 				const value = this.get_value();
-				// Drop any previous team-member filter, then apply the new one.
+				// Drop any previous employee filter, then apply the new one.
 				listview.filter_area.remove("name");
 				if (!value) return;
 				frappe.call({
-					method: "installations.installations.api.schedule_access.get_work_orders_for_member",
+					method: "installations.installations.api.schedule_access.get_work_orders_for_employee",
 					args: { member: value },
 				}).then(({ message }) => {
 					const names = message || [];

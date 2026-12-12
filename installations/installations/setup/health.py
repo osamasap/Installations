@@ -89,18 +89,6 @@ def get_installations_health(company=None):
         _("Set a default account for these modes of payment: {0}").format(", ".join(missing_modes)),
     )
 
-    legacy_fields = [
-        field for field in (
-            "Company-custom_default_instapay_account",
-            "Company-custom_default_electronic_wallet_account",
-            "Mode of Payment-custom_installation_collection_channel",
-        )
-        if frappe.db.exists("Custom Field", field)
-    ]
-    check(
-        "legacy_collection_fields", not legacy_fields,
-        _("Legacy collection account fields are still present and should be removed in the clean version: {0}").format(", ".join(legacy_fields)),
-    )
     check(
         "fcm", bool(config.fcm_service_account_path()),
         _("Mobile push is not configured (installations_fcm_service_account_path in site config)."),

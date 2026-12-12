@@ -17,7 +17,7 @@ function render_reports(page) {
 	const N = window.InstallationsNative;
 	const root = $('<div class="inst-native"></div>').appendTo(page.main);
 	const reports = {
-		bundles: { title: "Bundles per Technician", method: "get_bundles_report", group: "Execution Reports" },
+		bundles: { title: "Bundles per technician and driver", method: "get_bundles_report", group: "Execution Reports" },
 		maintenance: { title: "Maintenance Services", method: "get_maintenance_report", group: "Execution Reports" },
 		status: { title: "Work Orders by Status", method: "get_status_report", group: "Execution Reports" },
 		performance: { title: "Technician Performance", method: "get_performance_report", group: "Execution Reports" },
@@ -104,8 +104,8 @@ function render_reports(page) {
 		const month_start = `${today.slice(0, 8)}01`;
 		root.html(`${header(report.title, "Finished orders only, filtered by scheduled date", true)}
 			<div class="inst-toolbar">
-				<div class="inst-filter"><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${month_start}"></div>
-				<div class="inst-filter"><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${today}"></div>
+				<div class="inst-filter"><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${month_start}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("From"))}"></div>
+				<div class="inst-filter"><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${today}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("To"))}"></div>
 				<button type="button" class="btn btn-primary" data-show>${N.esc(__("Show"))}</button>
 			</div><div data-body></div>`);
 		bind_header();

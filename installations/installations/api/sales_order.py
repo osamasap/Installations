@@ -112,6 +112,7 @@ def _build_work_order_doc(doc):
     return {
         "doctype": "Installation Work Order",
         "customer": doc.customer,
+        "company": doc.company,
         "sales_order": doc.name,
         "service_item": _service_item_for(doc),
         "status": "Open",

@@ -3,19 +3,12 @@
 // customer-group or price-list name is hardcoded here. A bundle stays one
 // line by name only (owner decision, 2026-11-24).
 (function () {
-	function stored_values(frm) {
-		const field = frm.get_field("customer_type");
-		const options = ((field && field.df.options) || "").split("\n").map((v) => v.trim()).filter(Boolean);
-		// Legacy sites may still store translated option values. Keep using
-		// whatever the field itself offers until a gated data conversion.
-		if (options.includes("Commercial") && options.includes("Regular")) {
-			return { commercial: "Commercial", regular: "Regular" };
-		}
-		return { commercial: options[1] || "Commercial", regular: options[0] || "Regular" };
+	function stored_values() {
+		return { commercial: "Commercial", regular: "Regular" };
 	}
 
 	function apply_price_list(frm, config, is_commercial) {
-		const values = stored_values(frm);
+		const values = stored_values();
 		frm.set_value("customer_type", is_commercial ? values.commercial : values.regular);
 		const price_list = is_commercial ? config.commercial_price_list : config.regular_price_list;
 		if (price_list) frm.set_value("selling_price_list", price_list);
@@ -37,7 +30,7 @@
 	function customer_type_changed(frm) {
 		const config = frm.__installations_customer_type_config;
 		if (!config) return;
-		const values = stored_values(frm);
+		const values = stored_values();
 		const price_list = frm.doc.customer_type === values.commercial
 			? config.commercial_price_list
 			: config.regular_price_list;

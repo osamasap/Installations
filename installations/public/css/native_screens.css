@@ -37,10 +37,10 @@
 .inst-native .inst-report-group h3 { font-size:16px; font-weight:700; margin:0 0 8px; }
 .inst-native .inst-report-row { display:flex; justify-content:space-between; gap:16px; width:100%; padding:11px 2px; border:0; border-bottom:1px solid var(--border-color); background:transparent; color:inherit; text-align:start; }
 .inst-native .inst-report-row:hover { color:var(--primary); }
-.inst-native .inst-chart { padding:18px; border:1px solid var(--border-color); border-radius:10px; background:var(--card-bg, var(--fg-color)); }
-.inst-native .inst-chart-row { display:grid; grid-template-columns:minmax(140px,220px) 1fr 52px; gap:12px; align-items:center; margin:10px 0; }
-.inst-native .inst-chart-track { height:18px; border-radius:5px; background:var(--gray-100, #f3f4f6); overflow:hidden; }
-.inst-native .inst-chart-bar { height:100%; min-width:3px; border-radius:5px; background:var(--blue-500, #2490ef); }
+.inst-native .inst-chart { box-sizing:border-box; width:100%; min-width:0; padding:18px; border:1px solid var(--border-color); border-radius:10px; background:var(--card-bg, var(--fg-color)); }
+.inst-native .inst-chart-row { box-sizing:border-box; width:100%; display:grid; grid-template-columns:minmax(140px,220px) 1fr 52px; gap:12px; align-items:center; margin:10px 0; }
+.inst-native .inst-chart-track { box-sizing:border-box; width:100%; min-width:0; height:18px; border-radius:5px; background:var(--gray-100, #f3f4f6); overflow:hidden; }
+.inst-native .inst-chart-bar { margin-inline-end:auto; height:100%; min-width:3px; border-radius:5px; background:var(--blue-500, #2490ef); }
 .inst-native .inst-chart-bar.role-driver { background:var(--green-500, #28a745); }
 .inst-native .inst-chart-bar.role-assistant { background:var(--orange-500, #f59e0b); }
 .inst-native .inst-calendar { display:grid; grid-template-columns:repeat(7,minmax(110px,1fr)); gap:8px; }
@@ -75,12 +75,20 @@
   .inst-native .inst-chart-track { grid-column:1 / -1; order:3; }
   .inst-native .inst-calendar { grid-template-columns:1fr; }
 }
-.inst-native .inst-chart-columns { display:flex; align-items:end; gap:28px; min-height:300px; padding:18px 24px 0; overflow-x:auto; }
-.inst-native .inst-chart-column { display:flex; flex-direction:column; align-items:center; justify-content:end; min-width:92px; height:300px; text-align:center; }
-.inst-native .inst-chart-column-bar { width:72px; min-height:4px; border-radius:8px 8px 0 0; background:var(--blue-500, #2490ef); }
+.inst-native .inst-chart-columns { box-sizing:border-box; width:100%; display:flex; align-items:end; justify-content:space-between; gap:28px; min-height:300px; padding:18px 24px 0; overflow-x:auto; }
+.inst-native .inst-chart-column { flex:1 1 0; display:flex; flex-direction:column; align-items:center; justify-content:end; min-width:92px; height:300px; text-align:center; }
+.inst-native .inst-chart-column-bar { width:min(72px,72%); min-height:4px; border-radius:8px 8px 0 0; background:var(--blue-500, #2490ef); }
 .inst-native .inst-chart-column-bar.role-driver { background:var(--green-500, #28a745); }
 .inst-native .inst-chart-column-bar.role-assistant { background:var(--orange-500, #f59e0b); }
 .inst-native .inst-chart-value { font-weight:700; margin-bottom:6px; }
 .inst-native .inst-chart-label { margin-top:9px; font-weight:600; }
-.inst-native .inst-report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; }
+.inst-native .inst-report-grid { align-items:start; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; }
 @media (max-width: 800px) { .inst-native .inst-report-grid { grid-template-columns:1fr; } }
+.inst-native .inst-time-range { direction:ltr; unicode-bidi:isolate; white-space:nowrap; }
+.inst-native .inst-axis-row { min-height:34px; background:var(--gray-50, #f9fafb); }
+.inst-native .inst-axis-row .inst-resource { padding-top:7px; padding-bottom:7px; color:var(--text-muted); font-size:12px; }
+.inst-native .inst-axis-lane { display:flex; align-items:center; justify-content:space-between; min-width:720px; padding:0 2px; color:var(--text-muted); font-size:11px; white-space:nowrap; }
+.inst-native .inst-date-axis { display:grid; padding:0; }
+.inst-native .inst-date-axis span { overflow:hidden; padding:0 4px; text-align:center; text-overflow:ellipsis; }
+.inst-native .inst-group-row { min-height:38px; background:var(--gray-50, #f9fafb); }
+.inst-native .inst-group-row .inst-resource { padding-top:8px; padding-bottom:8px; }

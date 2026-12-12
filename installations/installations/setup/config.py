@@ -11,7 +11,7 @@ import frappe
 from frappe import _
 
 
-COLLECTIONS_ACCOUNT_FIELD = "custom_default_technician_custody_account"
+COLLECTIONS_ACCOUNT_FIELD = "custom_default_technicians_collections_account"
 COMMERCIAL_GROUPS_FIELD = "custom_installations_commercial_customer_groups"
 REGULAR_PRICE_LIST_FIELD = "custom_installations_regular_price_list"
 COMMERCIAL_PRICE_LIST_FIELD = "custom_installations_commercial_price_list"
@@ -151,6 +151,39 @@ def map_context_boxes():
         if len(values) == 4:
             normalized.append([float(value) for value in values])
     return normalized
+
+
+def map_default_center():
+    """Configured map center, derived from coverage when not explicit.
+
+    Site config may set ``installations_map_default_center`` as
+    ``[lat, lng]`` or ``{"lat": ..., "lng": ...}``.  Otherwise the center
+    of the configured offline-map coverage is used.  Returns ``None`` when
+    neither is configured; callers must show a neutral empty state rather
+    than inventing a city.
+    """
+    configured = frappe.conf.get("installations_map_default_center")
+    lat = lng = None
+    if isinstance(configured, dict):
+        lat, lng = configured.get("lat"), configured.get("lng")
+    elif isinstance(configured, (list, tuple)) and len(configured) == 2:
+        lat, lng = configured
+    if lat is not None and lng is not None:
+        try:
+            lat, lng = float(lat), float(lng)
+        except (TypeError, ValueError):
+            lat = lng = None
+        else:
+            if -90 <= lat <= 90 and -180 <= lng <= 180:
+                return {"lat": lat, "lng": lng}
+    boxes = map_coverage_boxes()
+    if not boxes:
+        return None
+    min_lat = min(box[0] for box in boxes)
+    max_lat = max(box[1] for box in boxes)
+    min_lng = min(box[2] for box in boxes)
+    max_lng = max(box[3] for box in boxes)
+    return {"lat": (min_lat + max_lat) / 2, "lng": (min_lng + max_lng) / 2}
 
 
 def map_user_agent():

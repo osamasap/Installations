@@ -2,9 +2,8 @@
 
 The same definitions are exported to ``fixtures/custom_field.json`` for a
 fresh install and ensured idempotently after sync/migrate. Existing fields
-are never overwritten (except the Company collections-account label, whose
-wording is part of the clean product), so a production site with legacy
-stored values is not silently rewritten by a migrate.
+are never overwritten except the Company collections-account label, whose
+wording is part of the clean product.
 """
 
 import frappe
@@ -27,7 +26,7 @@ CUSTOM_FIELDS = [
     # Company: exactly one account field. The administrator chooses the
     # account; Installations never creates or assumes one.
     _field(
-        "Company", "custom_default_technician_custody_account",
+        "Company", "custom_default_technicians_collections_account",
         "Default Technicians Collections Account", "Link", "default_receivable_account",
         options="Account",
         description="Shared account for technicians' cash collections. Cash collected on a work order is debited here with the collecting employee as party.",
@@ -35,7 +34,7 @@ CUSTOM_FIELDS = [
     _field(
         "Company", "custom_installations_commercial_customer_groups",
         "Installation Commercial Customer Groups", "Table MultiSelect",
-        "custom_default_technician_custody_account",
+        "custom_default_technicians_collections_account",
         options="Installation Commercial Customer Group",
         description="Customer groups treated as commercial for installation work orders and pricing.",
     ),
@@ -106,12 +105,12 @@ CUSTOM_FIELDS = [
 
 
 def ensure_custom_fields():
-    """Create missing shipped fields; never delete or rewrite legacy data."""
+    """Create missing shipped fields; never delete or rewrite administrator data."""
     created = []
     for definition in CUSTOM_FIELDS:
         name = "{0}-{1}".format(definition["dt"], definition["fieldname"])
         if frappe.db.exists("Custom Field", name):
-            if definition["fieldname"] == "custom_default_technician_custody_account":
+            if definition["fieldname"] == "custom_default_technicians_collections_account":
                 frappe.db.set_value(
                     "Custom Field", name,
                     {"label": definition["label"], "description": definition.get("description")},

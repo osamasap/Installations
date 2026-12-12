@@ -3,9 +3,7 @@
 The service-account key path is deployment configuration in site config
 (``installations_fcm_service_account_path``), never a path baked into
 code and never stored in Git. Push is best-effort: a missing key or a
-failed send never blocks a workflow transition or a save. Tokens FCM
-reports as invalid are cleared from Employee and legacy Team Member
-records.
+failed send never blocks a workflow transition or a save. Tokens FCM reports as invalid are cleared from Employee records.
 """
 
 import frappe
@@ -43,7 +41,7 @@ def get_access_token():
         if not creds.valid:
             from google.auth.transport.requests import Request as GoogleAuthRequest
 
-        creds.refresh(GoogleAuthRequest())
+            creds.refresh(GoogleAuthRequest())
         return creds.token
     except Exception:
         frappe.log_error("FCM: could not obtain an access token", "FCM push")
@@ -51,15 +49,10 @@ def get_access_token():
 
 
 def _clear_stored_token(token):
-    """Clear a stored fcm_token that FCM says is invalid/expired, so
-    we stop retrying it. Matches the exact token value."""
+    """Clear an invalid Employee FCM token so it is not retried."""
     if not token:
         return
     try:
-        for name in frappe.get_all(
-            "Installation Team Member", filters={"fcm_token": token}, pluck="name"
-        ):
-            frappe.db.set_value("Installation Team Member", name, "fcm_token", "")
         if frappe.db.has_column("Employee", "custom_installations_fcm_token"):
             for name in frappe.get_all(
                 "Employee",
@@ -127,51 +120,39 @@ def send_push(token, title, body, data=None):
     return {"ok": False, "error": status or str(resp.status_code)}
 
 
-def _members_for_user(user):
-    """Installation Team Member names whose login_user is the user."""
+def _employees_for_user(user):
     if not user or user in ("Guest", "Administrator"):
         return set()
-    return set(
-        frappe.get_all(
-            "Installation Team Member",
-            filters={"login_user": user},
-            pluck="name",
-        )
-    )
+    return set(frappe.get_all("Employee", filters={"user_id": user}, pluck="name"))
 
 
-def push_to_members(members, title, body, data=None, exclude_user=None):
-    """Send a push to each team member's registered device token.
-    Members with no token are skipped silently. The actor (if a team
-    member) is excluded. Never raises."""
+def push_to_employees(employees, title, body, data=None, exclude_user=None):
+    """Push to assigned Employees' registered device tokens. Best-effort."""
     try:
-        targets = {m for m in (members or []) if m}
+        targets = {employee for employee in (employees or []) if employee}
         if exclude_user:
-            targets -= _members_for_user(exclude_user)
+            targets -= _employees_for_user(exclude_user)
         tokens = set()
-        for member in targets:
+        for employee in targets:
             token = frappe.db.get_value(
-                "Installation Team Member", member, "fcm_token"
+                "Employee", employee, "custom_installations_fcm_token"
             )
             if token:
                 tokens.add(token)
         for token in tokens:
             send_push(token, title, body, data)
     except Exception:
-        frappe.log_error("FCM push to members failed", "FCM push")
+        frappe.log_error("FCM push to employees failed", "FCM push")
 
 
 def push_to_users(users, title, body, data=None, exclude_user=None):
-    """Send a push to each user's Team Member device token (resolved
-    via login_user). Users with no Team Member row or no token are
-    skipped silently — supervisors are managers, not team members.
-    Never raises."""
+    """Push to Users through their linked Employee token. Best-effort."""
     try:
-        members = set()
+        employees = set()
         for user in users or []:
             if not user or user == exclude_user:
                 continue
-            members |= _members_for_user(user)
-        push_to_members(members, title, body, data)
+            employees |= _employees_for_user(user)
+        push_to_employees(employees, title, body, data)
     except Exception:
         frappe.log_error("FCM push to users failed", "FCM push")

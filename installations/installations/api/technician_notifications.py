@@ -31,20 +31,13 @@ def _fmt_amount(amount, currency=None):
 	return ("{:,.2f} {}".format(flt(amount), label)).strip()
 
 
-def login_users_for_members(members):
-	"""Login users (User names, which are emails) for Installation
-	Team Member names: the member's own login_user, else the user of
-	its linked Employee. Members with no login anywhere are skipped."""
+def login_users_for_employees(employees):
+	"""Login Users for Employee names; employees without a login are skipped."""
 	users = set()
-	for member in members or []:
-		if not member:
+	for employee in employees or []:
+		if not employee:
 			continue
-		login_user, employee = frappe.db.get_value(
-			"Installation Team Member", member, ["login_user", "employee"]
-		) or (None, None)
-		user = login_user
-		if not user and employee:
-			user = frappe.db.get_value("Employee", employee, "user_id")
+		user = frappe.db.get_value("Employee", employee, "user_id")
 		if user and user not in ("Guest", "Administrator"):
 			users.add(user)
 	return users
@@ -76,30 +69,28 @@ def notify_users(users, subject, work_order, exclude_user=None):
 	)
 
 
-def notify_members(members, subject, work_order, exclude_user=None):
-	"""Create a Notification Log for each login user behind the given
-	team members. The actor is never notified of their own action."""
+def notify_employees(employees, subject, work_order, exclude_user=None):
+	"""Create a Notification Log for each assigned Employee login."""
 	notify_users(
-		login_users_for_members(members), subject, work_order, exclude_user=exclude_user
+		login_users_for_employees(employees), subject, work_order, exclude_user=exclude_user
 	)
 
 
-def team_members_of(work):
-	"""The set of Installation Team Member names on a Work Order
-	document (any of the three team columns)."""
-	members = set()
+def team_employees_of(work):
+	"""Employee names assigned to a Work Order in any team slot."""
+	employees = set()
 	for row in work.get("team") or []:
 		for field in ("technician", "driver", "assistant"):
 			if row.get(field):
-				members.add(row.get(field))
-	return members
+				employees.add(row.get(field))
+	return employees
 
 
 def notify_team(work, subject, exclude_user=None):
 	"""Notify the whole crew of a Work Order (a document or its name)."""
 	if isinstance(work, str):
 		work = frappe.get_doc(WORK_ORDER_DOCTYPE, work)
-	notify_members(team_members_of(work), subject, work.name, exclude_user=exclude_user)
+	notify_employees(team_employees_of(work), subject, work.name, exclude_user=exclude_user)
 
 
 def find_work_order_for_payment(payment):
@@ -115,9 +106,6 @@ def find_work_order_for_payment(payment):
 	if ref:
 		if frappe.db.exists(WORK_ORDER_DOCTYPE, ref):
 			return ref
-		work_order = frappe.db.get_value("Installation Field Receipt", ref, "work_order")
-		if work_order:
-			return work_order
 	for row in payment.get("references") or []:
 		if row.reference_doctype == "Sales Invoice":
 			work_order = frappe.db.get_value(

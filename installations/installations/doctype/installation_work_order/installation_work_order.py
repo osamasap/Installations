@@ -18,37 +18,32 @@ TEAM_COLUMNS = (
 
 
 def team_assignments(work):
-	"""The crew of a Work Order as a list of {team_member, member_name, role}.
-
-	Works with a Work Order Document or any dict-like with a "team" list
-	whose rows expose .get() (child rows and plain dicts both do).
-	"""
+	"""The crew of a Work Order as [{employee, employee_name, role}]."""
 	assignments = []
 	for row in work.get("team") or []:
 		for field, role in TEAM_COLUMNS:
-			member = row.get(field)
-			if not member:
+			employee = row.get(field)
+			if not employee:
 				continue
 			assignments.append(
 				frappe._dict(
-					team_member=member,
-					member_name=row.get(field + "_name") or member,
+					employee=employee,
+					employee_name=row.get(field + "_name") or employee,
 					role=role,
 				)
 			)
 	return assignments
 
 
-def team_member_ids(work):
-	"""The set of Installation Team Member names assigned to a Work Order."""
-	return {row.team_member for row in team_assignments(work)}
+def team_employee_ids(work):
+	"""The set of Employee names assigned to a Work Order."""
+	return {row.employee for row in team_assignments(work)}
 
 
-def team_role_of(work, member):
-	"""The role ("Technician" / "Driver" / "Assistant") of a member on a
-	Work Order, or None when the member is not on the team."""
+def team_role_of(work, employee):
+	"""The assignment role of an Employee on a Work Order, or None."""
 	for row in team_assignments(work):
-		if row.team_member == member:
+		if row.employee == employee:
 			return row.role
 	return None
 
@@ -85,9 +80,10 @@ class InstallationWorkOrder(Document):
 		self.apply_technician_defaults()
 		self.auto_schedule_end_time()
 		self.validate_team_edit_permission()
-		self.set_team_member_names()
+		self.set_team_employee_names()
 		self.validate_team()
 		self.validate_work_approval()
+		self.validate_execution_quantities()
 		self.validate_collections()
 		self.apply_location_link()
 		if self.status in ("Closed", "Cancelled") and self.has_value_changed("status"):
@@ -100,6 +96,11 @@ class InstallationWorkOrder(Document):
 					frappe.throw(_("Approve the work before closing."))
 				self.validate_close_requirements()
 		if self.status == "Done - Pending Approval" and self.has_value_changed("status"):
+			from installations.installations.api.collection_payments import (
+				validate_finish_work_vouchers,
+			)
+
+			validate_finish_work_vouchers(self)
 			# The technician must describe the work done (in the Work Done
 			# field on this Work Order) before marking the order done.
 			# apply_technician_defaults (above) already filled a ready
@@ -119,32 +120,25 @@ class InstallationWorkOrder(Document):
 		self.set_onload("collection_options", collection_options(self))
 
 	def validate_collections(self):
-		"""Collections tab: each row is a field collection that creates
-		a voucher at Finish Work — a SUBMITTED custody Journal Entry
-		for cash (the money moves at once, Osama 2026-11-30: "مرحلة
-		مش مسودة"), a DRAFT receipt Payment Entry for Insta / Wallet
-		for Accounts to review.
+		"""Validate direct Employee collections.
 
-		- The collector must be a Technician/Driver assigned to this
-		  order, the amount positive, the mode of payment enabled.
-		- Only a Technician/Driver assigned to this order may change
-		  the collections. Managers and accounts see the tab read-only,
-		  so a save that changes a row by anyone else is refused.
-		- Each person records their own collections: the driver and
-		  the technician each have their own login, and no one can
-		  record a collection in someone else's name. A new row, or a
-		  row whose collector is changed, must name the user who is
-		  logged in.
-		- A row whose voucher (Payment Entry or Journal Entry) is
-		  already submitted (approved by Accounts) cannot be changed
-		  or deleted.
+		The collector must be an active technician/driver Employee assigned
+		to this order. A new or changed collector must be the logged-in
+		Employee, so nobody records cash in another person's name. A row
+		with a submitted voucher is locked. Managers and Accounts cannot
+		change collections.
 		"""
 		from frappe.utils import flt
 
-		from installations.installations.api.schedule_access import team_members_for_user
+		from installations.installations.api.employee_assignment import employee_can_collect
+		from installations.installations.api.schedule_access import employees_for_user
 
-		collectors = {row.team_member for row in team_assignments(self) if row.role in ("Technician", "Driver")}
-		my_members = set(team_members_for_user(frappe.session.user))
+		collectors = {
+			row.employee
+			for row in team_assignments(self)
+			if row.role in ("Technician", "Driver")
+		}
+		my_employees = set(employees_for_user(frappe.session.user))
 		previous = self.get_doc_before_save()
 		old_rows = {}
 		if previous:
@@ -152,80 +146,68 @@ class InstallationWorkOrder(Document):
 				old_rows[row.name] = row
 		changed = False
 		for row in self.get("collections") or []:
-			if not row.collector and my_members:
-				# A blank collector defaults to the person recording
-				# it. The client auto-fills it when a row is added,
-				# but a stale form can leave it blank — never save a
-				# row without a collector.
-				mine = my_members & collectors
-				row.collector = next(iter(mine), None) if mine else next(iter(my_members), None)
+			if not row.collector and my_employees:
+				mine = my_employees & collectors
+				row.collector = next(iter(mine), None) if mine else next(iter(my_employees), None)
 			if not row.collector or row.collector not in collectors:
 				frappe.throw(_("Choose a technician or driver assigned to this work order."))
+			if not employee_can_collect(row.collector):
+				frappe.throw(_("Only an active technician or driver employee can collect."))
+			if frappe.db.get_value("Employee", row.collector, "company") != self.company:
+				frappe.throw(_("The collecting employee belongs to another company."))
 			if flt(row.amount) <= 0:
 				frappe.throw(_("Enter a positive collected amount."))
-			if not row.mode_of_payment:
+			mode = frappe.db.get_value(
+				"Mode of Payment", row.mode_of_payment, ["enabled"], as_dict=True
+			)
+			if not mode or not mode.enabled:
 				frappe.throw(_("Choose an enabled mode of payment."))
 			old = old_rows.get(row.name)
 			if old is None or old.collector != row.collector:
-				# A new row, or a row given a different collector,
-				# must name the person who is logged in — no one
-				# records a collection in someone else's name. (A
-				# backfill or system save runs as the technician whose
-				# receipts these are, so it passes the same check.)
-				if my_members and row.collector not in my_members:
+				if my_employees and row.collector not in my_employees:
 					frappe.throw(_("A collection must be recorded in the name of the user who is logged in."))
-			if old is None or flt(old.amount) != flt(row.amount) or old.collector != row.collector or old.mode_of_payment != row.mode_of_payment:
+			if (
+				old is None
+				or flt(old.amount) != flt(row.amount)
+				or old.collector != row.collector
+				or old.mode_of_payment != row.mode_of_payment
+			):
 				changed = True
 				if old and old.mode_of_payment != row.mode_of_payment:
-					# The payment method is set when the row is added
-					# and cannot be changed after that (Osama,
-					# 2026-11-30, WO-41). Only the amount can be
-					# corrected after adding. The collector is
-					# locked the same way (it must stay the person
-					# who is logged in — enforced above and by the
-					# grid). A mirrored row is locked entirely by
-					# the Field Receipt check below.
 					frappe.throw(_("You cannot change the payment method after adding a collection. Only the amount can be edited."))
 				if old and old.payment_entry:
-					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
-					if pe_status == 1:
+					if frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus") == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
 				if old and old.journal_entry:
-					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
-					if je_status == 1:
+					if frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus") == 1:
 						frappe.throw(_("This collection is already approved and cannot be changed."))
-				if old and old.field_receipt:
-					# A row mirrored from a Field Receipt follows the
-					# receipt — its values cannot be edited here; the
-					# receipt itself is the record to change. A
-					# submitted receipt locks the row entirely.
-					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
-					if fr_status == 1:
-						frappe.throw(_("This collection is already approved and cannot be changed."))
-					frappe.throw(_("This collection was recorded from the receipt entry and cannot be changed here."))
 		current_names = {row.name for row in self.get("collections") or []}
 		for name, old in old_rows.items():
 			if name not in current_names:
 				changed = True
-				if old.payment_entry:
-					pe_status = frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus")
-					if pe_status == 1:
-						frappe.throw(_("This collection is already approved and cannot be changed."))
-				if old.journal_entry:
-					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
-					if je_status == 1:
-						frappe.throw(_("This collection is already approved and cannot be changed."))
-				if old.field_receipt:
-					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
-					if fr_status == 1:
-						frappe.throw(_("This collection is already approved and cannot be changed."))
-		if changed:
-			if not (my_members & collectors):
-				frappe.throw(_("Only the assigned technician or driver can change the collections."))
+				if old.payment_entry and frappe.db.get_value("Payment Entry", old.payment_entry, "docstatus") == 1:
+					frappe.throw(_("This collection is already approved and cannot be changed."))
+				if old.journal_entry and frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus") == 1:
+					frappe.throw(_("This collection is already approved and cannot be changed."))
+		if changed and not (my_employees & collectors):
+			frappe.throw(_("Only the assigned technician or driver can change the collections."))
+
+	def validate_execution_quantities(self):
+		"""Execution rows name an assigned Employee and snapshot the slot."""
+		assigned = {row.employee: row.role for row in team_assignments(self)}
+		seen = set()
+		for row in self.get("execution_quantities") or []:
+			if not row.employee or row.employee not in assigned:
+				frappe.throw(_("Execution quantities must name an employee assigned to this work order."))
+			if row.employee in seen:
+				frappe.throw(_("Each employee can have only one execution quantity row."))
+			seen.add(row.employee)
+			row.role = assigned[row.employee]
+			if int(row.qty or 0) <= 0:
+				frappe.throw(_("Enter a positive execution quantity."))
 
 	def on_update(self):
 		self.sync_collection_payment_entries()
-		self.create_close_draft_entries()
 		self.create_finish_work_vouchers()
 		# Before auto-assign: the team-add on an Open order is not a
 		# reassignment yet (the assignment notification fires when the
@@ -245,9 +227,9 @@ class InstallationWorkOrder(Document):
 		an Open order notifies nobody yet — the assignment itself is
 		the event."""
 		previous = self.get_doc_before_save()
-		prev_members = team_member_ids(previous) if previous else set()
+		prev_members = team_employee_ids(previous) if previous else set()
 		prev_status = previous.get("status") if previous else None
-		new_members = team_member_ids(self)
+		new_members = team_employee_ids(self)
 		if self.status == "Assigned" and prev_status != "Assigned":
 			targets = new_members
 			subject = _("New work order assigned to you: {0}").format(self.name)
@@ -263,16 +245,16 @@ class InstallationWorkOrder(Document):
 		if not targets:
 			return
 		from installations.installations.api.technician_notifications import (
-			notify_members,
+			notify_employees,
 		)
 
-		notify_members(targets, subject, self.name, exclude_user=frappe.session.user)
+		notify_employees(targets, subject, self.name, exclude_user=frappe.session.user)
 		# FCM push to the same crew (Osama, 2026-12-02): best-effort,
 		# never blocks the notification or the save.
 		try:
-			from installations.installations.api.fcm_push import push_to_members
+			from installations.installations.api.fcm_push import push_to_employees
 
-			push_to_members(
+			push_to_employees(
 				targets,
 				title,
 				subject,
@@ -318,7 +300,7 @@ class InstallationWorkOrder(Document):
 			exclude_user=frappe.session.user,
 		)
 		# FCM push to the same managers (Osama, 2026-12-02): a
-		# manager with no Team Member row or no token is skipped
+		# manager with no Employee row or no token is skipped
 		# silently; a failure never blocks the notification.
 		try:
 			from installations.installations.api.fcm_push import push_to_users
@@ -351,14 +333,12 @@ class InstallationWorkOrder(Document):
 		apply_workflow(self, "Assign")
 
 	def create_finish_work_vouchers(self):
-		"""When the technician presses Finish Work (the transition to
-		Done - Pending Approval), create the voucher for each
-		collections row that has none yet (Osama, 2026-11-30): a
-		SUBMITTED custody Journal Entry for cash (the money moves at
-		once — "مرحلة مش مسودة"), a DRAFT receipt Payment Entry for
-		Insta / Wallet for Accounts to review. A failure is logged,
-		never blocks the finish — see create_finish_work_vouchers()
-		in api/collection_payments.py."""
+		"""Create collection vouchers on the Finish Work transition.
+
+		Cash posts at once as a submitted Journal Entry; non-cash remains
+		a draft Payment Entry for Accounts. Missing account/mode setup
+		blocks the finish in validate() before this runs.
+		"""
 		if self.status != "Done - Pending Approval":
 			return
 		previous = self.get_doc_before_save()
@@ -369,53 +349,6 @@ class InstallationWorkOrder(Document):
 		)
 
 		_create_finish_work_vouchers(self)
-
-	def create_close_draft_entries(self):
-		"""When the order closes, make a draft receipt Payment Entry
-		directly for any collection that does not have one yet (Osama,
-		2026-11-30). The approval/close is not linked to the money:
-		the draft goes from the customer to the collector's custody
-		account, and Accounts reviews and submits it afterwards.
-
-		Only runs on the transition TO Closed. Direct Collections
-		rows already get their draft voucher from
-		sync_collection_payment_entries; this covers the Field
-		Receipt rows (mirrored in the tab), which settle through the
-		receipt and otherwise have no voucher until the cashier
-		settles them by hand. A receipt that already has a voucher,
-		or a non-cash receipt with no configured default account,
-		is left alone (the failure is logged, never blocks the
-		close).
-		"""
-		if self.status != "Closed":
-			return
-		previous = self.get_doc_before_save()
-		if previous and previous.get("status") == "Closed":
-			return
-		from installations.installations.doctype.installation_field_receipt.installation_field_receipt import (
-			settle_receipt,
-		)
-
-		for receipt in frappe.get_all(
-			"Installation Field Receipt",
-			filters={"work_order": self.name, "docstatus": 0},
-			fields=["name", "payment_entry"],
-		):
-			if receipt.get("payment_entry"):
-				continue
-			try:
-				settle_receipt(receipt.name)
-			except Exception:
-				# The close must not be blocked by a money problem
-				# (e.g. a cheque mode with no default account) —
-				# Accounts sees the error and creates the voucher
-				# by hand from the receipt.
-				frappe.log_error(
-					"Close draft entry failed for receipt {0} on {1}".format(
-						receipt.name, self.name
-					),
-					"Installation Work Order close draft entry",
-				)
 
 	def sync_collection_payment_entries(self):
 		"""Keep the collections rows and their vouchers in step after
@@ -445,8 +378,6 @@ class InstallationWorkOrder(Document):
 		current_names = {row.name for row in self.get("collections") or []}
 		# Deleted rows: drop their draft voucher (a submitted one is
 		# blocked by validate_collections, so it can never reach here).
-		# A deleted mirrored row also drops its draft Field Receipt,
-		# so the receipt and the tab stay in step.
 		for name, old in old_rows.items():
 			if name not in current_names:
 				if old.payment_entry:
@@ -457,16 +388,7 @@ class InstallationWorkOrder(Document):
 					je_status = frappe.db.get_value("Journal Entry", old.journal_entry, "docstatus")
 					if je_status == 0:
 						frappe.delete_doc("Journal Entry", old.journal_entry, ignore_permissions=True)
-				if old.field_receipt:
-					fr_status = frappe.db.get_value("Installation Field Receipt", old.field_receipt, "docstatus")
-					if fr_status == 0:
-						frappe.delete_doc("Installation Field Receipt", old.field_receipt, ignore_permissions=True)
 		for row in self.get("collections") or []:
-			# A row mirrored from a Field Receipt settles through the
-			# receipt itself — it must not get a second
-			# voucher here.
-			if row.field_receipt:
-				continue
 			old = old_rows.get(row.name)
 			if not old:
 				continue
@@ -482,16 +404,9 @@ class InstallationWorkOrder(Document):
 
 		- A submitted Sales Invoice must exist for the Work Order, unless
 		  a manager explicitly ticked Close Without Invoice.
-		- The money is NOT a close gate (Osama, 2026-11-30): the
-		  approval/close is not linked to the money being supplied.
-		  When the order closes, a draft receipt Payment Entry is
-		  created directly for any unsettled collection (see
-		  create_close_draft_entries, called from on_update) — from
-		  the customer to the collector's custody account — and
-		  Accounts reviews and submits it afterwards. So a draft
-		  Field Receipt, a Collections row whose voucher is still a
-		  draft, or cash not yet deposited to the main treasury does
-		  NOT block closing.
+		- The money is NOT a close gate: approval/close is not linked
+		  to Accounts submitting a non-cash draft or to cash being
+		  deposited after Finish Work.
 		"""
 		if not self.get("close_without_invoice"):
 			has_invoice = frappe.db.exists(
@@ -636,27 +551,24 @@ class InstallationWorkOrder(Document):
 				for row in (self.get("team") or [])
 				if row.technician
 			]
-			for member in technicians:
+			for employee in technicians:
 				self.append(
 					"execution_quantities",
 					{
-						"team_member": member,
+						"employee": employee,
 						"role": "Technician",
 						"qty": int(count or 1),
 					},
 				)
 
-	def set_team_member_names(self):
-		# Show each team member by name, not by code. fetch_from covers
-		# the form; this guarantees the stored value on every save.
+	def set_team_employee_names(self):
+		# Show each assigned Employee by name, not by code.
 		for row in self.get("team") or []:
 			for field, _role in TEAM_COLUMNS:
-				member = row.get(field)
-				if not member:
+				employee = row.get(field)
+				if not employee:
 					continue
-				name = frappe.db.get_value(
-					"Installation Team Member", member, "member_name"
-				)
+				name = frappe.db.get_value("Employee", employee, "employee_name")
 				if name:
 					row.set(field + "_name", name)
 
@@ -664,6 +576,7 @@ class InstallationWorkOrder(Document):
 		from installations.installations.api.schedule_access import _is_manager
 
 		previous = self.get_doc_before_save()
+
 		def assignments(doc):
 			if not doc:
 				return []
@@ -672,71 +585,42 @@ class InstallationWorkOrder(Document):
 				for row in doc.get("team", [])
 			]
 
-		# Once the work is finished (Done - Pending Approval or
-		# Closed) the executing team is fixed — not even a supervisor
-		# may change who did the work (Osama, 2026-11-30).
 		if self.status in ("Done - Pending Approval", "Closed") and assignments(self) != assignments(previous):
 			frappe.throw(_("The team cannot be changed after the work is finished."))
 		if _is_manager(frappe.session.user):
 			return
-
 		if assignments(self) != assignments(previous):
 			frappe.throw(_("Only installation supervisors can change the assigned team."), frappe.PermissionError)
 
 	def validate_team(self):
-		"""The crew is one or more rows, each with three columns:
-		Technician, Driver, Assistant — so a Work Order can carry more
-		than one Technician, Driver or Assistant when the job needs it.
-		Any one person on any row is enough — picking a technician does
-		not require a driver or an assistant, and vice versa. An order
-		fresh from a Sales Order has no crew yet (status Open), so an
-		empty team is allowed while the order is still Open. But an order
-		cannot move forward (Assigned / In Progress / ...) with nobody
-		on the team.
-		"""
+		"""Validate Employee assignment by fixed designation and company."""
+		from installations.installations.api.employee_assignment import (
+			validate_assignment_employee,
+		)
+
 		rows = [
 			row
 			for row in (self.get("team") or [])
 			if row.get("technician") or row.get("driver") or row.get("assistant")
 		]
-		# Drop rows that are entirely empty.
 		self.set("team", rows)
-		# Each person may appear only once on the team, and only in the
-		# column matching their own role. This is the backstop for the
-		# form pickers, which filter by role and hide members already
-		# picked — a value typed in directly bypasses the pickers.
 		seen = {}
 		for row in rows:
 			for field, role in TEAM_COLUMNS:
-				member = row.get(field)
-				if not member:
+				employee = row.get(field)
+				if not employee:
 					continue
-				label = (
-					row.get(field + "_name")
-					or frappe.db.get_value(
-						"Installation Team Member", member, "member_name"
-					)
-					or member
-				)
-				if member in seen:
+				label = row.get(field + "_name") or employee
+				if employee in seen:
 					frappe.throw(
-						_(
-							"Team member {0} is already on this work order's team. Each person can only be added once."
-						).format(label),
-					title=_("Duplicate team member"),
-				)
-				seen[member] = role
-				member_role = frappe.db.get_value(
-					"Installation Team Member", member, "role"
-				)
-				if member_role and member_role != role:
-					frappe.throw(
-						_("The {0} column accepts only members whose role is {0}.").format(_(role)),
-						title=_("Wrong role"),
+						_("Employee {0} is already on this work order's team. Each person can only be added once.").format(label),
+						title=_("Duplicate employee"),
 					)
+				seen[employee] = role
+				validate_assignment_employee(employee, field, self.company)
 		if not rows and self.get("status") not in (None, "Open", "Cancelled"):
 			frappe.throw(
-				_("Assign a team member to the team before moving the work order forward."),
+				_("Assign an employee to the team before moving the work order forward."),
 				title=_("Team required"),
 			)
 

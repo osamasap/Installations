@@ -4,10 +4,10 @@
 // an Employee is chosen on a Receive entry.
 //
 // Why: the custody account (Company.custom_default_technician_
-// custody_account) is a Receivable-type account, so the standard
+// collections_account) is a Receivable-type account, so the standard
 // picker hides it exactly where it is needed most — a Receive entry
 // with an Employee party (depositing a technician's collected cash
-// into the treasury), whose Paid From filter only allows Payable
+// to Accounts), whose Paid From filter only allows Payable
 // accounts (the Employee party account type). The server already
 // accepts the custody account there (validate_party_details exempts
 // Employee), so only the picker needs widening. The account itself
@@ -65,7 +65,7 @@ async function installations_autofill_custody_paid_from(frm, force) {
 	}
 
 	const r = await frappe.call({
-		method: "installations.installations.api.collection_payments.get_technician_custody_account",
+		method: "installations.installations.api.collection_payments.get_technicians_collections_account",
 		args: { company: company },
 	});
 	const account = r.message && r.message.account;
