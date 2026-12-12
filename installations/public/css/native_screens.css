@@ -75,3 +75,12 @@
   .inst-native .inst-chart-track { grid-column:1 / -1; order:3; }
   .inst-native .inst-calendar { grid-template-columns:1fr; }
 }
+.inst-native .inst-chart-columns { display:flex; align-items:end; gap:28px; min-height:300px; padding:18px 24px 0; overflow-x:auto; }
+.inst-native .inst-chart-column { display:flex; flex-direction:column; align-items:center; justify-content:end; min-width:92px; height:300px; text-align:center; }
+.inst-native .inst-chart-column-bar { width:72px; min-height:4px; border-radius:8px 8px 0 0; background:var(--blue-500, #2490ef); }
+.inst-native .inst-chart-column-bar.role-driver { background:var(--green-500, #28a745); }
+.inst-native .inst-chart-column-bar.role-assistant { background:var(--orange-500, #f59e0b); }
+.inst-native .inst-chart-value { font-weight:700; margin-bottom:6px; }
+.inst-native .inst-chart-label { margin-top:9px; font-weight:600; }
+.inst-native .inst-report-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; }
+@media (max-width: 800px) { .inst-native .inst-report-grid { grid-template-columns:1fr; } }

@@ -721,3 +721,481 @@ def reschedule_work_order(work_order, scheduled_date, start_time, end_time, allo
     doc.scheduled_end_time = end + ":00"
     doc.save()
     return {"ok": True, "conflicts": conflicts}
+
+
+DONE_STATUSES = ("Done - Pending Approval", "Closed")
+
+
+def _require_report_manager():
+    if not _is_manager():
+        frappe.throw(
+            _("Only installation managers can view these reports."),
+            frappe.PermissionError,
+        )
+
+
+def _report_dates(from_date, to_date):
+    from_date = _parse_date(from_date)
+    to_date = _parse_date(to_date)
+    if from_date and to_date and from_date > to_date:
+        frappe.throw(_("From date must be before or equal to To date."))
+    return from_date, to_date
+
+
+def _finished_orders(from_date, to_date):
+    rows = frappe.get_all(
+        "Installation Work Order",
+        filters={"status": ["in", list(DONE_STATUSES)]},
+        fields=[
+            "name", "status", "scheduled_date", "installation_job_type",
+            "customer", "sales_order", "service_item", "execution_date",
+        ],
+        order_by="scheduled_date asc, name asc",
+    )
+    result = []
+    for row in rows:
+        scheduled = getdate(row.scheduled_date) if row.scheduled_date else None
+        if _in_range(scheduled, from_date, to_date):
+            row.scheduled_date = str(scheduled) if scheduled else None
+            result.append(row)
+    return result
+
+
+def _person_key(person):
+    return person.get("employee") or person.get("legacy_member")
+
+
+def _pivot(people_counts, columns, people_meta):
+    rows = []
+    totals = {column: 0 for column in columns}
+    grand = 0
+    for (person_id, role), counts in people_counts.items():
+        total = sum(counts.get(column, 0) for column in columns)
+        meta = people_meta.get(person_id, {})
+        rows.append(
+            {
+                "employee": meta.get("employee"),
+                "legacy_member": meta.get("legacy_member"),
+                "member": person_id,
+                "member_name": meta.get("employee_name") or person_id,
+                "employee_name": meta.get("employee_name") or person_id,
+                "role": role,
+                "designation": meta.get("designation"),
+                "counts": {column: counts.get(column, 0) for column in columns},
+                "total": total,
+                "commission": 0,
+            }
+        )
+        for column in columns:
+            totals[column] += counts.get(column, 0)
+        grand += total
+    rows.sort(key=lambda row: (-row["total"], row["employee_name"] or ""))
+    totals["total"] = grand
+    totals["commission"] = 0
+    return {"columns": columns, "rows": rows, "totals": totals, "currency": _company_currency()}
+
+
+def _bundle_types(work_order):
+    return frappe.get_all(
+        "Installation Bundle Component",
+        filters={"parent": work_order, "parenttype": "Installation Work Order"},
+        pluck="bundle_item",
+        distinct=True,
+    )
+
+
+@frappe.whitelist()
+def get_reports_hub():
+    _require_report_manager()
+    orders = _finished_orders(None, None)
+    assignments = assignments_for_orders([row.name for row in orders])
+    totals = {}
+    meta = {}
+    for order in orders:
+        types = [value for value in _bundle_types(order.name) if value]
+        if not types:
+            continue
+        people = {}
+        for person in assignments.get(order.name, []):
+            people[_person_key(person)] = person
+        for bundle_type in types:
+            for person_id, person in people.items():
+                totals[person_id] = totals.get(person_id, 0) + 1
+                meta[person_id] = person
+    rows = [
+        {
+            "employee": meta[person_id].get("employee"),
+            "legacy_member": meta[person_id].get("legacy_member"),
+            "member": person_id,
+            "member_name": meta[person_id]["employee_name"],
+            "employee_name": meta[person_id]["employee_name"],
+            "role": meta[person_id]["role"],
+            "designation": meta[person_id].get("designation"),
+            "total": total,
+        }
+        for person_id, total in totals.items()
+    ]
+    rows.sort(key=lambda row: (-row["total"], row["employee_name"] or ""))
+    return {"rows": rows, "total": sum(totals.values()), "currency": _company_currency()}
+
+
+@frappe.whitelist()
+def get_bundles_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    orders = _finished_orders(from_date, to_date)
+    assignments = assignments_for_orders([row.name for row in orders])
+    people = {}
+    meta = {}
+    columns = set()
+    for order in orders:
+        types = [value for value in _bundle_types(order.name) if value]
+        persons = [p for p in assignments.get(order.name, []) if p["role"] in ("Technician", "Driver")]
+        for bundle_type in types:
+            columns.add(bundle_type)
+            for person in persons:
+                person_id = _person_key(person)
+                meta[person_id] = person
+                bucket = people.setdefault((person_id, person["role"]), {})
+                bucket[bundle_type] = bucket.get(bundle_type, 0) + 1
+    return _pivot(people, sorted(columns), meta)
+
+
+@frappe.whitelist()
+def get_maintenance_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    orders = _finished_orders(from_date, to_date)
+    assignments = assignments_for_orders([row.name for row in orders])
+    people = {}
+    meta = {}
+    columns = set()
+    for order in orders:
+        pairs = set()
+        if order.installation_job_type == "External Maintenance" and order.service_item:
+            pairs.add(order.service_item)
+        pairs.update(
+            value
+            for value in frappe.get_all(
+                "Installation Additional Service",
+                filters={"parent": order.name, "parenttype": "Installation Work Order"},
+                pluck="service_item",
+                distinct=True,
+            )
+            if value
+        )
+        persons = [p for p in assignments.get(order.name, []) if p["role"] in ("Technician", "Driver")]
+        for service in pairs:
+            columns.add(service)
+            for person in persons:
+                person_id = _person_key(person)
+                meta[person_id] = person
+                bucket = people.setdefault((person_id, person["role"]), {})
+                bucket[service] = bucket.get(service, 0) + 1
+    return _pivot(people, sorted(columns), meta)
+
+
+@frappe.whitelist()
+def get_collections_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    orders = _finished_orders(from_date, to_date)
+    order_names = {row.name for row in orders}
+    assignments = assignments_for_orders(list(order_names))
+    from installations.installations.api.visit_summary import visit_summary
+
+    amount_to_collect = 0
+    for order in orders:
+        try:
+            due = visit_summary(frappe.get_doc("Installation Work Order", order.name)).get("amount_to_collect")
+        except Exception:
+            due = None
+        if due is not None:
+            amount_to_collect += flt(due)
+
+    fields = ["parent", "collector", "amount", "mode_of_payment"]
+    if frappe.get_meta("Installation Work Order Collection").has_field("collector_employee"):
+        fields.append("collector_employee")
+    rows = frappe.get_all(
+        "Installation Work Order Collection",
+        filters={"parent": ["in", list(order_names)]} if order_names else {"parent": ["=", ""]},
+        fields=fields,
+    )
+    legacy_ids = {row.collector for row in rows if row.collector}
+    legacy_map = _legacy_member_map(legacy_ids)
+    employee_ids = {
+        row.get("collector_employee") or (legacy_map.get(row.collector) or {}).get("employee")
+        for row in rows
+    }
+    employees = _employee_map(employee_ids)
+    modes = set()
+    people = {}
+    meta = {}
+    total_by_mode = {}
+    total_received = 0
+    for row in rows:
+        legacy = legacy_map.get(row.collector)
+        employee_id = row.get("collector_employee") or (legacy.get("employee") if legacy else None)
+        person_id = employee_id or row.collector
+        if not person_id:
+            continue
+        assigned = next(
+            (
+                person
+                for person in assignments.get(row.parent, [])
+                if _person_key(person) == person_id or person.get("legacy_member") == row.collector
+            ),
+            None,
+        )
+        employee = employees.get(employee_id)
+        role = assigned["role"] if assigned else (legacy.role if legacy else "")
+        meta[person_id] = {
+            "employee": employee_id,
+            "legacy_member": row.collector,
+            "employee_name": (
+                employee.employee_name if employee else (legacy.member_name if legacy else person_id)
+            ),
+            "designation": employee.designation if employee else (assigned or {}).get("designation"),
+        }
+        amount = flt(row.amount)
+        mode = row.mode_of_payment or ""
+        modes.add(mode)
+        bucket = people.setdefault((person_id, role), {"by_mode": {}, "total": 0})
+        bucket["by_mode"][mode] = bucket["by_mode"].get(mode, 0) + amount
+        bucket["total"] += amount
+        total_by_mode[mode] = total_by_mode.get(mode, 0) + amount
+        total_received += amount
+    result_rows = []
+    for (person_id, role), bucket in people.items():
+        result_rows.append(
+            {
+                "employee": meta[person_id].get("employee"),
+                "legacy_member": meta[person_id].get("legacy_member"),
+                "member": person_id,
+                "member_name": meta[person_id]["employee_name"],
+                "employee_name": meta[person_id]["employee_name"],
+                "role": role,
+                "designation": meta[person_id].get("designation"),
+                "by_mode": {mode: bucket["by_mode"].get(mode, 0) for mode in sorted(modes)},
+                "total": bucket["total"],
+            }
+        )
+    result_rows.sort(key=lambda row: (-row["total"], row["employee_name"] or ""))
+    return {
+        "modes": sorted(modes),
+        "rows": result_rows,
+        "totals": {
+            "by_mode": {mode: total_by_mode.get(mode, 0) for mode in sorted(modes)},
+            "total": total_received,
+        },
+        "summary": {"amount_to_collect": amount_to_collect, "amount_received": total_received},
+        "currency": _company_currency(),
+        "orders_in_range": len(order_names),
+    }
+
+
+@frappe.whitelist()
+def get_status_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    rows = frappe.get_all(
+        "Installation Work Order",
+        fields=["name", "status", "scheduled_date", "customer"],
+        order_by="scheduled_date asc, name asc",
+    )
+    counts = {status: 0 for status in ALL_STATUSES}
+    overdue_rows = []
+    today = getdate()
+    for row in rows:
+        scheduled = getdate(row.scheduled_date) if row.scheduled_date else None
+        if not _in_range(scheduled, from_date, to_date):
+            continue
+        if row.status in counts:
+            counts[row.status] += 1
+        if scheduled and scheduled < today and row.status not in ("Closed", "Cancelled"):
+            overdue_rows.append((row, scheduled))
+    assignments = assignments_for_orders([row.name for row, _scheduled in overdue_rows])
+    overdue = [
+        {
+            "work_order": row.name,
+            "status": row.status,
+            "scheduled_date": str(scheduled),
+            "days_overdue": (today - scheduled).days,
+            "customer": row.customer or "",
+            "team": ", ".join(p["employee_name"] for p in assignments.get(row.name, [])),
+        }
+        for row, scheduled in overdue_rows
+    ]
+    overdue.sort(key=lambda row: -row["days_overdue"])
+    return {
+        "counts": counts,
+        "total": sum(counts.values()),
+        "overdue": overdue,
+        "overdue_count": len(overdue),
+        "today": str(today),
+    }
+
+
+@frappe.whitelist()
+def get_revenue_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    invoice_rows = frappe.db.sql(
+        """
+        SELECT customer, SUM(grand_total) AS total
+        FROM `tabSales Invoice`
+        WHERE docstatus=1 AND is_return=0
+          AND (%s IS NULL OR posting_date >= %s)
+          AND (%s IS NULL OR posting_date <= %s)
+        GROUP BY customer
+        """,
+        (from_date, from_date, to_date, to_date),
+        as_dict=True,
+    )
+    invoiced = {row.customer or "": flt(row.total) for row in invoice_rows}
+    collection_rows = frappe.db.sql(
+        """
+        SELECT wo.customer, wo.scheduled_date, c.amount
+        FROM `tabInstallation Work Order Collection` c
+        JOIN `tabInstallation Work Order` wo ON wo.name=c.parent
+        """,
+        as_dict=True,
+    )
+    collected = {}
+    for row in collection_rows:
+        scheduled = getdate(row.scheduled_date) if row.scheduled_date else None
+        if _in_range(scheduled, from_date, to_date):
+            collected[row.customer or ""] = collected.get(row.customer or "", 0) + flt(row.amount)
+    customers = sorted(set(invoiced) | set(collected))
+    by_customer = [
+        {
+            "customer": customer,
+            "invoiced": invoiced.get(customer, 0),
+            "collected": collected.get(customer, 0),
+            "outstanding": invoiced.get(customer, 0) - collected.get(customer, 0),
+        }
+        for customer in customers
+    ]
+    by_customer.sort(key=lambda row: -row["invoiced"])
+    invoiced_total = sum(invoiced.values())
+    collected_total = sum(collected.values())
+    return {
+        "by_customer": by_customer,
+        "totals": {
+            "invoiced": invoiced_total,
+            "collected": collected_total,
+            "outstanding": invoiced_total - collected_total,
+        },
+        "currency": _company_currency(),
+    }
+
+
+def _completion_date(order):
+    if order.execution_date:
+        return getdate(order.execution_date)
+    versions = frappe.get_all(
+        "Version",
+        filters={"ref_doctype": "Installation Work Order", "docname": order.name},
+        fields=["creation", "data"],
+        order_by="creation asc",
+    )
+    for version in versions:
+        try:
+            data = json.loads(version.data or "{}")
+        except Exception:
+            continue
+        for change in data.get("changed") or []:
+            if len(change) >= 3 and change[0] == "status" and change[2] == "Done - Pending Approval":
+                return getdate(version.creation)
+    return None
+
+
+@frappe.whitelist()
+def get_performance_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    orders = _finished_orders(from_date, to_date)
+    assignments = assignments_for_orders([row.name for row in orders])
+    people = {}
+    meta = {}
+    for order in orders:
+        scheduled = getdate(order.scheduled_date) if order.scheduled_date else None
+        completed = _completion_date(order)
+        on_time = completed <= scheduled if completed and scheduled else None
+        delta = (completed - scheduled).days if completed and scheduled else None
+        for person in assignments.get(order.name, []):
+            if person["role"] not in ("Technician", "Driver"):
+                continue
+            person_id = _person_key(person)
+            meta[person_id] = person
+            bucket = people.setdefault(
+                (person_id, person["role"]),
+                {"completed": 0, "on_time": 0, "with_dates": 0, "delta_sum": 0, "delta_n": 0},
+            )
+            bucket["completed"] += 1
+            if on_time is not None:
+                bucket["with_dates"] += 1
+                bucket["on_time"] += 1 if on_time else 0
+                bucket["delta_sum"] += delta
+                bucket["delta_n"] += 1
+    rows = []
+    for (person_id, role), bucket in people.items():
+        rows.append(
+            {
+                "employee": meta[person_id].get("employee"),
+                "legacy_member": meta[person_id].get("legacy_member"),
+                "member": person_id,
+                "member_name": meta[person_id]["employee_name"],
+                "employee_name": meta[person_id]["employee_name"],
+                "role": role,
+                "designation": meta[person_id].get("designation"),
+                "completed": bucket["completed"],
+                "on_time_rate": round(100.0 * bucket["on_time"] / bucket["with_dates"], 1) if bucket["with_dates"] else None,
+                "on_time_count": bucket["on_time"],
+                "with_dates": bucket["with_dates"],
+                "avg_completion_days": round(bucket["delta_sum"] / bucket["delta_n"], 1) if bucket["delta_n"] else None,
+            }
+        )
+    rows.sort(key=lambda row: (-row["completed"], row["employee_name"] or ""))
+    return {"rows": rows, "currency": _company_currency()}
+
+
+@frappe.whitelist()
+def get_services_report(from_date=None, to_date=None):
+    _require_report_manager()
+    from_date, to_date = _report_dates(from_date, to_date)
+    orders = _finished_orders(from_date, to_date)
+    order_names = {row.name for row in orders}
+    rows = frappe.get_all(
+        "Installation Additional Service",
+        filters={"parent": ["in", list(order_names)]} if order_names else {"parent": ["=", ""]},
+        fields=["parent", "service_item", "qty", "line_amount", "customer_approved"],
+    )
+    by_service = {}
+    for row in rows:
+        service = row.service_item or ""
+        bucket = by_service.setdefault(service, {"count": 0, "total_amount": 0, "approved": 0, "qty": 0})
+        bucket["count"] += 1
+        bucket["total_amount"] += flt(row.line_amount)
+        bucket["qty"] += flt(row.qty)
+        bucket["approved"] += 1 if row.customer_approved else 0
+    result = [
+        {
+            "service_item": service,
+            "count": bucket["count"],
+            "qty": bucket["qty"],
+            "total_amount": bucket["total_amount"],
+            "approved": bucket["approved"],
+            "approval_rate": round(100.0 * bucket["approved"] / bucket["count"], 1) if bucket["count"] else None,
+        }
+        for service, bucket in by_service.items()
+    ]
+    result.sort(key=lambda row: (-row["count"], row["service_item"] or ""))
+    return {
+        "rows": result,
+        "totals": {
+            "count": sum(row["count"] for row in result),
+            "total_amount": sum(row["total_amount"] for row in result),
+        },
+        "currency": _company_currency(),
+    }
