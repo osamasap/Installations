@@ -112,9 +112,9 @@
 		}
 	}
 
-	function go_to_schedule() {
+	function go_to_supervisor_home() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/desk/installations/installation-native-schedule";
+		window.location.href = "/desk/installations/installation-native-work-orders";
 	}
 
 	function inject_css() {
@@ -404,7 +404,7 @@
 			document.body.classList.add("supervisor-locked");
 			add_logout_button();
 			if (!is_allowed_supervisor_path(window.location.pathname)) {
-				go_to_schedule();
+				go_to_supervisor_home();
 			}
 		}
 	}
@@ -419,7 +419,7 @@
 					if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
 						go_to_work_orders();
 					} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
-						go_to_schedule();
+						go_to_supervisor_home();
 					}
 				}, 50);
 				return result;
@@ -432,7 +432,7 @@
 				if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
 					go_to_work_orders();
 				} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
-					go_to_schedule();
+					go_to_supervisor_home();
 				}
 			}, 50);
 		});

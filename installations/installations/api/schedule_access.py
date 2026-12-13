@@ -455,7 +455,7 @@ def technician_desk_guard():
         if _is_own_user_form(req_path, user):
             return
         if not _is_allowed_supervisor_path(req_path):
-            raise _DeskRedirect("/desk/installations/installation-native-schedule")
+            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
 
 
 class _DeskRedirect(HTTPException):
@@ -483,7 +483,7 @@ def root_home_redirect(path):
         return resolve_path(path)
     if user != "Guest" and _is_installations_supervisor(user):
         if not _is_allowed_supervisor_path(path):
-            frappe.redirect("/desk/installations/installation-native-schedule")
+            frappe.redirect("/desk/installations/installation-native-work-orders")
         return resolve_path(path)
     if path.strip("/ ") in ("", "index") and user != "Guest":
         home = get_home_page()
@@ -499,10 +499,9 @@ def technician_home_page(user):
     if "Installation Technician" in roles and not _is_manager(user):
         return "/desk/installations/installation-native-work-orders"
     if "Installation Manager" in roles and "System Manager" not in roles:
-        # The Schedule is the module landing screen for managers and
-        # supervisors; pure technicians land on their Work Orders list
-        # because the Schedule is manager/supervisor only.
-        return "/desk/installations/installation-native-schedule"
+        # Work Orders is the module landing screen for managers and
+        # supervisors, ahead of Schedule in the sidebar.
+        return "/desk/installations/installation-native-work-orders"
     return None
 
 

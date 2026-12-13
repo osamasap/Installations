@@ -5,11 +5,11 @@ orders for companies that sell, deliver, install, and maintain equipment.
 
 The app provides four native Desk areas only:
 
-- **Schedule** — the module landing screen: online OpenStreetMap map
-  (Cairo–Giza by default, framed slightly wider than the displayed work
-  orders), calendar, grid, team timeline, and resource Gantt.
-- **Work Orders** — list and detail, team assignment, execution,
-  collections, approval, invoicing, and closing.
+- **Work Orders** — the module landing screen: list and detail, team
+  assignment, execution, collections, approval, invoicing, and closing.
+- **Schedule** — online OpenStreetMap map (Cairo–Giza by default, framed
+  slightly wider than the displayed work orders), calendar, grid, team
+  timeline, and resource Gantt, with Day/Month/Date Range filters.
 - **Reports** — hub plus bundles, maintenance, collections, status,
   revenue, performance, and additional-services reports.
 - **Dashboard** — work-order cards and charts.

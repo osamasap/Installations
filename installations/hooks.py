@@ -255,7 +255,8 @@ doc_events = {
 # Fixtures
 # ---------
 # No Workspace fixture: the module has no workspace landing page; the
-# Installation Schedule is the landing screen (first sidebar item).
+# Work Orders is the landing screen (first sidebar item), followed
+# by Schedule, Reports and Dashboard.
 fixtures = [
 	{"dt": "Workflow", "filters": [["document_type", "=", "Installation Work Order"]]},
 	{"dt": "Workflow State", "filters": [["name", "in", ["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"]]]},

@@ -360,8 +360,24 @@ def _employee_filter_options():
         fields=["name", "employee_name", "designation", "company"],
         order_by="employee_name asc, name asc",
     )
+    role_by_company_designation = {}
+    mapping_fields = config.DESIGNATION_MAPPING_FIELDS
+    if all(frappe.db.has_column("Company", field) for field in mapping_fields.values()):
+        for company in frappe.get_all(
+            "Company", fields=["name"] + list(mapping_fields.values())
+        ):
+            for slot, field in mapping_fields.items():
+                designation = company.get(field)
+                if designation:
+                    role_by_company_designation.setdefault(
+                        (company.name, designation), []
+                    ).append(slot.title())
     for row in rows:
         row.employee_label = employee_label(row.employee_name, row.name)
+        row.roles = role_by_company_designation.get(
+            (row.company, row.designation), []
+        )
+        row.role = row.roles[0] if row.roles else ""
     return rows
 
 
@@ -503,6 +519,45 @@ def _coordinates(value):
     return {"lat": lat, "lng": lng}
 
 
+def _installation_counts(rows):
+    """Batch version of visit_summary.installation_count_for for schedule pins."""
+    names = [row.name for row in rows]
+    if not names:
+        return {}
+    bundle_items = {}
+    for row in frappe.get_all(
+        "Installation Bundle Component",
+        filters={"parenttype": "Installation Work Order", "parent": ["in", names]},
+        fields=["parent", "bundle_item"],
+    ):
+        if row.bundle_item:
+            bundle_items.setdefault(row.parent, set()).add(row.bundle_item)
+    sales_items = {}
+    for row in frappe.get_all(
+        "Installation Sales Item",
+        filters={"parenttype": "Installation Work Order", "parent": ["in", names]},
+        fields=["parent", "item_code", "qty"],
+    ):
+        sales_items.setdefault(row.parent, []).append(row)
+    counts = {}
+    for row in rows:
+        count = row.get("installation_count_override")
+        if not count:
+            lines = sales_items.get(row.name, [])
+            bundles = bundle_items.get(row.name, set())
+            count = sum(flt(line.qty) for line in lines if line.item_code in bundles)
+            if not count and row.get("service_item"):
+                count = sum(
+                    flt(line.qty)
+                    for line in lines
+                    if line.item_code == row.service_item
+                )
+            if not count and row.get("installation_job_type") == "External Installation":
+                count = 1
+        counts[row.name] = count or 0
+    return counts
+
+
 @frappe.whitelist()
 def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None):
     """Native schedule data for Map/Calendar/Grid/Timeline/Gantt.
@@ -515,26 +570,32 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
     to_date = _parse_date(to_date) or from_date
     if from_date > to_date:
         frappe.throw(_("From date must be before or equal to To date."))
-    if status and status not in ALL_STATUSES:
+    if status and status not in ALL_STATUSES and status != "active":
         frappe.throw(_("Unknown work order status."))
 
     rows = frappe.get_all(
         "Installation Work Order",
-        filters={"status": ["!=", "Cancelled"]},
+        filters={
+            "status": ["!=", "Cancelled"],
+            "scheduled_date": ["between", [from_date, to_date]],
+        },
         fields=[
             "name", "customer", "customer_address", "customer_phone",
             "service_item", "service_item_name", "installation_job_type",
             "notes", "status", "scheduled_date", "scheduled_start_time",
             "scheduled_end_time", "location", "creation", "sales_order",
+            "installation_count_override", "company",
         ],
         order_by="scheduled_date asc, scheduled_start_time asc, name asc",
     )
     events = []
     for row in rows:
-        day = getdate(row.scheduled_date) if row.scheduled_date else getdate(row.creation)
+        day = getdate(row.scheduled_date)
         if not (from_date <= day <= to_date):
             continue
-        if status and row.status != status:
+        if status == "active" and row.status in ("Closed", "Cancelled"):
+            continue
+        if status and status != "active" and row.status != status:
             continue
         row.scheduled_date = str(day)
         row.scheduled_start_time = _time_label(row.scheduled_start_time, "09:00")
@@ -543,6 +604,10 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
         row.pop("location", None)
         events.append(row)
 
+    installation_counts = _installation_counts(events)
+    for row in events:
+        row.installation_count = installation_counts.get(row.name, 0)
+        row.pop("installation_count_override", None)
     assignments = assignments_for_orders([row.name for row in events])
     query = (search or "").strip().lower()
     filtered = []
@@ -571,7 +636,7 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
         "unlocated": [row.name for row in filtered if not row.coordinates],
         "from_date": str(from_date),
         "to_date": str(to_date),
-        "can_reschedule": True,
+        "can_reschedule": _is_manager(),
         "map_default_center": config.map_default_center(),
         "context": get_native_context(),
     }
