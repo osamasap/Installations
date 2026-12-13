@@ -151,6 +151,29 @@
 		return null;
 	}
 
+	// Unlocated chip backstop (every role): intercept the click in
+	// the capture phase so even a stale Schedule page script still
+	// lands on the native list, never the standard DocType list.
+	// Names ride on the chip itself (data-unlocated-names).
+	if (!window.__inst_unlocated_chip_guard) {
+		window.__inst_unlocated_chip_guard = true;
+		document.addEventListener("click", function (event) {
+			var chip = event.target && event.target.closest
+				? event.target.closest("[data-unlocated]")
+				: null;
+			if (!chip) return;
+			event.preventDefault();
+			event.stopPropagation();
+			var names = (chip.getAttribute("data-unlocated-names") || "")
+				.split(",").filter(Boolean);
+			window.location.href =
+				"/desk/installations/installation-native-work-orders" +
+				(names.length
+					? "?names=" + names.map(encodeURIComponent).join(",")
+					: "");
+		}, true);
+	}
+
 	function redirect_standard_work_order_list() {
 		var target = legacy_route_target(window.location.pathname);
 		if (!target) return false;

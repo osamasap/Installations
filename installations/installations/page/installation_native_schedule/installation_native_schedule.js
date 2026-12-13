@@ -289,7 +289,7 @@ function render_schedule(page) {
 				</aside>
 				<div class="inst-schedule-map-stage">
 					<div class="inst-map" data-map></div>
-					${unlocated.length ? `<button type="button" class="inst-schedule-unlocated" data-unlocated title="${N.esc(__("Show work orders without a location"))}">${unlocated.length} ${N.esc(__("work order(s) without location"))}</button>` : ""}
+					${unlocated.length ? `<button type="button" class="inst-schedule-unlocated" data-unlocated data-unlocated-names="${N.esc(unlocated.map((event) => event.name).join(","))}" title="${N.esc(__("Show work orders without a location"))}">${unlocated.length} ${N.esc(__("work order(s) without location"))}</button>` : ""}
 					<div class="inst-schedule-map-sheet">
 						<ul data-map-sheet-list hidden>${events.map(map_list_item).join("")}</ul>
 						<button type="button" data-map-sheet-toggle aria-expanded="false">${events.length} ${N.esc(__("work order(s)"))} ▾</button>
