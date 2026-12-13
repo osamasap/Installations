@@ -15,7 +15,7 @@ frappe.pages["installation-native-reports"].on_page_show = function () {
 
 function render_reports(page) {
 	const N = window.InstallationsNative;
-	const root = $('<div class="inst-native"></div>').appendTo(page.main);
+	const root = $('<div class="inst-native inst-reports"></div>').appendTo(page.main);
 	const reports = {
 		status: { title: "Work Orders by Status", method: "get_status_report", group: "Operations", description: "Counts by status and overdue work orders" },
 		performance: { title: "Technician Performance", method: "get_performance_report", group: "Operations", description: "Completed work, on-time rate and average completion time per person" },
