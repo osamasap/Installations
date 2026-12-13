@@ -103,12 +103,26 @@ function render_schedule(page) {
 	}
 
 	async function reschedule(event, date, start, end) {
+		const facts = [
+			[__("Work Order"), event.name],
+			[__("Customer"), event.customer || "-"],
+			[__("Date"), date],
+			[__("Time"), `${start} - ${end}`],
+		];
+		const message =
+			`<p><strong>${N.esc(__("Reschedule this work order?"))}</strong></p><ul>` +
+			facts.map(([label, value]) => `<li><strong>${N.esc(label)}:</strong> ${N.esc(value)}</li>`).join("") +
+			"</ul>";
+		const confirmed = await new Promise((resolve) =>
+			frappe.confirm(message, () => resolve(true), () => resolve(false), "Confirm", "Cancel")
+		);
+		if (!confirmed) { load(); return; }
 		const args = { work_order: event.name, scheduled_date: date, start_time: start, end_time: end };
 		let response = await frappe.call({ method: `${N.api}.reschedule_work_order`, args });
 		if (response.message && !response.message.ok) {
 			const names = (response.message.conflicts || []).map((row) => row.work_order).join(", ");
-			const confirmed = await new Promise((resolve) => frappe.confirm(__("This overlaps {0}. Reschedule anyway?", [names]), () => resolve(true), () => resolve(false)));
-			if (!confirmed) { load(); return; }
+			const overlap_confirmed = await new Promise((resolve) => frappe.confirm(__("This overlaps {0}. Reschedule anyway?", [names]), () => resolve(true), () => resolve(false), "Confirm", "Cancel"));
+			if (!overlap_confirmed) { load(); return; }
 			response = await frappe.call({ method: `${N.api}.reschedule_work_order`, args: { ...args, allow_conflict: 1 } });
 		}
 		frappe.show_alert({ message: __("Work order rescheduled"), indicator: "green" });

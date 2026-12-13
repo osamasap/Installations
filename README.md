@@ -29,7 +29,9 @@ their approved Arabic master-data names). On the Company Installations
 tab the administrator maps which Designation represents the Technician,
 Driver, and Assistant team slots; assignment eligibility and collection
 rights follow that mapping (technicians and drivers collect, assistants
-and supervisors do not). Login and permissions use standard User roles.
+and supervisors do not). Collections can only be recorded or changed
+while a Work Order is In Progress — after Start Work and before Finish
+Work. Login and permissions use standard User roles.
 
 Accounting remains standard ERPNext. The app adds an **Installations tab**
 to Company holding the Consumer Customer Group, the three designation

@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Installation Work Order", {
 	refresh(frm) {
+		install_workflow_action_confirmations(frm);
 		configure_installation_job_type(frm);
 		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
 
@@ -18,72 +19,92 @@ frappe.ui.form.on("Installation Work Order", {
 		// needed. The Assign workflow transition itself still exists.
 		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Start Work"), () => {
-				apply_workflow_action(frm, "Start Work");
+				confirm_work_order_action(frm, "Start Work", () =>
+					apply_workflow_action(frm, "Start Work")
+				);
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "In Progress") {
 			frm.add_custom_button(__("Finish Work"), () => {
-				apply_workflow_action(frm, "Finish Work");
+				confirm_work_order_action(frm, "Finish Work", () =>
+					apply_workflow_action(frm, "Finish Work")
+				);
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor && !frm.doc.work_approved) {
 			frm.add_custom_button(__("Approve Work"), () => {
-				frm.set_value("work_approved", 1);
-				frm.save();
+				confirm_work_order_action(frm, "Approve Work", () => {
+					frm.set_value("work_approved", 1);
+					frm.save();
+				});
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor) {
-			frm.add_custom_button(__("Return Work"), async () => {
-				// apply_workflow reloads the document from the database,
-				// discarding unsaved changes, so the approval reset is
-				// saved first and the workflow action runs after it.
-				// Only save when the form is actually dirty: frm.save()
-				// with no changes never settles its promise (Frappe's
-				// save.js "No changes" path never calls the callback),
-				// so awaiting it here would hang the button forever
-				// and the workflow action would never run.
-				frm.set_value("work_approved", 0);
-				if (frm.is_dirty()) {
-					await frm.save();
-				}
-				apply_workflow_action(frm, "Return Work");
+			frm.add_custom_button(__("Return Work"), () => {
+				confirm_work_order_action(frm, "Return Work", async () => {
+					// apply_workflow reloads the document from the database,
+					// discarding unsaved changes, so the approval reset is
+					// saved first and the workflow action runs after it.
+					// Only save when the form is actually dirty: frm.save()
+					// with no changes never settles its promise (Frappe's
+					// save.js "No changes" path never calls the callback),
+					// so awaiting it here would hang the button forever
+					// and the workflow action would never run.
+					frm.set_value("work_approved", 0);
+					if (frm.is_dirty()) {
+						await frm.save();
+					}
+					apply_workflow_action(frm, "Return Work");
+				});
 			});
 		}
 		if (!frm.is_new() && frm.doc.status === "Done - Pending Approval" && supervisor && frm.doc.work_approved) {
 			frm.add_custom_button(__("Close"), () => {
-				apply_workflow_action(frm, "Close");
+				confirm_work_order_action(frm, "Close", () =>
+					apply_workflow_action(frm, "Close")
+				);
 			});
-			frm.add_custom_button(__("Close Without Invoice"), async () => {
-				// The flag lives in the Close tab, which is easy to miss,
-				// so this button ticks it and closes in one press (Osama,
-				// 2026-11-30). apply_workflow reloads the document from
-				// the database, discarding unsaved changes, so the flag
-				// is saved first and the workflow action runs after it.
-				// Only save when the form is actually dirty (see Return
-				// Work above): frm.save() with no changes never settles.
-				frm.set_value("close_without_invoice", 1);
-				if (frm.is_dirty()) {
-					await frm.save();
-				}
-				apply_workflow_action(frm, "Close");
+			frm.add_custom_button(__("Close Without Invoice"), () => {
+				confirm_work_order_action(frm, "Close Without Invoice", async () => {
+					// The flag lives in the Close tab, which is easy to miss,
+					// so this button ticks it and closes in one press (Osama,
+					// 2026-11-30). apply_workflow reloads the document from
+					// the database, discarding unsaved changes, so the flag
+					// is saved first and the workflow action runs after it.
+					// Only save when the form is actually dirty (see Return
+					// Work above): frm.save() with no changes never settles.
+					frm.set_value("close_without_invoice", 1);
+					if (frm.is_dirty()) {
+						await frm.save();
+					}
+					apply_workflow_action(frm, "Close");
+				});
 			});
 		}
 		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
-			frm.add_custom_button(__("Create Invoice Draft"), async () => {
-				if (frm.is_dirty()) await frm.save();
-				frappe.model.open_mapped_doc({
-					method: "installations.installations.api.billing.make_invoice",
-					source_name: frm.doc.name,
+			frm.add_custom_button(__("Create Invoice Draft"), () => {
+				confirm_work_order_action(frm, "Create Invoice Draft", async () => {
+					if (frm.is_dirty()) await frm.save();
+					frappe.model.open_mapped_doc({
+						method: "installations.installations.api.billing.make_invoice",
+						source_name: frm.doc.name,
+					});
 				});
 			});
 		}
 		if (!frm.is_new() && supervisor && ["Open", "Assigned", "In Progress"].includes(frm.doc.status)) {
 			frm.add_custom_button(__("Cancel Work Order"), () => {
-				frappe.confirm(__("Cancel this work order?"), () => apply_workflow_action(frm, "Cancel"));
+				confirm_work_order_action(frm, "Cancel", () =>
+					apply_workflow_action(frm, "Cancel")
+				);
 			});
 		}
 		if (!frm.is_new() && supervisor && frm.doc.status === "Closed") {
-			frm.add_custom_button(__("Reopen Work Order"), () => apply_workflow_action(frm, "Reopen"));
+			frm.add_custom_button(__("Reopen Work Order"), () => {
+				confirm_work_order_action(frm, "Reopen", () =>
+					apply_workflow_action(frm, "Reopen")
+				);
+			});
 		}
 		// All Work Orders opens the native list in the same tab.
 		frm.add_custom_button(__("All Work Orders"), () => {
@@ -140,6 +161,12 @@ frappe.ui.form.on("Installation Work Order", {
 	// the grid is refreshed once that resolves, otherwise the cell
 	// keeps showing the empty placeholder.
 	collections_add(frm, cdt, cdn) {
+		if (frm.doc.status !== "In Progress") {
+			frm.doc.collections = (frm.doc.collections || []).filter((row) => row.name !== cdn);
+			frm.refresh_field("collections");
+			frappe.msgprint(__("Collections can only be recorded or changed while the work order is In Progress. Start the work first, and record collections before Finish Work."));
+			return;
+		}
 		const current = (frm.doc.__onload && frm.doc.__onload.collection_options || {}).current_collector;
 		if (current) {
 			frappe.model.set_value(cdt, cdn, "collector", current).then(() => {
@@ -206,8 +233,9 @@ const TEAM_COLUMNS = [
 ];
 
 // Collections tab: only a Technician/Driver assigned to this Work Order
-// may add or change rows, and only while the order is open (not Closed
-// or Cancelled). Managers, accounts and everyone else see the grid
+// may add or change rows, and only while the order is In Progress
+// (after Start Work, before Finish Work). Managers, accounts and
+// everyone else see the grid
 // read-only — the server-side validate_collections() is the backstop
 // (a typed-in value bypasses the grid), so both layers together make
 // the rule airtight.
@@ -221,7 +249,7 @@ const TEAM_COLUMNS = [
 // collector there is the logged-in user, locked.)
 function configure_collections_grid(frm) {
 	const options = (frm.doc.__onload && frm.doc.__onload.collection_options) || {};
-	const can_edit = Boolean(options.can_record) && !["Closed", "Cancelled"].includes(frm.doc.status);
+	const can_edit = Boolean(options.can_record) && frm.doc.status === "In Progress";
 	frm.set_df_property("collections", "read_only", !can_edit);
 	const grid = frm.fields_dict.collections && frm.fields_dict.collections.grid;
 	if (grid) {
@@ -367,7 +395,89 @@ function bind_12h_time_fields(frm) {
 	}
 }
 
-// Run one Workflow action on this Work Order ("Assign", "Start Work",
+// Every state-changing Work Order action asks first (owner rule,
+	// 2026-12-13): Start, Finish, Collect, Return, Approve, Close,
+	// Close Without Invoice, Cancel, Reopen, Create Invoice Draft and
+	// Assign from the standard Workflow menu. The dialog shows the work
+	// order and customer, plus amounts where money is involved. Plain
+	// Save and navigation buttons do not confirm.
+	function confirm_work_order_action(frm, action, on_confirm, extra_facts, on_cancel) {
+		const prompts = {
+			Assign: __("Assign this work order?"),
+			"Start Work": __("Start work on this work order?"),
+			"Finish Work": __("Finish work on this work order?"),
+			"Approve Work": __("Approve the work on this work order?"),
+			"Return Work": __("Return this work order to In Progress?"),
+			Close: __("Close this work order?"),
+			"Close Without Invoice": __("Close this work order without an invoice?"),
+			"Create Invoice Draft": __("Create an invoice draft for this work order?"),
+			Cancel: __("Cancel this work order?"),
+			Reopen: __("Reopen this work order?"),
+			Collect: __("Record this collection?"),
+		};
+		const summary = (frm.doc.__onload && frm.doc.__onload.visit_summary) || {};
+		const facts = [
+			[__("Work Order"), frm.doc.name],
+			[__("Customer"), summary.customer_name || frm.doc.customer || "-"],
+		];
+		if (frm.doc.scheduled_date) {
+			facts.push([__("Scheduled Date"), frm.doc.scheduled_date]);
+		}
+		const money_actions = [
+			"Finish Work",
+			"Approve Work",
+			"Close",
+			"Close Without Invoice",
+			"Create Invoice Draft",
+			"Cancel",
+		];
+		if (money_actions.includes(action) && summary.currency) {
+			facts.push([
+				__("Amount received"),
+				format_currency(summary.amount_received || 0, summary.currency),
+			]);
+			facts.push([
+				__("Amount to collect"),
+				summary.amount_to_collect == null
+					? __("Pending confirmation")
+					: format_currency(summary.amount_to_collect, summary.currency),
+			]);
+		}
+		for (const fact of extra_facts || []) facts.push(fact);
+		const esc = (value) => frappe.utils.escape_html(String(value));
+		const message =
+			`<p><strong>${esc(prompts[action] || __("Are you sure?"))}</strong></p>` +
+			"<ul>" +
+			facts
+				.map(([label, value]) => `<li><strong>${esc(label)}:</strong> ${esc(value)}</li>`)
+				.join("") +
+			"</ul>";
+		frappe.confirm(message, on_confirm, on_cancel || null, "Confirm", "Cancel");
+	}
+
+	function install_workflow_action_confirmations(frm) {
+		if (!frm.page || frm.page.__inst_action_confirmations) return;
+		const original_add_action_item = frm.page.add_action_item.bind(frm.page);
+		const workflow_actions = new Map(
+			["Assign", "Start Work", "Finish Work", "Return Work", "Close", "Cancel", "Reopen"].map(
+				(action) => [__(action), action]
+			)
+		);
+		frm.page.add_action_item = function (label, action, standard) {
+			const workflow_action = !standard && workflow_actions.get(label);
+			if (!workflow_action || typeof action !== "function") {
+				return original_add_action_item(label, action, standard);
+			}
+			return original_add_action_item(
+				label,
+				() => confirm_work_order_action(frm, workflow_action, action),
+				standard
+			);
+		};
+		frm.page.__inst_action_confirmations = true;
+	}
+
+	// Run one Workflow action on this Work Order ("Assign", "Start Work",
 // "Finish Work", "Return Work", "Close"). The Workflow drives the
 // status field, which is read-only in the form. After the action the
 // form reloads; a failed action (wrong state, missing role, or a
@@ -840,7 +950,16 @@ function render_visit_summary(frm) {
 		</div>` : ""}
 	</div>`);
 	banner.append(card);
-	if (["Closed", "Cancelled"].includes(frm.doc.status) || !options?.can_record) return;
+	if (!options?.is_assigned_collector && !options?.can_record) return;
+	if (frm.doc.status !== "In Progress") {
+		card.append(
+			$("<div>")
+				.addClass("small text-muted")
+				.css({ marginTop: "14px", paddingTop: "14px", borderTop: "1px solid #eef1f5" })
+				.text(__("Collections can only be recorded or changed while the work order is In Progress. Start the work first, and record collections before Finish Work."))
+		);
+		return;
+	}
 	const ready = options.collectors.length > 0 && options.modes.length > 0;
 	const option = (value, label) => `<option value="${safe(value)}">${safe(label)}</option>`;
 	const form = $(`<form style="display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin-top:14px;padding-top:14px;border-top:1px solid #eef1f5">
@@ -869,6 +988,26 @@ function render_visit_summary(frm) {
 	form.on("submit", async (event) => {
 		event.preventDefault();
 		const values = Object.fromEntries(new FormData(form[0]));
+		const collector_label =
+			(options.collectors || []).find((row) => row.value === values.collector)?.label ||
+			values.collector;
+		const confirmed = await new Promise((resolve) =>
+			confirm_work_order_action(
+				frm,
+				"Collect",
+				() => resolve(true),
+				[
+					[
+						__("Amount"),
+						format_currency(values.amount || 0, summary.currency),
+					],
+					[__("Payment method"), __(values.mode_of_payment || "")],
+					[__("Collector"), collector_label],
+				],
+				() => resolve(false)
+			)
+		);
+		if (!confirmed) return;
 		const button = form.find("button").prop("disabled", true);
 		try {
 			const response = await frappe.call({

@@ -231,7 +231,11 @@ def collection_options(work):
         "collectors": collectors,
         "modes": [row.name for row in modes],
         "default_mode": cash,
-        "can_record": bool(on_team),
+        "can_record": bool(on_team and work.status == "In Progress"),
+        "is_assigned_collector": bool(on_team),
+        "collection_blocked_by_status": bool(
+            on_team and work.status != "In Progress"
+        ),
         "current_collector": current_collector,
     }
 
@@ -247,8 +251,14 @@ def get_visit_panel(work_order):
 def record_collection(work_order, collector, amount, mode_of_payment, reference=None):
     work = frappe.get_doc("Installation Work Order", work_order)
     work.check_permission("read")
-    if work.status in ("Closed", "Cancelled"):
-        frappe.throw(_("This work order is closed; no more amounts can be received."))
+    if work.status != "In Progress":
+        frappe.throw(
+            _(
+                "Collections can only be recorded or changed while the "
+                "work order is In Progress. Start the work first, and "
+                "record collections before Finish Work."
+            )
+        )
     options = collection_options(work)
     if collector not in {row["value"] for row in options["collectors"]}:
         frappe.throw(_("You are not permitted to record collection for this employee."), frappe.PermissionError)

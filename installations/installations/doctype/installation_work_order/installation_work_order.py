@@ -163,6 +163,14 @@ class InstallationWorkOrder(Document):
 		Employee, so nobody records cash in another person's name. A row
 		with a submitted voucher is locked. Managers and Accounts cannot
 		change collections.
+
+		Collections may only be added, changed or deleted while the
+		order is In Progress both before and after the save (owner rule,
+		2026-12-13): money cannot be received before Start Work or
+		after Finish Work. Requiring the previous status too means the
+		Start/Finish/Return/Reopen transition save itself cannot smuggle
+		a collection change in; unchanged rows never block a transition
+		or a later approval/close save.
 		"""
 		from frappe.utils import flt
 
@@ -180,6 +188,29 @@ class InstallationWorkOrder(Document):
 		if previous:
 			for row in previous.get("collections") or []:
 				old_rows[row.name] = row
+		current_rows = self.get("collections") or []
+		current_by_name = {row.name: row for row in current_rows}
+		collections_changed = set(old_rows) != set(current_by_name) or any(
+			flt(old_rows[row.name].amount) != flt(row.amount)
+			or old_rows[row.name].collector != row.collector
+			or old_rows[row.name].mode_of_payment != row.mode_of_payment
+			or old_rows[row.name].payment_entry != row.payment_entry
+			or old_rows[row.name].journal_entry != row.journal_entry
+			for row in current_rows
+			if row.name in old_rows
+		)
+		if collections_changed and not (
+			previous
+			and previous.get("status") == "In Progress"
+			and self.status == "In Progress"
+		):
+			frappe.throw(
+				_(
+					"Collections can only be recorded or changed while the "
+					"work order is In Progress. Start the work first, and "
+					"record collections before Finish Work."
+				)
+			)
 		changed = False
 		for row in self.get("collections") or []:
 			if not row.collector and my_employees:
