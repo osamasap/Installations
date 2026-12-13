@@ -246,6 +246,36 @@ def get_technicians_collections_account(company):
     }
 
 
+@frappe.whitelist()
+def get_employee_custody_balance(company, employee):
+    """Live custody balance an Employee holds on the Company's Default
+    Technicians Collections Account, for display beside the employee
+    name on a Payment Entry (Osama, 2026-12-13). Same GL source as
+    the technician custody badge. Read-only; returns {} when the
+    account setting is empty or the caller cannot open Payment Entry.
+    """
+    if not company or not employee:
+        return {}
+    if not frappe.has_permission("Payment Entry", "read"):
+        return {}
+    account = default_technicians_collections_account(company)
+    if not account:
+        return {}
+    balance = frappe.db.sql(
+        """
+        SELECT COALESCE(SUM(debit - credit), 0)
+        FROM `tabGL Entry`
+        WHERE account = %s AND party_type = 'Employee' AND party = %s AND docstatus = 1
+        """,
+        (account, employee),
+    )[0][0]
+    return {
+        "balance": flt(balance),
+        "account": account,
+        "currency": frappe.db.get_value("Company", company, "default_currency"),
+    }
+
+
 def is_cash_mode(mode_of_payment):
     """True when the Mode of Payment is a Cash mode (its collections
     settle through the custody Journal Entry, not a Payment Entry)."""

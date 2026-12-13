@@ -92,6 +92,50 @@ async function installations_autofill_custody_paid_from(frm, force) {
 	}
 }
 
+
+// Custody badge (Osama, 2026-12-13): when an Employee party is chosen
+// on a Payment Entry AND Paid From is the Company's Default
+// Technicians Collections Account, show the custody amount he holds
+// beside his name, so Accounts sees what he should hand over before
+// typing the amount. Any other Paid From account hides the badge.
+// Read-only display; posting and account selection are untouched.
+async function installations_update_custody_badge(frm) {
+	const wrapper = frm.fields_dict.party_name && frm.fields_dict.party_name.$wrapper;
+	if (!wrapper) return;
+	wrapper.find(".installations-custody-badge").remove();
+	if (
+		frm.doc.party_type !== "Employee" ||
+		!frm.doc.party ||
+		!frm.doc.company ||
+		!frm.doc.paid_from
+	)
+		return;
+
+	const party = frm.doc.party;
+	const company = frm.doc.company;
+	const r = await frappe.call({
+		method: "installations.installations.api.collection_payments.get_employee_custody_balance",
+		args: { company: company, employee: party },
+	});
+	if (
+		frm.doc.party_type !== "Employee" ||
+		frm.doc.party !== party ||
+		frm.doc.company !== company ||
+		!r.message ||
+		r.message.balance === undefined ||
+		frm.doc.paid_from !== r.message.account
+	) {
+		return;
+	}
+	wrapper.find(".installations-custody-badge").remove();
+	const amount = format_currency(r.message.balance, r.message.currency);
+	$(
+		`<div class="installations-custody-badge" style="display:inline-block;margin-top:6px;padding:2px 10px;border-radius:10px;background:#fff3cd;color:#664d03;font-weight:600;">${__(
+			"Total custody held"
+		)}: ${amount}</div>`
+	).appendTo(wrapper);
+}
+
 frappe.ui.form.on("Payment Entry", {
 	refresh(frm) {
 		frm.set_query("paid_from", function (doc) {
@@ -132,6 +176,8 @@ frappe.ui.form.on("Payment Entry", {
 			};
 		});
 
+		installations_update_custody_badge(frm);
+
 		// Employee already chosen (e.g. duplicated / routed entry) and
 		// Paid From still empty: pre-fill once per document + employee,
 		// so a later manual clear is not fought on every refresh.
@@ -145,6 +191,7 @@ frappe.ui.form.on("Payment Entry", {
 	},
 
 	party(frm) {
+		installations_update_custody_badge(frm);
 		// (Re)selecting the Employee (re)applies the custody default.
 		if (installations_is_custody_deposit(frm)) {
 			frm.__installations_custody_autofill_key = [
@@ -165,10 +212,19 @@ frappe.ui.form.on("Payment Entry", {
 	},
 
 	company(frm) {
+		installations_update_custody_badge(frm);
 		// Only fill an empty Paid From for the new company's custody
 		// account; never override an account already chosen.
 		if (installations_is_custody_deposit(frm) && !frm.doc.paid_from) {
 			return installations_autofill_custody_paid_from(frm, false);
 		}
+	},
+
+	party_type(frm) {
+		installations_update_custody_badge(frm);
+	},
+
+	paid_from(frm) {
+		installations_update_custody_badge(frm);
 	},
 });
