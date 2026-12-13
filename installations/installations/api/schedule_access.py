@@ -136,11 +136,117 @@ def _is_pure_technician(user):
     return "Installation Technician" in roles and not _is_manager(user)
 
 
-_STANDARD_WORK_ORDER_LIST_PATHS = {
-    "app/installation-work-order",
-    "desk/installation-work-order",
-    "desk/installations/installation-work-order",
+# The native screens are the only Installations UI. Every standard
+# DocType list/view route for the app's own DocTypes (and the module
+# landing route) redirects to its native equivalent, for every role;
+# only the Work Order FORM route (with a document name, or a new
+# document) stays, because that form is the work cycle itself.
+_NATIVE_WORK_ORDERS = "/desk/installations/installation-native-work-orders"
+_NATIVE_ACTIVITY_LOG = "/desk/installations/installation-native-reports/activity"
+_ROUTE_PREFIXES = ("desk/installations/", "app/installations/", "desk/", "app/")
+# Child tables of the Work Order: istable, no permissions of their
+# own, edited only inside the Work Order form. Their standard
+# list/form routes are duplicates and redirect to the native list.
+_CHILD_DOCTYPE_SLUGS = {
+    "installation-work-order-team",
+    "installation-work-order-collection",
+    "installation-bundle-component",
+    "installation-additional-service",
+    "installation-sales-item",
+    "installation-execution-quantity",
 }
+_LIST_VIEW_SEGMENTS = {
+    "view", "list", "report", "calendar", "kanban", "gantt", "map",
+    "tree", "dashboard", "inbox",
+}
+
+
+def _route_slug_and_tail(path):
+    """(slug, tail segments) for a Desk route, or (None, [])."""
+    from urllib.parse import unquote
+
+    p = unquote(path or "").strip("/ ")
+    for prefix in _ROUTE_PREFIXES:
+        if p.startswith(prefix):
+            rest = p[len(prefix):]
+            parts = [part for part in rest.split("/") if part]
+            if parts:
+                return parts[0], parts[1:]
+            return None, []
+    return None, []
+
+
+def _names_from_name_filter(value):
+    """Work Order names from a standard list ?name= filter value.
+
+    Accepts a plain name, a JSON list, or the standard
+    ["in", ["WO-...", ...]] operator form the Desk generates.
+    """
+    if not value:
+        return []
+    text = str(value).strip()
+    if text.startswith("["):
+        try:
+            import json
+
+            parsed = json.loads(text)
+        except Exception:
+            return []
+        if isinstance(parsed, list) and len(parsed) == 2 and isinstance(parsed[1], list):
+            return [str(name) for name in parsed[1] if name]
+        if isinstance(parsed, list):
+            return [str(name) for name in parsed if isinstance(name, str) and name]
+        return []
+    return [text]
+
+
+def legacy_route_redirect(path, query=None):
+    """Native target for a legacy/standard Installations route.
+
+    Returns None when the route stays (native screens, the Work
+    Order form, and every standard ERPNext screen).
+    """
+    from urllib.parse import quote, unquote
+
+    p = unquote(path or "").strip("/ ")
+    # Module landing / workspace routes: no landing page by design.
+    if p in (
+        "desk/installations",
+        "app/installations",
+        "desk/installations/installations",
+        "app/installations/installations",
+        "desk/workspace/installations",
+        "app/workspace/installations",
+    ):
+        return _NATIVE_WORK_ORDERS
+    slug, tail = _route_slug_and_tail(p)
+    if slug == "installation-work-order":
+        if tail and tail[0] not in _LIST_VIEW_SEGMENTS:
+            return None  # the form itself (existing or new document)
+        names = _names_from_name_filter((query or {}).get("name"))
+        if len(names) == 1:
+            return (
+                "/desk/installations/installation-work-order/"
+                + quote(names[0], safe="")
+            )
+        if names:
+            return _NATIVE_WORK_ORDERS + "?names=" + quote(",".join(names), safe=",")
+        return _NATIVE_WORK_ORDERS
+    if slug in _CHILD_DOCTYPE_SLUGS:
+        return _NATIVE_WORK_ORDERS
+    if slug == "installation-activity-log":
+        # Read-only report only; no standard list or form.
+        return _NATIVE_ACTIVITY_LOG
+    return None
+
+
+def _is_work_order_form_path(path):
+    slug, tail = _route_slug_and_tail(path)
+    return (
+        slug == "installation-work-order"
+        and bool(tail)
+        and tail[0] not in _LIST_VIEW_SEGMENTS
+    )
 _TECH_ALLOWED_PATHS = (
     "app/installation-native-work-orders",
     "desk/installations/installation-native-work-orders",
@@ -455,11 +561,13 @@ def technician_desk_guard():
     if user == "Guest":
         return
     req_path = (frappe.request.path or "").strip("/")
-    if req_path in _STANDARD_WORK_ORDER_LIST_PATHS:
-        # The native Work Orders screen is the only list; the standard
-        # DocType list route (exact path only, never the form route
-        # with a document name) redirects there for every role.
-        raise _DeskRedirect("/desk/installations/installation-native-work-orders")
+    legacy_target = legacy_route_redirect(req_path, frappe.request.args)
+    if legacy_target:
+        # Native screens only: standard list/view routes for the
+        # app's DocTypes and the module landing route redirect to
+        # their native equivalent for every role. The Work Order
+        # form route (document name in the path) is untouched.
+        raise _DeskRedirect(legacy_target)
     if _is_pure_technician(user):
         if req_path.startswith("api/") or frappe.form_dict.get("cmd"):
             if not _pure_technician_api_allowed(req_path):
@@ -504,6 +612,10 @@ def root_home_redirect(path):
     from frappe.website.utils import get_home_page
 
     user = frappe.session.user
+    if user != "Guest":
+        legacy_target = legacy_route_redirect(path, frappe.request.args if frappe.request else None)
+        if legacy_target:
+            frappe.redirect(legacy_target)
     if user != "Guest" and _is_pure_technician(user):
         if not _is_allowed_tech_path(path):
             frappe.redirect("/desk/installations/installation-native-work-orders")

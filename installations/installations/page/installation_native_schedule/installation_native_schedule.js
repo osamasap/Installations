@@ -298,9 +298,11 @@ function render_schedule(page) {
 			</div>
 		`);
 		body.find("[data-unlocated]").on("click", () => {
-			frappe.set_route("List", "Installation Work Order", {
-				name: ["in", unlocated.map((event) => event.name)],
-			});
+			// Native list filtered to these orders; the standard
+			// DocType list route is legacy and redirects here.
+			window.location.href =
+				"/desk/installations/installation-native-work-orders?names=" +
+				unlocated.map((event) => encodeURIComponent(event.name)).join(",");
 		});
 		const sheet_list = body.find("[data-map-sheet-list]");
 		const sheet_toggle = body.find("[data-map-sheet-toggle]");

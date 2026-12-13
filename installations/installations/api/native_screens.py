@@ -256,12 +256,37 @@ def get_native_context():
 
 
 @frappe.whitelist()
+def _parse_names(names):
+    """Exact Work Order names filter (comma list or JSON list).
+
+    None means no filter; an empty list means filter to nothing.
+    Role/assignment scoping still applies on top of it.
+    """
+    if names is None:
+        return None
+    if isinstance(names, (list, tuple)):
+        return [str(name) for name in names if name]
+    text = str(names).strip()
+    if not text:
+        return None
+    if text.startswith("["):
+        try:
+            parsed = json.loads(text)
+        except Exception:
+            return []
+        if isinstance(parsed, list):
+            return [str(name) for name in parsed if name]
+        return []
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
 def get_work_orders_list(
     search=None,
     status=None,
     employee=None,
     from_date=None,
     to_date=None,
+    names=None,
     limit_start=0,
     limit=20,
 ):
@@ -294,6 +319,13 @@ def get_work_orders_list(
     if allowed is not None:
         conditions.append("name IN %(allowed)s")
         params["allowed"] = tuple(allowed)
+    wanted = _parse_names(names)
+    if wanted is not None:
+        if not wanted:
+            conditions.append("1 = 0")
+        else:
+            conditions.append("name IN %(wanted)s")
+            params["wanted"] = tuple(wanted)
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     rows = frappe.db.sql(
         """

@@ -1,3 +1,7 @@
+frappe.pages["installation-native-work-orders"].on_page_show = function () {
+	if (window.__inst_work_orders_reload) window.__inst_work_orders_reload();
+};
+
 frappe.pages["installation-native-work-orders"].on_page_load = function (wrapper) {
 	const page = frappe.ui.make_app_page({
 		parent: wrapper,
@@ -16,7 +20,7 @@ frappe.pages["installation-native-work-orders"].on_page_load = function (wrapper
 function render(page) {
 	const N = window.InstallationsNative;
 	const root = $('<div class="inst-native"></div>').appendTo(page.main);
-	const state = { rows: [], total: 0, employees: [], context: null, loading: false };
+	const state = { rows: [], total: 0, employees: [], context: null, loading: false, names: null };
 	let timer = null;
 
 	root.html(`
@@ -39,11 +43,23 @@ function render(page) {
 		<div class="inst-footer"><span data-showing></span><button type="button" class="btn btn-default" data-more style="display:none">${N.esc(__("Load more"))}</button></div>
 	`);
 
+	function url_names() {
+		try {
+			return new URLSearchParams(window.location.search).get("names") || null;
+		} catch (e) {
+			return null;
+		}
+	}
+
 	function filters() {
 		const values = {};
 		root.find("[data-filter]").each(function () {
 			values[$(this).attr("data-filter")] = $(this).val() || null;
 		});
+		// ?names=WO-1,WO-2 arrives from the Schedule unlocated chip
+		// and from redirected legacy list links; it filters the
+		// native list to exactly those orders until filters clear.
+		values.names = state.names || null;
 		return values;
 	}
 
@@ -147,8 +163,17 @@ function render(page) {
 	});
 	root.find("[data-clear]").on("click", () => {
 		root.find("[data-filter]").val("");
+		state.names = null;
+		if (window.history && window.history.replaceState) {
+			window.history.replaceState(null, "", window.location.pathname);
+		}
 		load(true);
 	});
+	window.__inst_work_orders_reload = () => {
+		state.names = url_names();
+		load(true);
+	};
+	state.names = url_names();
 	root.find("[data-more]").on("click", () => load(false));
 	load(true);
 }

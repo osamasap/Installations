@@ -63,20 +63,100 @@
 		return false;
 	}
 
-	function is_standard_work_order_list(path) {
+	// Native screens only (every role): the standard DocType
+	// list/view routes for this app's DocTypes, the child-table
+	// routes, the Activity Log list/form and the module landing
+	// route redirect to their native equivalent. The Work Order
+	// FORM route (document name in the path) stays. This mirrors
+	// legacy_route_redirect() in schedule_access.py; the client
+	// copy matters because SPA navigation (e.g. the Schedule
+	// unlocated chip, dashboard connection links) changes the
+	// route without a server request.
+	var CHILD_DOCTYPE_SLUGS = [
+		"installation-work-order-team",
+		"installation-work-order-collection",
+		"installation-bundle-component",
+		"installation-additional-service",
+		"installation-sales-item",
+		"installation-execution-quantity",
+	];
+	var LIST_VIEW_SEGMENTS = [
+		"view", "list", "report", "calendar", "kanban", "gantt",
+		"map", "tree", "dashboard", "inbox",
+	];
+
+	function route_slug_and_tail(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
-		return p === "app/installation-work-order" ||
-			p === "desk/installation-work-order" ||
-			p === "desk/installations/installation-work-order";
+		try { p = decodeURIComponent(p); } catch (e) {}
+		var prefixes = ["desk/installations/", "app/installations/", "desk/", "app/"];
+		for (var i = 0; i < prefixes.length; i++) {
+			if (p.indexOf(prefixes[i]) === 0) {
+				var parts = p.slice(prefixes[i].length).split("/").filter(Boolean);
+				return { slug: parts[0] || null, tail: parts.slice(1) };
+			}
+		}
+		return { slug: null, tail: [] };
+	}
+
+	function names_from_name_filter() {
+		var value = null;
+		try {
+			value = new URLSearchParams(window.location.search).get("name");
+		} catch (e) {}
+		if (!value) return [];
+		value = value.trim();
+		if (value.charAt(0) === "[") {
+			try {
+				var parsed = JSON.parse(value);
+				if (Array.isArray(parsed) && parsed.length === 2 && Array.isArray(parsed[1])) {
+					return parsed[1].filter(Boolean).map(String);
+				}
+				if (Array.isArray(parsed)) return parsed.filter(function (n) { return typeof n === "string" && n; });
+			} catch (e) {}
+			return [];
+		}
+		return [value];
+	}
+
+	function legacy_route_target(path) {
+		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		if ([
+			"desk/installations", "app/installations",
+			"desk/installations/installations", "app/installations/installations",
+			"desk/workspace/installations", "app/workspace/installations",
+		].indexOf(p) !== -1) {
+			return "/desk/installations/installation-native-work-orders";
+		}
+		var route = route_slug_and_tail(p);
+		if (route.slug === "installation-work-order") {
+			if (route.tail.length && LIST_VIEW_SEGMENTS.indexOf(route.tail[0]) === -1) {
+				return null; // the form itself
+			}
+			var names = names_from_name_filter();
+			if (names.length === 1) {
+				return "/desk/installations/installation-work-order/" + encodeURIComponent(names[0]);
+			}
+			if (names.length) {
+				return "/desk/installations/installation-native-work-orders?names=" +
+					names.map(encodeURIComponent).join(",");
+			}
+			return "/desk/installations/installation-native-work-orders";
+		}
+		if (CHILD_DOCTYPE_SLUGS.indexOf(route.slug) !== -1) {
+			return "/desk/installations/installation-native-work-orders";
+		}
+		if (route.slug === "installation-activity-log") {
+			return "/desk/installations/installation-native-reports/activity";
+		}
+		return null;
 	}
 
 	function redirect_standard_work_order_list() {
-		if (!is_standard_work_order_list(window.location.pathname)) return false;
-		if (window.frappe && frappe.set_route) {
-			frappe.set_route("installation-native-work-orders");
-		} else {
-			window.location.href = "/desk/installations/installation-native-work-orders";
-		}
+		var target = legacy_route_target(window.location.pathname);
+		if (!target) return false;
+		// Full navigation to the canonical native URL: set_route
+		// would drop the ?names= filter intent.
+		window.location.replace(target);
 		return true;
 	}
 
@@ -517,6 +597,26 @@
 	}
 
 	function install_route_guard() {
+		if (window.__inst_legacy_route_guard) return;
+		window.__inst_legacy_route_guard = true;
+		// SPA navigation paths that bypass set_route (router links,
+		// dashboard connections): watch the router and history.
+		if (window.frappe && frappe.router && typeof frappe.router.on === "function") {
+			frappe.router.on("change", function () {
+				setTimeout(redirect_standard_work_order_list, 0);
+			});
+		}
+		["pushState", "replaceState"].forEach(function (method) {
+			var original = window.history[method];
+			if (!original || original.__inst_guarded) return;
+			var wrapped = function () {
+				var result = original.apply(this, arguments);
+				setTimeout(redirect_standard_work_order_list, 0);
+				return result;
+			};
+			wrapped.__inst_guarded = true;
+			window.history[method] = wrapped;
+		});
 		if (window.frappe && frappe.set_route && !frappe.set_route.__tech_guarded) {
 			var original_set_route = frappe.set_route.bind(frappe);
 			var guarded = function () {

@@ -1629,11 +1629,8 @@ function configure_native_detail(frm) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
 		// No other document at all for pure field staff, not even User.
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
-		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;
-		if (p === "desk/installation-work-order") return true;
 		if (p.indexOf("desk/installation-work-order/") === 0) return true;
-		if (p === "desk/installations/installation-work-order") return true;
 		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
 		if (p === "app/installation-native-work-orders") return true;
 		if (p === "desk/installations/installation-native-work-orders") return true;
@@ -1662,9 +1659,6 @@ function configure_native_detail(frm) {
 			"app/installation-native-schedule",
 			"app/installation-native-reports",
 			"app/installation-native-dashboard",
-			"desk/installation-work-order",
-			"desk/installations/installation-work-order",
-			"app/installation-work-order",
 		];
 		if (allowed.indexOf(p) !== -1) return true;
 		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
