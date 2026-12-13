@@ -17,14 +17,14 @@ function render_reports(page) {
 	const N = window.InstallationsNative;
 	const root = $('<div class="inst-native"></div>').appendTo(page.main);
 	const reports = {
-		bundles: { title: "Bundles per technician and driver", method: "get_bundles_report", group: "Execution Reports" },
-		maintenance: { title: "Maintenance Services", method: "get_maintenance_report", group: "Execution Reports" },
-		status: { title: "Work Orders by Status", method: "get_status_report", group: "Execution Reports" },
-		performance: { title: "Technician Performance", method: "get_performance_report", group: "Execution Reports" },
-		collections: { title: "Collections", method: "get_collections_report", group: "Financial Reports" },
-		revenue: { title: "Revenue", method: "get_revenue_report", group: "Financial Reports" },
-		services: { title: "Additional Services", method: "get_services_report", group: "Financial Reports" },
-		activity: { title: "Activity Log", group: "Execution Reports", activity: true },
+		status: { title: "Work Orders by Status", method: "get_status_report", group: "Operations", description: "Counts by status and overdue work orders" },
+		performance: { title: "Technician Performance", method: "get_performance_report", group: "Operations", description: "Completed work, on-time rate and average completion time per person" },
+		activity: { title: "Activity Log", group: "Operations", activity: true, description: "Who did what on each work order, and when - view only" },
+		collections: { title: "Collections", method: "get_collections_report", group: "Collections and Revenue", description: "Amounts collected per person by payment method, and what remains to collect" },
+		revenue: { title: "Revenue", method: "get_revenue_report", group: "Collections and Revenue", description: "Invoiced, collected and outstanding amounts per customer" },
+		bundles: { title: "Bundles per technician and driver", method: "get_bundles_report", group: "Products and Services", description: "Finished bundle installations per technician and driver" },
+		maintenance: { title: "Maintenance Services", method: "get_maintenance_report", group: "Products and Services", description: "Finished maintenance services per technician and driver" },
+		services: { title: "Additional Services", method: "get_services_report", group: "Products and Services", description: "Additional services count, amount and approval rate" },
 	};
 
 	function slug() {
@@ -53,8 +53,8 @@ function render_reports(page) {
 			const max = Math.max(1, ...data.rows.map((row) => row.total || 0));
 			const chart = data.rows.length ? `<div class="inst-chart"><h3>${N.esc(__("Total installations per person"))}</h3><div class="inst-chart-columns">${data.rows.map((row) => `
 				<div class="inst-chart-column"><div class="inst-chart-value">${N.esc(row.total)}</div><div class="inst-chart-column-bar role-${N.esc(String(row.role || "").toLowerCase())}" style="height:${Math.max(4, (row.total / max) * 190)}px"></div><div class="inst-chart-label">${N.esc(row.employee_label || row.employee_name)}</div><div class="text-muted small">${N.esc(role_label(row))}</div></div>`).join("")}</div></div>` : `<div class="inst-empty">${N.esc(__("No finished bundle installations yet."))}</div>`;
-			const groups = ["Execution Reports", "Financial Reports"].map((group) => `
-				<div class="inst-report-group"><h3>${N.esc(__(group))}</h3>${Object.entries(reports).filter(([, report]) => report.group === group).map(([key, report]) => `<button type="button" class="inst-report-row" data-report="${key}"><span>${N.esc(__(report.title))}</span><span aria-hidden="true">‹</span></button>`).join("")}</div>`).join("");
+			const groups = ["Operations", "Collections and Revenue", "Products and Services"].map((group) => `
+				<div class="inst-report-group"><h3>${N.esc(__(group))}</h3>${Object.entries(reports).filter(([, report]) => report.group === group).map(([key, report]) => `<button type="button" class="inst-report-row" data-report="${key}"><span class="inst-report-text"><span class="inst-report-name">${N.esc(__(report.title))}</span><span class="inst-report-description">${N.esc(__(report.description))}</span></span><span class="inst-report-chevron" aria-hidden="true">‹</span></button>`).join("")}</div>`).join("");
 			root.find("[data-body]").html(`${chart}<div class="inst-report-links inst-report-grid">${groups}</div>`);
 			root.find("[data-report]").on("click", function () {
 				frappe.set_route("installation-native-reports", $(this).attr("data-report"));
