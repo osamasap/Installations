@@ -5,8 +5,9 @@ orders for companies that sell, deliver, install, and maintain equipment.
 
 The app provides four native Desk areas only:
 
-- **Schedule** — the module landing screen: map, calendar, grid, team
-  timeline, and resource Gantt.
+- **Schedule** — the module landing screen: online OpenStreetMap map
+  (Cairo–Giza by default, framed slightly wider than the displayed work
+  orders), calendar, grid, team timeline, and resource Gantt.
 - **Work Orders** — list and detail, team assignment, execution,
   collections, approval, invoicing, and closing.
 - **Reports** — hub plus bundles, maintenance, collections, status,
@@ -81,14 +82,11 @@ installations.installations.setup.health.get_installations_health
 ```
 
 Optional deployment configuration lives in site config, never in code:
-`installations_fcm_service_account_path` for mobile push,
-`installations_map_coverage_boxes` /
-`installations_map_context_boxes` /
-`installations_map_tile_url_template` / `installations_map_default_center`
-for offline map tiles and the empty-map center, and
+`installations_fcm_service_account_path` for mobile push and
 `installations_sales_privileged_roles` /
 `installations_sales_manager_roles` / `installations_sales_user_roles`
-to map a site's own sales role names. Missing FCM or map tiles warn only;
+to map a site's own sales role names. The Schedule map uses online
+OpenStreetMap tiles with a Cairo–Giza default view; if tiles cannot load,
 core Work Orders, Schedule lists, Reports, and Dashboard still work.
 
 Arabic UI text is an overlay through the canonical translation file;
