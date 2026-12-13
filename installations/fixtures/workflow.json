@@ -4,7 +4,7 @@
   "doctype": "Workflow",
   "document_type": "Installation Work Order",
   "is_active": 1,
-  "modified": "2026-11-29 21:51:29.000000",
+  "modified": "2026-12-13 19:05:00.000000",
   "modified_by": "Administrator",
   "module": "Installations",
   "name": "Installation Work Order",
@@ -97,43 +97,7 @@
    {
     "action": "Start Work",
     "allow_self_approval": 0,
-    "allowed": "Installation Manager",
-    "condition": "",
-    "doctype": "Workflow Transition",
-    "next_state": "In Progress",
-    "state": "Open"
-   },
-   {
-    "action": "Start Work",
-    "allow_self_approval": 0,
-    "allowed": "System Manager",
-    "condition": "",
-    "doctype": "Workflow Transition",
-    "next_state": "In Progress",
-    "state": "Open"
-   },
-   {
-    "action": "Start Work",
-    "allow_self_approval": 0,
     "allowed": "Installation Technician",
-    "condition": "",
-    "doctype": "Workflow Transition",
-    "next_state": "In Progress",
-    "state": "Assigned"
-   },
-   {
-    "action": "Start Work",
-    "allow_self_approval": 0,
-    "allowed": "Installation Manager",
-    "condition": "",
-    "doctype": "Workflow Transition",
-    "next_state": "In Progress",
-    "state": "Assigned"
-   },
-   {
-    "action": "Start Work",
-    "allow_self_approval": 0,
-    "allowed": "System Manager",
     "condition": "",
     "doctype": "Workflow Transition",
     "next_state": "In Progress",

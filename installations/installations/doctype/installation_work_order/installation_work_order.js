@@ -17,7 +17,13 @@ frappe.ui.form.on("Installation Work Order", {
 		// order that already has a team moves it to Assigned by itself
 		// (see auto_assign_on_team_save in the .py), so no button is
 		// needed. The Assign workflow transition itself still exists.
-		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status)) {
+		// Only the assigned technician/driver starts the work (owner
+		// rule, 2026-12-13): the button is hidden for manager,
+		// supervisor and assistant; the server enforces it too.
+		const assigned_collector = Boolean(
+			(frm.doc.__onload && frm.doc.__onload.collection_options || {}).is_assigned_collector
+		);
+		if (!frm.is_new() && ["Open", "Assigned"].includes(frm.doc.status) && assigned_collector) {
 			frm.add_custom_button(__("Start Work"), () => {
 				confirm_work_order_action(frm, "Start Work", () =>
 					apply_workflow_action(frm, "Start Work")
@@ -465,6 +471,15 @@ function bind_12h_time_fields(frm) {
 		);
 		frm.page.add_action_item = function (label, action, standard) {
 			const workflow_action = !standard && workflow_actions.get(label);
+			// Start Work is only for the assigned technician/driver:
+			// keep it out of the standard Workflow menu for everyone
+			// else (manager, supervisor, assistant, unassigned).
+			if (
+				workflow_action === "Start Work" &&
+				!((frm.doc.__onload && frm.doc.__onload.collection_options) || {}).is_assigned_collector
+			) {
+				return;
+			}
 			if (!workflow_action || typeof action !== "function") {
 				return original_add_action_item(label, action, standard);
 			}

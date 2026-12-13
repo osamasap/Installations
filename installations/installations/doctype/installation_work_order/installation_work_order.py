@@ -67,6 +67,7 @@ class InstallationWorkOrder(Document):
 			)
 			if not (reopening and is_manager):
 				frappe.throw(_("A closed or cancelled work order cannot be changed."))
+		self.validate_start_work_permission(previous)
 		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()
@@ -154,6 +155,44 @@ class InstallationWorkOrder(Document):
 
 		self.set_onload("visit_summary", visit_summary(self))
 		self.set_onload("collection_options", collection_options(self))
+
+	def validate_start_work_permission(self, previous=None):
+		"""Only the assigned technician or driver may start the work.
+
+		Owner rule (2026-12-13): a manager or supervisor must not start
+		a work order; only the technician or driver assigned on it
+		(mapped designations) starts it. This guards the Open/Assigned
+		-> In Progress transition on every save path (Desk button,
+		workflow action, API, Flutter). Return Work and Reopen also
+		land on In Progress but come from Done - Pending Approval /
+		Closed, so the supervisor/manager keeps those.
+		"""
+		previous = previous or self.get_doc_before_save()
+		if not previous:
+			return
+		if previous.get("status") not in ("Open", "Assigned"):
+			return
+		if self.status != "In Progress":
+			return
+		from installations.installations.api.employee_assignment import (
+			employee_can_collect,
+		)
+		from installations.installations.api.schedule_access import employees_for_user
+
+		starters = {
+			row.employee
+			for row in team_assignments(previous)
+			if row.role in ("Technician", "Driver")
+		}
+		mine = set(employees_for_user(frappe.session.user)) & starters
+		if not any(employee_can_collect(employee, self.company) for employee in mine):
+			frappe.throw(
+				_(
+					"Only the assigned technician or driver can start this "
+					"work order. A manager or supervisor cannot start work."
+				),
+				frappe.PermissionError,
+			)
 
 	def validate_collections(self):
 		"""Validate direct Employee collections.
