@@ -65,6 +65,36 @@ def log_activity(
         return None
     actor = actor or frappe.session.user
     is_system = not actor or actor == "Guest"
+    # One assignment, one row: saving an Open order with a team logs
+    # the team change, then auto-assign saves again and logs the
+    # Open -> Assigned transition with identical actor/details a
+    # fraction of a second later. Skip an identical consecutive
+    # Team Assigned entry inside a short window; a genuine later
+    # re-assignment (different team, or after any other event, or
+    # outside the window) still logs.
+    if action == "Team Assigned" and source == "Live":
+        latest = frappe.db.get_value(
+            "Installation Activity Log",
+            {"work_order": work_order},
+            ["name", "action", "actor", "details", "event_time"],
+            as_dict=True,
+            order_by="creation desc",
+        )
+        if (
+            latest
+            and latest.action == action
+            and (latest.actor or None) == (None if is_system else actor)
+            and (latest.details or None) == (details or None)
+            and latest.event_time
+            and abs(
+                (
+                    (get_datetime(event_time) if event_time else now_datetime())
+                    - get_datetime(latest.event_time)
+                ).total_seconds()
+            )
+            <= 10
+        ):
+            return latest.name
     employee, employee_name = (None, None) if is_system else _actor_employee(actor)
     actor_name = None
     if not is_system:
@@ -195,7 +225,21 @@ def on_work_order_update(doc, method=None):
 
     before = {row.employee: row for row in team_assignments(previous)}
     after = {row.employee: row for row in team_assignments(doc)}
-    if set(before) != set(after) and action != "Team Assigned":
+    # Saving an Open order with a team auto-assigns it in the same
+    # request (auto_assign_on_team_save -> apply_workflow -> second
+    # save), and that second save logs the assignment transition.
+    # Logging the team change here too duplicated the row, so skip
+    # it when auto-assign is about to fire.
+    auto_assign_pending = (
+        previous.get("status") == "Open"
+        and doc.get("status") == "Open"
+        and bool(after)
+    )
+    if (
+        set(before) != set(after)
+        and action != "Team Assigned"
+        and not auto_assign_pending
+    ):
         _log(doc, "Team Assigned", _team_label(doc) or None)
 
     # Collections: new, amount-changed and removed rows.
