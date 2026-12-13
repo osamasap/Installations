@@ -117,6 +117,18 @@ frappe.ui.form.on("Installation Work Order", {
 				);
 			});
 		}
+		// Manual creation from a Sales Order the automatic trigger
+		// skipped (owner, 2026-12-13): manager/supervisor only, on a
+		// fresh unsaved Work Order. The picker lives in
+		// native_screens.js and creates the Work Order server-side
+		// with the automatic data, then opens it.
+		if (frm.is_new() && supervisor) {
+			frm.add_custom_button(__("From Sales Order"), () => {
+				frappe.require("/assets/installations/js/native_screens.js", () => {
+					window.InstallationsNative.create_from_sales_order();
+				});
+			});
+		}
 		// All Work Orders opens the native list in the same tab.
 		frm.add_custom_button(__("All Work Orders"), () => {
 			frappe.set_route("installation-native-work-orders");

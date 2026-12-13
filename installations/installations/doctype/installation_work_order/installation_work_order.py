@@ -70,6 +70,7 @@ class InstallationWorkOrder(Document):
 		self.validate_start_work_permission(previous)
 		self.validate_finish_work_permission(previous)
 		self.validate_technician_field_lock(previous)
+		self.validate_sales_order_unique(previous)
 		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()
@@ -116,6 +117,24 @@ class InstallationWorkOrder(Document):
 				frappe.throw(
 					_("Describe the work done in the Work Done field before marking this work order Done - Pending Approval.")
 				)
+
+	def validate_sales_order_unique(self, previous=None):
+		"""One Work Order per Sales Order, on every creation path.
+
+		Checked on insert and when the Sales Order link changes, so a
+		manual Work Order linked to an order that already has one is
+		rejected at save, not only in the picker."""
+		if not self.sales_order:
+			return
+		if not self.is_new() and previous and previous.get("sales_order") == self.sales_order:
+			return
+		existing = frappe.db.get_value(
+			"Installation Work Order",
+			{"sales_order": self.sales_order, "name": ["!=", self.name or ""]},
+			"name",
+		)
+		if existing:
+			frappe.throw(_("This Sales Order already has a work order."))
 
 	def set_collection_target_from_sales_order(self):
 		"""Fill the collection target when a Work Order is created from,

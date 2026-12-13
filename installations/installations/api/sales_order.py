@@ -185,6 +185,56 @@ def create_work_order(doc, method=None):
     frappe.get_doc(_build_work_order_doc(doc)).insert(ignore_permissions=True)
 
 
+def _require_manager():
+    """Manual creation from a Sales Order is manager/supervisor only."""
+    user = frappe.session.user
+    if user == "Administrator" or {"System Manager", "Installation Manager"} & set(
+        frappe.get_roles(user)
+    ):
+        return
+    frappe.throw(
+        frappe._("Only a manager or supervisor can create a work order from a sales order."),
+        frappe.PermissionError,
+    )
+
+
+@frappe.whitelist()
+def get_sales_orders_without_work_order(search=None, limit=20):
+    """Submitted Sales Orders with no Work Order yet, for the manual
+    «From Sales Order» picker. Any customer group and any contents:
+    this covers exactly the orders the automatic trigger skipped
+    (commercial group, no bundle, consumer group not configured)."""
+    _require_manager()
+    limit = min(max(int(limit or 20), 1), 50)
+    conditions = ["so.docstatus = 1"]
+    params = {"limit": limit}
+    query = (search or "").strip()
+    if query:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append(
+            "(so.name LIKE %(query)s OR so.customer LIKE %(query)s"
+            " OR so.customer_name LIKE %(query)s)"
+        )
+        params["query"] = "%" + escaped + "%"
+    return frappe.db.sql(
+        """
+        SELECT so.name, so.customer, so.customer_name, so.company,
+               so.grand_total, so.currency, so.delivery_date,
+               so.transaction_date
+        FROM `tabSales Order` so
+        WHERE {conditions}
+          AND NOT EXISTS (
+              SELECT 1 FROM `tabInstallation Work Order` wo
+              WHERE wo.sales_order = so.name
+          )
+        ORDER BY so.transaction_date DESC, so.creation DESC
+        LIMIT %(limit)s
+        """.format(conditions=" AND ".join(conditions)),
+        params,
+        as_dict=True,
+    )
+
+
 @frappe.whitelist()
 def create_work_order_manually(sales_order):
     """Manually create a Work Order for a Sales Order.
@@ -194,7 +244,10 @@ def create_work_order_manually(sales_order):
     created. The Sales Order must be submitted and must not already
     have a Work Order. Unlike the automatic trigger, this does not
     require a bundle — the manager's explicit request is the intent.
+    Uses the exact same builder as automatic creation, so every
+    pulled field matches the automatic path.
     """
+    _require_manager()
     doc = frappe.get_doc("Sales Order", sales_order)
     if doc.docstatus != 1:
         frappe.throw(frappe._("Submit the Sales Order before creating a work order."))

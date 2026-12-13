@@ -53,6 +53,10 @@ function render(page) {
 		// bell lives at the top next to Logout (tech_lockdown.js)
 		// with the custody amount beside it.
 		if (state.context && state.context.can_create_work_order) {
+			$('<button type="button" class="btn btn-default"></button>')
+				.text(__("From Sales Order"))
+				.on("click", () => N.create_from_sales_order())
+				.appendTo(actions);
 			$('<button type="button" class="btn btn-primary"></button>')
 				.text(__("New Work Order"))
 				.on("click", () => frappe.new_doc("Installation Work Order"))
