@@ -149,6 +149,8 @@
 			// New notifications: the bell takes the alert colour.
 			"#tech-lockdown-bell.has-unread { color: #d92d20; background: #fef3f2; border-color: #d92d20; }",
 			"#tech-lockdown-bell .tech-bell-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }",
+			"#tech-lockdown-custody { position: fixed; top: 10px; z-index: 1050; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; max-width: calc(100vw - 190px); padding: 5px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid #f6d365; border-radius: 8px; background: #fff8e1; color: #7a5b00; font-size: 13px; font-weight: 600; }",
+			"@media (max-width: 640px) { #tech-lockdown-custody { max-width: calc(100vw - 150px); padding: 5px 8px; font-size: 12px; } #tech-lockdown-custody .tech-custody-label { display: none; } }",
 			"#tech-lockdown-notif-dropdown { position: fixed; top: 48px; right: 12px; z-index: 1051; width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; background: #fff; border: 1px solid #d1d8dd; border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 14px 16px; }",
 		].join("\n");
 		var style = document.createElement("style");
@@ -367,9 +369,9 @@
 		});
 		document.body.appendChild(bell);
 		// Sit left of the Logout button (its width depends on the
-		// language, so measure it instead of guessing an offset).
-		var width = logout ? logout.offsetWidth || 0 : 0;
-		bell.style.right = 12 + width + 8 + "px";
+		// language, so measure it instead of guessing an offset);
+		// the custody badge then sits left of the bell.
+		position_top_actions();
 		// Close the dropdown on any click outside it.
 		if (!window.__tech_bell_outside_installed) {
 			window.__tech_bell_outside_installed = true;
@@ -384,8 +386,99 @@
 		}
 		refresh_notification_bell();
 		if (!window.__tech_bell_interval) {
-			window.__tech_bell_interval = setInterval(refresh_notification_bell, 60000);
+			window.__tech_bell_interval = setInterval(function () {
+				refresh_notification_bell();
+				refresh_custody_badge();
+			}, 60000);
 		}
+		if (!window.__tech_top_actions_resize) {
+			window.__tech_top_actions_resize = true;
+			window.addEventListener("resize", position_top_actions);
+		}
+	}
+
+	// Custody amount next to the top bell (technician/driver only,
+	// Osama 2026-12-13): the Work Orders page used to show the amount
+	// with a second bell beside it; now there is ONE bell (this top
+	// one) and the amount sits beside it. The balance is the live GL
+	// balance from get_native_context (custody is null for managers/
+	// supervisors and non-collectors, so no badge appears for them).
+	function position_top_actions() {
+		var logout = document.getElementById("tech-lockdown-logout");
+		var bell = document.getElementById("tech-lockdown-bell");
+		var custody = document.getElementById("tech-lockdown-custody");
+		var right = 12;
+		if (logout) right += (logout.offsetWidth || 0) + 8;
+		if (bell) {
+			bell.style.right = right + "px";
+			right += (bell.offsetWidth || 40) + 8;
+		}
+		if (custody) custody.style.right = right + "px";
+	}
+
+	function format_custody_money(value, currency) {
+		var amount = Number(value || 0).toLocaleString(undefined, {
+			minimumFractionDigits: 2,
+			maximumFractionDigits: 2,
+		});
+		return currency ? amount + " " + currency : amount;
+	}
+
+	function set_custody_badge(custody) {
+		var badge = document.getElementById("tech-lockdown-custody");
+		if (!custody) {
+			if (badge) badge.remove();
+			return;
+		}
+		if (!badge) {
+			badge = document.createElement("span");
+			badge.id = "tech-lockdown-custody";
+			// Critical layout inline, same reason as the bell: the
+			// list lockdown file injects the same style id and can
+			// win the race with a stale stylesheet.
+			badge.style.position = "fixed";
+			badge.style.top = "10px";
+			badge.style.zIndex = "1050";
+			badge.style.display = "inline-flex";
+			badge.style.alignItems = "center";
+			badge.style.gap = "4px";
+			badge.style.minHeight = "32px";
+			badge.style.maxWidth = "calc(100vw - 190px)";
+			badge.style.padding = "5px 12px";
+			badge.style.overflow = "hidden";
+			badge.style.whiteSpace = "nowrap";
+			badge.style.border = "1px solid #f6d365";
+			badge.style.borderRadius = "8px";
+			badge.style.background = "#fff8e1";
+			badge.style.color = "#7a5b00";
+			badge.style.fontSize = "13px";
+			badge.style.fontWeight = "600";
+			document.body.appendChild(badge);
+		}
+		if (custody.setup_required) {
+			badge.textContent = __("Collections account setup required");
+			badge.title = badge.textContent;
+		} else {
+			var label = __("Total custody with you");
+			var amount = format_custody_money(custody.balance, custody.currency);
+			badge.innerHTML =
+				'<span class="tech-custody-label">' + escape_html(label) + ":</span> " +
+				"<span>" + escape_html(amount) + "</span>";
+			badge.title = label + ": " + amount;
+		}
+		position_top_actions();
+	}
+
+	function refresh_custody_badge() {
+		if (!is_pure_technician() || !window.frappe || !frappe.call) return;
+		frappe
+			.call({
+				method: "installations.installations.api.native_screens.get_native_context",
+			})
+			.then(function (r) {
+				set_custody_badge(r && r.message ? r.message.custody : null);
+			})
+			.catch(function () {});
 	}
 
 	function apply() {
@@ -394,12 +487,14 @@
 			document.body.classList.add("tech-locked");
 			add_logout_button();
 			add_notification_bell();
+			refresh_custody_badge();
 			if (!is_allowed_tech_path(window.location.pathname)) {
 				go_to_work_orders();
 			}
 			return;
 		}
 		if (is_supervisor()) {
+			set_custody_badge(null);
 			inject_css();
 			document.body.classList.add("supervisor-locked");
 			add_logout_button();

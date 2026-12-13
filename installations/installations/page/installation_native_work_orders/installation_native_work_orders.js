@@ -27,7 +27,6 @@ function render(page) {
 			</div>
 			<div class="inst-native-actions" data-actions></div>
 		</div>
-		<div class="inst-notifications" data-notifications style="display:none"></div>
 		<div class="inst-filters">
 			<div class="inst-filter"><label>${N.esc(__("Search by work order or customer"))}</label><input class="form-control" data-filter="search" type="search"></div>
 			<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-filter="status"><option value="">${N.esc(__("All"))}</option>${["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed", "Cancelled"].map((status) => `<option value="${N.esc(status)}">${N.esc(__(status))}</option>`).join("")}</select></div>
@@ -50,10 +49,9 @@ function render(page) {
 
 	function render_actions() {
 		const actions = root.find("[data-actions]").empty();
-		if (state.context && state.context.custody) actions.append(N.custody_badge(state.context));
-		if (state.context && state.context.is_pure_technician) {
-			actions.append(N.bell_button(root.find("[data-notifications]")));
-		}
+		// No bell or custody amount here: the single notification
+		// bell lives at the top next to Logout (tech_lockdown.js)
+		// with the custody amount beside it.
 		if (state.context && state.context.can_create_work_order) {
 			$('<button type="button" class="btn btn-primary"></button>')
 				.text(__("New Work Order"))

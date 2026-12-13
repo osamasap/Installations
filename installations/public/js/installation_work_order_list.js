@@ -166,6 +166,8 @@
 			"#tech-lockdown-bell:hover { background: #f5f7fa; }",
 			"#tech-lockdown-bell.has-unread { color: #d92d20; background: #fef3f2; border-color: #d92d20; }",
 			"#tech-lockdown-bell .tech-bell-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }",
+			"#tech-lockdown-custody { position: fixed; top: 10px; z-index: 1050; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; max-width: calc(100vw - 190px); padding: 5px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid #f6d365; border-radius: 8px; background: #fff8e1; color: #7a5b00; font-size: 13px; font-weight: 600; }",
+			"@media (max-width: 640px) { #tech-lockdown-custody { max-width: calc(100vw - 150px); padding: 5px 8px; font-size: 12px; } #tech-lockdown-custody .tech-custody-label { display: none; } }",
 			"#tech-lockdown-notif-dropdown { position: fixed; top: 48px; right: 12px; z-index: 1051; width: min(360px, calc(100vw - 24px)); max-height: 60vh; overflow-y: auto; background: #fff; border: 1px solid #d1d8dd; border-radius: 10px; box-shadow: 0 8px 24px rgba(16,24,40,.18); padding: 14px 16px; }",
 		].join("\n");
 		var style = document.createElement("style");
