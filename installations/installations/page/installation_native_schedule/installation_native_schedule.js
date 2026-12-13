@@ -317,12 +317,17 @@ function render_schedule(page) {
 		// Online OpenStreetMap tiles, Cairo and Giza only. The frame is
 		// slightly larger than the spread of all displayed pins.
 		const cairo_giza_bounds = window.L.latLngBounds([29.8, 30.9], [30.25, 31.65]);
+		// Pan bounds are padded beyond Cairo/Giza so a pin near the
+		// edge (e.g. October) can sit exactly at the screen center at
+		// selection zoom. Framing and the default view stay clipped
+		// to Cairo/Giza itself.
+		const pan_bounds = cairo_giza_bounds.pad(0.3);
 		const map = window.L.map(body.find("[data-map]")[0], {
 			center: [30.0444, 31.2357],
 			zoom: 11,
 			minZoom: 10,
 			maxZoom: 19,
-			maxBounds: cairo_giza_bounds,
+			maxBounds: pan_bounds,
 			maxBoundsViscosity: 1.0,
 		});
 		state.map = map;
@@ -375,20 +380,29 @@ function render_schedule(page) {
 		// Incremented on every selection click so a still-pending
 		// initial fit-all frame can never override the user's click.
 		let map_frame_token = 0;
-		// Clamp the fly target so the whole viewport at the target
-		// zoom stays inside Cairo/Giza. Flying straight to a pin near
-		// the edge otherwise lands on the pin, then Leaflet's strict
-		// maxBounds snap-back suddenly pans the map elsewhere.
-		function clamped_center(latlng, zoom) {
-			const size = map.getSize();
-			const point = map.project(latlng, zoom);
-			const north_west = map.project(cairo_giza_bounds.getNorthWest(), zoom);
-			const south_east = map.project(cairo_giza_bounds.getSouthEast(), zoom);
-			const clamp_axis = (value, low, high) =>
-				low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high);
-			point.x = clamp_axis(point.x, north_west.x + size.x / 2, south_east.x - size.x / 2);
-			point.y = clamp_axis(point.y, north_west.y + size.y / 2, south_east.y - size.y / 2);
-			return map.unproject(point, zoom);
+		// Fly so the pin itself ends up exactly at the screen center.
+		// maxBounds is disabled during the flight: Leaflet otherwise
+		// limits the center so the whole viewport stays inside the
+		// bounds, which moves the final center away from an edge pin
+		// (or snaps back after arrival). Restoring the padded pan
+		// bounds after arrival does not move the map, and the padding
+		// is wide enough that later zoom/setView keeps an in-bounds
+		// pin centered at selection zoom.
+		function fly_to_pin(latlng) {
+			map_frame_token += 1;
+			const token = map_frame_token;
+			map.stop();
+			map.options.maxBounds = null;
+			let restored = false;
+			const restore_bounds = () => {
+				if (restored || token !== map_frame_token) return;
+				restored = true;
+				map.options.maxBounds = pan_bounds;
+			};
+			map.once("moveend", restore_bounds);
+			// Fallback if no moveend fires (already at the pin).
+			setTimeout(restore_bounds, 1200);
+			map.flyTo(latlng, 14, { duration: 0.8 });
 		}
 		function select_map_order(name, fly) {
 			state.selected_map_order = name;
@@ -399,11 +413,7 @@ function render_schedule(page) {
 			body.find("[data-map-order]").removeClass("selected");
 			body.find(`[data-map-order="${CSS.escape(name)}"]`).addClass("selected");
 			const marker = state.markers[name];
-			if (fly && marker) {
-				map_frame_token += 1;
-				map.stop();
-				map.flyTo(clamped_center(marker.getLatLng(), 14), 14, { duration: 0.8 });
-			}
+			if (fly && marker) fly_to_pin(marker.getLatLng());
 		}
 		body.find("[data-map-order]").on("click keydown", function (event) {
 			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
