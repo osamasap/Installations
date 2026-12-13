@@ -461,11 +461,15 @@ function bind_12h_time_fields(frm) {
 				__("Amount received"),
 				format_currency(summary.amount_received || 0, summary.currency),
 			]);
+			// Fixed original amount, same as the summary bar headline:
+			// collections do not decrease it (owner rule, 2026-12-14).
+			const original_amount =
+				summary.amount_to_collect_original ?? summary.amount_to_collect;
 			facts.push([
 				__("Amount to collect"),
-				summary.amount_to_collect == null
+				original_amount == null
 					? __("Pending confirmation")
-					: format_currency(summary.amount_to_collect, summary.currency),
+					: format_currency(original_amount, summary.currency),
 			]);
 		}
 		for (const fact of extra_facts || []) facts.push(fact);
@@ -1116,7 +1120,7 @@ function render_visit_summary(frm) {
 			${stat("Customer address", address_value)}
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
-			${stat("Amount to collect", money(summary.amount_to_collect), "#2490ef")}
+			${stat("Amount to collect", money(summary.amount_to_collect_original ?? summary.amount_to_collect), "#2490ef")}
 			${stat("Amount received", received_value + not_deposited_sub, received > 0 ? "#18794e" : "#6c7680")}
 		</div>
 		${sales_order_notes ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5">

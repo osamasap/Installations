@@ -173,16 +173,25 @@ def visit_summary(work):
         else []
     )
     manual_extra = uninvoiced_manual_services_total(work)
+    # Owner rule (2026-12-14): the headline "Amount to collect" at the
+    # top of the Work Order is the ORIGINAL amount and must not decrease
+    # as collections are recorded. ``due`` below stays the remaining
+    # balance (reports aggregate it); ``original`` adds back exactly the
+    # collections that reduced ``due``, so recording a collection moves
+    # money from remaining to received without changing the headline.
     if invoices:
         due = sum(flt(row.outstanding_amount) for row in invoices) - unsettled + manual_extra
+        original = due + received
         basis = "Submitted invoices"
     elif work.get("collection_target_set"):
         due = flt(work.collection_target) - received + manual_extra
+        original = flt(work.collection_target) + manual_extra
         basis = "Collection target"
     elif manual_extra:
         due, basis = manual_extra, "Additional services"
+        original = manual_extra
     else:
-        due, basis = None, None
+        due, basis, original = None, None, None
     customer_name = (
         frappe.db.get_value("Customer", work.customer, "customer_name")
         if work.customer
@@ -194,6 +203,10 @@ def visit_summary(work):
         "amount_received": received,
         "amount_not_deposited": not_deposited,
         "amount_to_collect": max(flt(due), 0) if due is not None else None,
+        "amount_remaining": max(flt(due), 0) if due is not None else None,
+        "amount_to_collect_original": (
+            max(flt(original), 0) if original is not None else None
+        ),
         "collection_basis": basis,
         "currency": currency,
     }
