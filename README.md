@@ -11,7 +11,8 @@ The app provides four native Desk areas only:
   slightly wider than the displayed work orders), calendar, grid, team
   timeline, and resource Gantt, with Day/Month/Date Range filters.
 - **Reports** — hub plus bundles, maintenance, collections, status,
-  revenue, performance, and additional-services reports.
+  revenue, performance, additional-services, and a view-only
+  activity log (who did what, and when) reports.
 - **Dashboard** — work-order cards and charts.
 
 Work Orders start from a submitted Sales Order or an external
@@ -33,6 +34,16 @@ and supervisors do not). Collections can only be recorded or changed
 while a Work Order is In Progress — after Start Work and before Finish
 Work. Login and permissions use standard User roles.
 
+Only the assigned technician or driver can start and finish a work
+order; managers and supervisors do not see those actions. Every
+state-changing action asks for confirmation first. A view-only
+activity log records who opened, assigned, started, collected,
+finished, approved, invoiced, closed, cancelled, reopened, or
+rescheduled each work order, with the exact time; nobody can edit or
+delete log rows. On Payment Entry, when the party is an Employee and
+Paid From is the collections account, the employee's custody balance
+shows above the Paid Amount.
+
 Accounting remains standard ERPNext. The app adds an **Installations tab**
 to Company holding the Consumer Customer Group, the three designation
 mappings, and exactly one account field, **Default Technicians
@@ -47,7 +58,8 @@ otherwise to the Company default bank account, for Accounts review.
 
 There is no workspace landing page, separate Installations settings
 screen, team-member DocType, treasury surface, warehouse page, or Studio
-dependency. Opening the module lands on the Schedule. The Company
+dependency. Opening the module lands on Work Orders, with Schedule, Reports,
+and Dashboard after it in the sidebar. The Company
 Accounts tab carries no app-added fields; pricing and service items use
 standard ERPNext defaults and document values.
 
