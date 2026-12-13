@@ -401,8 +401,18 @@ before_request = ["installations.installations.api.schedule_access.technician_de
 
 
 
+_external_locked = [
+    "Customer", "Payment Entry", "Journal Entry", "Employee", "Company",
+    "Item", "Account", "Cost Center", "Warehouse", "Contact", "Address",
+    "Installation Activity Log", "User",
+]
 permission_query_conditions = {
     "Installation Work Order": "installations.installations.api.schedule_access.order_query",
+    "Mode of Payment": "installations.installations.api.schedule_access.mode_of_payment_query",
+    **{
+        doctype: "installations.installations.api.schedule_access.external_document_query"
+        for doctype in _external_locked
+    },
     # Role-based sales scoping (Osama, 2026-12-02): a branch manager
     # sees only his branch's orders (his Sales Person subtree), a
     # seller only his own. Rules attach to ROLES, not people.
@@ -413,6 +423,10 @@ permission_query_conditions = {
 }
 has_permission = {
     "Installation Work Order": "installations.installations.api.schedule_access.order_permission",
+    **{
+        doctype: "installations.installations.api.schedule_access.external_document_permission"
+        for doctype in _external_locked
+    },
     # Role-based sales scoping (Osama, 2026-12-02) — see above.
     "Sales Order": "installations.installations.api.sales_access.sales_order_permission",
     "Quotation": "installations.installations.api.sales_access.quotation_permission",

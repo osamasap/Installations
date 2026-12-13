@@ -62,6 +62,9 @@ function render(page) {
 
 	function render_employees() {
 		const select = root.find('[data-filter="employee"]');
+		// Pure field staff see only their assigned orders and no
+		// employee directory/filter.
+		select.closest(".inst-filter").toggle(!(state.context && state.context.is_pure_technician));
 		const current = select.val();
 		select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);
 		state.employees.forEach((employee) => {

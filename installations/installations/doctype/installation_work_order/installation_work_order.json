@@ -72,7 +72,8 @@
    "idx": 4,
    "label": "Sales Order",
    "options": "Sales Order",
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "column_break_sup_1b",
@@ -95,7 +96,8 @@
    "idx": 7,
    "in_list_view": 1,
    "label": "Sales Invoice",
-   "options": "Sales Invoice"
+   "options": "Sales Invoice",
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "section_break_sup_customer",
@@ -111,7 +113,8 @@
    "in_standard_filter": 1,
    "label": "Customer",
    "options": "Customer",
-   "reqd": 1
+   "reqd": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "column_break_sup_customer_2",
@@ -424,7 +427,8 @@
    "idx": 57,
    "label": "Company",
    "options": "Company",
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "cost_center",
@@ -432,7 +436,8 @@
    "idx": 58,
    "label": "Cost Center",
    "options": "Cost Center",
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "visit_summary",
@@ -447,7 +452,8 @@
    "hidden": 1,
    "idx": 60,
    "label": "Service Item",
-   "options": "Item"
+   "options": "Item",
+   "ignore_user_permissions": 1
   },
   {
    "description": "The service item's name, shown instead of its code.",
@@ -476,7 +482,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-13 00:30:00.000000",
+ "modified": "2026-12-13 21:05:00.000000",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Work Order",
@@ -509,12 +515,9 @@
   },
   {
    "email": 1,
-   "export": 1,
    "print": 1,
    "read": 1,
-   "report": 1,
    "role": "Installation Technician",
-   "share": 1,
    "write": 1
   },
   {

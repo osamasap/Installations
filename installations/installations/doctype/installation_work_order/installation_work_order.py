@@ -69,6 +69,7 @@ class InstallationWorkOrder(Document):
 				frappe.throw(_("A closed or cancelled work order cannot be changed."))
 		self.validate_start_work_permission(previous)
 		self.validate_finish_work_permission(previous)
+		self.validate_technician_field_lock(previous)
 		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()
@@ -232,6 +233,119 @@ class InstallationWorkOrder(Document):
 				),
 				frappe.PermissionError,
 			)
+
+	def validate_technician_field_lock(self, previous=None):
+		"""Pure technicians/drivers are read-only except their actions.
+
+		They may start/finish (guarded separately), record collections
+		(guarded separately), and write the Technician's Work report,
+		notes, photos, execution date and execution quantities. Every
+		other field and child table is supervisor data and cannot be
+		changed through the form, REST or Flutter.
+		"""
+		previous = previous or self.get_doc_before_save()
+		if not previous:
+			return
+		roles = set(frappe.get_roles())
+		if (
+			"Installation Technician" not in roles
+			or roles & {"Installation Manager", "System Manager"}
+			or frappe.session.user == "Administrator"
+		):
+			return
+
+		def norm(value):
+			if value in (None, ""):
+				return ""
+			if isinstance(value, float) and value.is_integer():
+				return str(int(value))
+			return str(value).strip()
+
+		if self.status != previous.get("status"):
+			starting = (
+				previous.get("status") in ("Open", "Assigned")
+				and self.status == "In Progress"
+			)
+			finishing = (
+				previous.get("status") == "In Progress"
+				and self.status == "Done - Pending Approval"
+			)
+			if not (starting or finishing):
+				frappe.throw(
+					_("Technicians and drivers can only open their assigned work orders."),
+					frappe.PermissionError,
+				)
+
+		allowed = {
+			"status", "work_done", "technician_notes", "photos",
+			"execution_date",
+			# Derived/server-maintained values, never typed by field staff.
+			"services_total", "manual_services_total", "service_item_name",
+			"collection_target", "collection_target_set",
+		}
+		ignored = {
+			"name", "owner", "creation", "modified", "modified_by",
+			"docstatus", "idx", "naming_series", "_user_tags", "_comments",
+			"_assign", "_liked_by", "team", "sales_items",
+			"bundle_components", "additional_services",
+			"execution_quantities", "collections", "services_what_to_do",
+			"visit_summary",
+		}
+		for field in self.meta.fields:
+			fieldname = field.fieldname
+			if fieldname in allowed or fieldname in ignored:
+				continue
+			if field.fieldtype in ("Tab Break", "Section Break", "Column Break", "HTML"):
+				continue
+			if norm(self.get(fieldname)) != norm(previous.get(fieldname)):
+				frappe.throw(
+					_("Technicians and drivers can only open their assigned work orders."),
+					frappe.PermissionError,
+				)
+
+		def child_signature(doc, table, fields):
+			return [
+				tuple(norm(row.get(field)) for field in fields)
+				for row in doc.get(table) or []
+			]
+
+		locked_tables = {
+			"team": ("technician", "driver", "assistant", "notes"),
+			"sales_items": (
+				"item_code", "item_name", "description", "qty", "uom",
+				"warehouse", "sales_order_item",
+			),
+			"bundle_components": (
+				"bundle_item", "item_code", "qty", "uom", "sales_order_item",
+			),
+			"additional_services": (
+				"service_item", "source", "qty", "customer_approved",
+				"approval_reference", "unit_rate", "line_amount",
+				"manual_price", "currency", "notes",
+			),
+		}
+		for table, fields in locked_tables.items():
+			if child_signature(self, table, fields) != child_signature(previous, table, fields):
+				frappe.throw(
+					_("Technicians and drivers can only open their assigned work orders."),
+					frappe.PermissionError,
+				)
+
+		# Execution quantities: quantity only. Employee, role and
+		# compensation are supervisor data.
+		old_execution = {
+			row.name: row for row in previous.get("execution_quantities") or []
+		}
+		for row in self.get("execution_quantities") or []:
+			old = old_execution.get(row.name)
+			if old and (
+				row.employee != old.employee
+				or norm(row.commission_rate) != norm(old.commission_rate)
+			):
+				frappe.throw(
+					_("Technicians and drivers can only open their assigned work orders."),
+					frappe.PermissionError,
+				)
 
 	def validate_collections(self):
 		"""Validate direct Employee collections.
@@ -716,6 +830,18 @@ class InstallationWorkOrder(Document):
 				name = frappe.db.get_value("Employee", employee, "employee_name")
 				if name:
 					row.set(field + "_name", name)
+		# Technician's Work and Collections show names, never codes, and
+		# the name fields are plain text (not Employee links).
+		for row in self.get("execution_quantities") or []:
+			if row.employee:
+				row.employee_name = frappe.db.get_value(
+					"Employee", row.employee, "employee_name"
+				) or row.employee_name
+		for row in self.get("collections") or []:
+			if row.collector:
+				row.collector_name = frappe.db.get_value(
+					"Employee", row.collector, "employee_name"
+				) or row.collector_name
 
 	def validate_team_edit_permission(self):
 		from installations.installations.api.schedule_access import _is_manager

@@ -12,7 +12,8 @@
    "fieldtype": "Link",
    "options": "Item",
    "in_list_view": 1,
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "item_code",
@@ -20,7 +21,8 @@
    "fieldtype": "Link",
    "options": "Item",
    "in_list_view": 1,
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "qty",
@@ -35,7 +37,8 @@
    "fieldtype": "Link",
    "options": "UOM",
    "in_list_view": 1,
-   "read_only": 1
+   "read_only": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "sales_order_item",
@@ -43,14 +46,33 @@
    "fieldtype": "Data",
    "hidden": 1,
    "read_only": 1
+  },
+  {
+   "fieldname": "bundle_item_name",
+   "fieldtype": "Data",
+   "label": "Bundle Name",
+   "fetch_from": "bundle_item.item_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "item_name",
+   "fieldtype": "Data",
+   "label": "Component Name",
+   "fetch_from": "item_code.item_name",
+   "read_only": 1,
+   "in_list_view": 1
   }
  ],
  "field_order": [
   "bundle_item",
+  "bundle_item_name",
   "item_code",
+  "item_name",
   "qty",
   "uom",
   "sales_order_item"
  ],
- "permissions": []
+ "permissions": [],
+ "modified": "2026-12-13 21:05:00.000000"
 }

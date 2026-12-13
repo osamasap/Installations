@@ -65,7 +65,7 @@
 
 	function is_allowed_tech_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
-		if (is_own_user_form(p)) return true;
+		// No other document at all for pure field staff, not even User.
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;

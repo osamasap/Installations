@@ -336,6 +336,9 @@ person.get("employee") == employee
     assignments = assignments_for_orders([row.name for row in page])
     for row in page:
         people = assignments.get(row.name, [])
+        if _is_pure_technician():
+            for person in people:
+                person["employee_label"] = person.get("employee_name") or ""
         row.team = ", ".join(person["employee_label"] for person in people)
         row.team_people = people
         row.service_item_display = row.service_item_name or row.service_item or ""
@@ -348,7 +351,13 @@ person.get("employee") == employee
 
 
 def _employee_filter_options():
-    """Active team employees: mapped designations across companies."""
+    """Active team employees: mapped designations across companies.
+
+    Pure technicians/drivers get no employee directory at all: their
+    list is already scoped to their own assigned Work Orders.
+    """
+    if _is_pure_technician():
+        return []
     designations = sorted(config.all_mapped_designations())
     if not designations:
         return []
@@ -479,9 +488,13 @@ def get_work_order_native_context(work_order):
     """Role, custody and assignment data for the native detail form."""
     doc = frappe.get_doc("Installation Work Order", work_order)
     doc.check_permission("read")
+    assignments = assignments_for_orders([doc.name]).get(doc.name, [])
+    if _is_pure_technician():
+        for person in assignments:
+            person["employee_label"] = person.get("employee_name") or ""
     return {
         "context": get_native_context(),
-        "assignments": assignments_for_orders([doc.name]).get(doc.name, []),
+        "assignments": assignments,
         "company": doc.get("company") or frappe.db.get_default("company"),
     }
 

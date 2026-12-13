@@ -539,3 +539,8 @@ Counts by status and overdue work orders,الأعداد حسب الحالة وأ
 Finished bundle installations per technician and driver,تركيبات الباقات المنتهية لكل فني وسائق,
 Finished maintenance services per technician and driver,خدمات الصيانة المنتهية لكل فني وسائق,
 "Additional services count, amount and approval rate",عدد الخدمات الإضافية ومبلغها ونسبة اعتمادها,
+Collector Name,اسم المحصّل,
+Bundle Name,اسم الباقة,
+Component Name,اسم المكوّن,
+Service Name,اسم الخدمة,
+Technicians and drivers can only open their assigned work orders.,يمكن للفنيين والسائقين فتح أوامر الشغل المسندة إليهم فقط.,

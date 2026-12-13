@@ -15,7 +15,8 @@
    "in_list_view": 1,
    "columns": 3,
    "read_only_depends_on": "eval:doc.source=='Sales Order'",
-   "idx": 1
+   "idx": 1,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "source",
@@ -87,7 +88,8 @@
    "options": "Currency",
    "hidden": 1,
    "read_only": 1,
-   "idx": 9
+   "idx": 9,
+   "ignore_user_permissions": 1
   },
   {
    "fieldname": "notes",
@@ -96,10 +98,19 @@
    "in_list_view": 1,
    "columns": 1,
    "idx": 10
+  },
+  {
+   "fieldname": "service_item_name",
+   "fieldtype": "Data",
+   "label": "Service Name",
+   "fetch_from": "service_item.item_name",
+   "read_only": 1,
+   "in_list_view": 1
   }
  ],
  "field_order": [
   "service_item",
+  "service_item_name",
   "source",
   "qty",
   "customer_approved",
@@ -110,5 +121,6 @@
   "currency",
   "notes"
  ],
- "permissions": []
+ "permissions": [],
+ "modified": "2026-12-13 21:05:00.000000"
 }

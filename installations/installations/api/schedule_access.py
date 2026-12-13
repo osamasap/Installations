@@ -372,7 +372,6 @@ _TECH_ALLOWED_PREFIXES = (
     "app/installation-work-order/",
     "desk/installation-work-order/",
     "desk/installations/installation-work-order/",
-    "api/",
     "assets/",
     "files/",
     "private/files/",
@@ -403,6 +402,243 @@ def _is_installations_supervisor(user):
         return False
     roles = set(frappe.get_roles(user))
     return "Installation Manager" in roles and "System Manager" not in roles
+
+
+
+# A pure technician/driver works only on assigned Installation Work
+# Orders. Other business documents are plain values inside that form:
+# no list, form, search result, REST resource or generic Desk method may
+# open them. Mode of Payment is the one internal lookup needed to record
+# a collection; it is searchable in the Work Order, never navigable.
+EXTERNAL_LOCKED_DOCTYPES = (
+    "Customer", "Payment Entry", "Journal Entry", "Employee", "Company",
+    "Item", "Account", "Cost Center", "Warehouse", "Contact", "Address",
+    "Installation Activity Log", "User",
+)
+
+
+def external_document_permission(doc, user=None, ptype=None, **kwargs):
+    """Deny direct document access outside Work Orders for pure field staff."""
+    return not _is_pure_technician(user or frappe.session.user)
+
+
+def external_document_query(user=None):
+    """Empty every external list/search for pure field staff."""
+    return "1 = 0" if _is_pure_technician(user or frappe.session.user) else ""
+
+
+def mode_of_payment_query(user=None):
+    if _is_pure_technician(user or frappe.session.user):
+        return "`tabMode of Payment`.`enabled` = 1"
+    return ""
+
+
+_TECH_APP_METHODS = {
+    "installations.installations.api.native_screens.get_native_context",
+    "installations.installations.api.native_screens.get_work_orders_list",
+    "installations.installations.api.native_screens.get_work_order_native_context",
+    "installations.installations.api.native_screens.get_my_notifications",
+    "installations.installations.api.native_screens.mark_notification_read",
+    "installations.installations.api.native_screens.mark_all_notifications_read",
+    "installations.installations.api.technician_notifications.get_my_notifications",
+    "installations.installations.api.technician_notifications.mark_notification_read",
+    "installations.installations.api.technician_notifications.mark_all_notifications_read",
+    "installations.installations.api.visit_summary.get_visit_panel",
+    "installations.installations.api.visit_summary.record_collection",
+    "installations.installations.api.geocoding.resolve_location_link",
+    "installations.installations.api.schedule_access.get_my_roles",
+    "installations.installations.api.schedule_access.get_work_orders_for_employee",
+    "installations.installations.api.employee_assignment.get_my_employee",
+    "installations.installations.api.device_tokens.register_device_token",
+    "installations.installations.api.collection_payments.get_my_custody_balance",
+    "installations.installations.api.work_order.get_work_orders_for_map",
+    "installations.installations.api.work_order.get_unlocated_work_order_count",
+    "installations.installations.api.work_order.get_open_work_order_count",
+    "installations.installations.api.work_order.get_work_orders_for_schedule",
+}
+
+_TECH_INTERNAL_METHODS = {
+    "login",
+    "logout",
+    "frappe.auth.get_logged_user",
+    "frappe.sessions.get_boot_assets_json",
+    "frappe.desk.doctype.notification_log.notification_log.get_notification_logs",
+    # Desk boot/refresh housekeeping: blocking these showed the
+    # lockdown message as a toast on every normal page refresh.
+    "frappe.sessions.clear",
+    "frappe.core.doctype.session_default_settings.session_default_settings.get_session_default_values",
+    "frappe.desk.desktop.get_installed_apps",
+    "frappe.desk.desktop.get_desktop_page",
+    "frappe.desk.doctype.tag.tag.get_tags",
+    "frappe.desk.doctype.tag.tag.get_tags_list_for_awesomebar",
+    "frappe.desk.doctype.notification_log.notification_log.mark_all_as_read",
+    "frappe.desk.notifications.get_notification_info",
+    "frappe.desk.doctype.route_history.route_history.deferred_insert",
+    "frappe.desk.doctype.dock.dock.get_app_dock_layer",
+    "frappe.utils.change_log.show_update_popup",
+    "frappe.utils.change_log.update_last_known_versions",
+    "frappe.desk.doctype.note.note.mark_as_seen",
+    "frappe.desk.doctype.note.note.reset_notes",
+    "frappe.core.doctype.user.user.get_email_awaiting",
+    "frappe.core.api.file.get_max_file_size",
+    "frappe.geo.country_info.get_country_timezone_info",
+    "frappe.email.doctype.email_template.email_template.get_email_templates",
+    "frappe.email.doctype.email_template.email_template.get_email_template",
+    "frappe.email.get_contact_list",
+    "frappe.email.get_recipient_avatars",
+}
+
+# Generic Desk/client methods are allowed only when their document scope
+# is the Installation Work Order itself. This keeps form load/save,
+# workflow, print, Email and Remind Me working without opening a route
+# to Customer, Sales Order, Employee, Item, vouchers or any other DocType.
+_TECH_WORK_ORDER_METHODS = {
+    "frappe.desk.form.load.getdoc",
+    "frappe.desk.form.load.get_docinfo",
+    "frappe.desk.form.load.get_communications",
+    "frappe.desk.form.load.get_attachments",
+    "frappe.desk.form.load.get_filtered_attachments",
+    "frappe.desk.form.load.get_user_info_for_viewers",
+    "frappe.desk.form.save.savedocs",
+    "frappe.desk.form.save.cancel",
+    "frappe.desk.form.save.discard",
+    "frappe.model.workflow.get_transitions",
+    "frappe.model.workflow.apply_workflow",
+    "frappe.model.workflow.can_cancel_document",
+    "frappe.client.get",
+    "frappe.client.get_list",
+    "frappe.client.get_value",
+    "frappe.client.get_count",
+    "frappe.client.save",
+    "frappe.client.insert",
+    "frappe.client.submit",
+    "frappe.client.cancel",
+    "frappe.client.delete",
+    "frappe.client.set_value",
+    "frappe.client.get_doc_permissions",
+    "frappe.client.is_document_amended",
+    "frappe.desk.reportview.get",
+    "frappe.desk.reportview.get_list",
+    "frappe.desk.reportview.get_sidebar_stats",
+    "frappe.desk.reportview.export_query",
+    "frappe.desk.reportview.delete_items",
+    "frappe.desk.listview.get_list_settings",
+    "frappe.desk.listview.get_group_by_count",
+    "frappe.desk.form.utils.get_next",
+    "frappe.desk.form.utils.add_comment",
+    "frappe.desk.form.utils.remove_attach",
+    "frappe.desk.form.document_follow.update_follow",
+    "frappe.www.printview.get_html_and_style",
+    "frappe.utils.print_format.download_pdf",
+    "frappe.core.doctype.access_log.access_log.make_access_log",
+    "frappe.core.doctype.submission_queue.submission_queue.get_latest_submissions",
+    "frappe.automation.doctype.reminder.reminder.create_new_reminder",
+    "frappe.core.doctype.communication.email.make",
+}
+
+_TECH_META_DOCTYPES = {
+    "Installation Work Order",
+    "Installation Work Order Team",
+    "Installation Work Order Collection",
+    "Installation Execution Quantity",
+    "Installation Sales Item",
+    "Installation Bundle Component",
+    "Installation Additional Service",
+    "Mode of Payment",
+}
+
+
+def _request_values():
+    values = {}
+    try:
+        values.update(dict(frappe.form_dict or {}))
+    except Exception:
+        pass
+    request = getattr(frappe.local, "request", None)
+    if request is not None:
+        try:
+            values.update(request.args.to_dict())
+        except Exception:
+            pass
+        try:
+            values.update(request.form.to_dict())
+        except Exception:
+            pass
+        try:
+            body = request.get_json(silent=True)
+            if isinstance(body, dict):
+                values.update(body)
+        except Exception:
+            pass
+    return values
+
+
+def _parsed_request_doc(values):
+    doc = values.get("doc") or values.get("docs")
+    if isinstance(doc, str):
+        try:
+            import json
+
+            doc = json.loads(doc)
+        except Exception:
+            return None
+    if isinstance(doc, list):
+        return doc[0] if doc and isinstance(doc[0], dict) else None
+    return doc if isinstance(doc, dict) else None
+
+
+def _request_doctype(values):
+    doc = _parsed_request_doc(values)
+    if doc and doc.get("doctype"):
+        return doc.get("doctype")
+    for key in (
+        "doctype", "dt", "reference_doctype", "reminder_doctype",
+        "attached_to_doctype", "parenttype", "doc_type",
+    ):
+        if values.get(key):
+            return values.get(key)
+    return None
+
+
+def _pure_technician_api_allowed(path):
+    from urllib.parse import unquote
+
+    p = unquote(path or "").strip("/")
+    values = _request_values()
+    method = None
+    if p.startswith("api/method/"):
+        method = p[len("api/method/"):]
+    elif p.startswith("api/v2/method/"):
+        method = p[len("api/v2/method/"):]
+    elif values.get("cmd"):
+        method = values.get("cmd")
+    elif p.startswith("api/resource/"):
+        return p[len("api/resource/"):].split("/", 1)[0] == "Installation Work Order"
+    elif p.startswith("api/v2/document/"):
+        return p[len("api/v2/document/"):].split("/", 1)[0] == "Installation Work Order"
+    elif p.startswith("api/"):
+        return False
+    else:
+        return True
+
+    if method in _TECH_APP_METHODS or method in _TECH_INTERNAL_METHODS:
+        return True
+    if method == "frappe.desk.desk_page.getpage":
+        return values.get("name") == "installation-native-work-orders"
+    if method == "frappe.desk.form.load.getdoctype":
+        return _request_doctype(values) in _TECH_META_DOCTYPES
+    if method in ("frappe.desk.search.search_link", "frappe.desk.search.get_link_title"):
+        return _request_doctype(values) == "Mode of Payment"
+    if method in (
+        "frappe.model.utils.user_settings.get",
+        "frappe.model.utils.user_settings.save",
+    ):
+        return _request_doctype(values) in (None, "", "__global", "Installation Work Order")
+    if method == "upload_file":
+        return _request_doctype(values) in (None, "", "Installation Work Order")
+    if method in _TECH_WORK_ORDER_METHODS:
+        return _request_doctype(values) == "Installation Work Order"
+    return False
 
 
 _SUPERVISOR_ALLOWED_PATHS = (
@@ -439,19 +675,37 @@ def _is_allowed_supervisor_path(path):
 
 
 def technician_desk_guard():
-    """Server-side Desk navigation guard for technician/supervisor roles."""
+    """Server-side navigation/API guard for technician/supervisor roles.
+
+    Pure technicians/drivers may reach only their assigned Work Orders
+    and the internal methods those screens need. Direct Desk routes to
+    any other DocType redirect to the Work Orders list; direct REST or
+    generic Desk API calls for another DocType are refused. Supervisors
+    keep the Installations section exactly as before.
+    """
     user = frappe.session.user
     if user == "Guest":
         return
     req_path = (frappe.request.path or "").strip("/")
-    if not req_path.startswith(("app/", "desk")):
-        return
     if _is_pure_technician(user):
-        if _is_own_user_form(req_path, user):
+        if req_path.startswith("api/") or frappe.form_dict.get("cmd"):
+            if not _pure_technician_api_allowed(req_path):
+                frappe.throw(
+                    frappe._(
+                        "Technicians and drivers can only open their assigned work orders."
+                    ),
+                    frappe.PermissionError,
+                )
             return
+        if req_path == "printview":
+            if _request_doctype(_request_values()) == "Installation Work Order":
+                return
+            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
         if not _is_allowed_tech_path(req_path):
             raise _DeskRedirect("/desk/installations/installation-native-work-orders")
     elif _is_installations_supervisor(user):
+        if not req_path.startswith(("app/", "desk")):
+            return
         if _is_own_user_form(req_path, user):
             return
         if not _is_allowed_supervisor_path(req_path):

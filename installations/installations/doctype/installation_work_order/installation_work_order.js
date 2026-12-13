@@ -3,7 +3,8 @@
 
 frappe.ui.form.on("Installation Work Order", {
 	refresh(frm) {
-		hide_undo_redo_menu_items(frm);
+		configure_technician_options_menu(frm);
+		configure_technician_readonly(frm);
 		install_workflow_action_confirmations(frm);
 		configure_installation_job_type(frm);
 		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
@@ -310,7 +311,7 @@ function disable_collection_links(frm) {
 	const wrapper = field.$wrapper;
 	wrapper.off("click.collection-links").on(
 		"click.collection-links",
-		"[data-fieldname='collector'] a, [data-fieldname='mode_of_payment'] a",
+		"[data-fieldname='collector'] a, [data-fieldname='mode_of_payment'] a, [data-fieldname='payment_entry'] a, [data-fieldname='journal_entry'] a",
 		function (e) {
 			e.preventDefault();
 			e.stopPropagation();
@@ -322,7 +323,9 @@ function disable_collection_links(frm) {
 		style.id = "collection-links-css";
 		style.textContent =
 			"[data-fieldname='collections'] [data-fieldname='collector'] a, " +
-			"[data-fieldname='collections'] [data-fieldname='mode_of_payment'] a " +
+			"[data-fieldname='collections'] [data-fieldname='mode_of_payment'] a, " +
+			"[data-fieldname='collections'] [data-fieldname='payment_entry'] a, " +
+			"[data-fieldname='collections'] [data-fieldname='journal_entry'] a " +
 			"{ color: inherit !important; text-decoration: none !important; cursor: default !important; pointer-events: none; }";
 		document.head.appendChild(style);
 	}
@@ -465,37 +468,139 @@ function bind_12h_time_fields(frm) {
 		frappe.confirm(message, on_confirm, on_cancel || null, "Confirm", "Cancel");
 	}
 
-	// Undo/Redo only revert unsaved field edits in this browser tab
-	// (Frappe UndoManager); they cannot reverse a workflow action,
-	// a closed work order or a voucher, and the history is erased on
-	// reload. They still read as "take back the last action", so the
-	// owner asked to remove them from this form's options menu for
-	// everyone (technician, driver, supervisor and manager alike).
-	// Browser-native Ctrl+Z inside a text field is untouched.
-	function hide_undo_redo_menu_items(frm) {
-		if (!frm.page) return;
-		const labels = new Set([__("Undo"), __("Redo"), "Undo", "Redo"]);
-		if (!frm.page.__inst_no_undo_redo) {
+	// Pure technician/driver options menu: only Reload, Remind Me and
+	// Email remain. Toggle Sidebar, Jump to Field, Links/Connections,
+	// Copy to Clipboard, Undo, Redo and every other standard item are
+	// removed. Manager/supervisor keep the full standard menu.
+	function is_pure_technician_form() {
+		return (
+			frappe.session.user !== "Administrator" &&
+			frappe.user.has_role("Installation Technician") &&
+			!frappe.user.has_role("Installation Manager") &&
+			!frappe.user.has_role("System Manager")
+		);
+	}
+
+	function configure_technician_options_menu(frm) {
+		if (!frm.page || !is_pure_technician_form()) return;
+		const keep = new Set([
+			__("Reload"), __("Remind Me"), __("Email"),
+			"Reload", "Remind Me", "Email",
+		]);
+		if (!frm.page.__inst_technician_menu) {
 			const original_add_menu_item = frm.page.add_menu_item.bind(frm.page);
 			frm.page.add_menu_item = function (label, click, standard, shortcut, show_parent, group) {
-				if (standard && labels.has(label)) return $();
+				if (!keep.has(label)) return $();
 				return original_add_menu_item(label, click, standard, shortcut, show_parent, group);
 			};
-			frm.page.__inst_no_undo_redo = true;
+			frm.page.__inst_technician_menu = true;
 		}
-		// The menu may already be built on first load: drop any existing
-		// Undo/Redo rows from the hidden menu store the dropdown reads.
 		if (frm.page.menu) {
 			frm.page.menu.find("li").each(function () {
 				const text = $(this).text().trim();
-				for (const label of labels) {
+				let allowed = false;
+				for (const label of keep) {
 					if (text === label || text.startsWith(label + " ") || text.startsWith(label + "\t")) {
-						$(this).remove();
+						allowed = true;
 						break;
 					}
 				}
+				if (!allowed) $(this).remove();
 			});
 		}
+	}
+
+	// Pure field staff are read-only except Start/Finish, collections,
+	// the Technician's Work report/notes/photos, execution date and
+	// execution quantities. Every linked document value (Customer,
+	// Sales Order/Invoice, Employee, Item, Warehouse, vouchers, ...)
+	// is plain text: no anchor, no hover card, no navigation, including
+	// child-table row-edit dialogs.
+	function configure_technician_readonly(frm) {
+		if (!is_pure_technician_form()) return;
+		document.body.classList.add("inst-technician-readonly");
+		const readonly_fields = [
+			"installation_job_type", "sales_order", "sales_invoice", "customer",
+			"customer_phone", "customer_phone_2", "customer_address",
+			"scheduled_date", "scheduled_start_time", "scheduled_end_time",
+			"team", "location_link", "location", "notes", "sales_order_notes",
+			"work_approved", "sales_items", "bundle_components",
+			"additional_services", "company", "cost_center", "service_item",
+			"status",
+		];
+		for (const fieldname of readonly_fields) {
+			if (frm.fields_dict[fieldname]) frm.set_df_property(fieldname, "read_only", 1);
+		}
+		strip_technician_document_links();
+		if (!window.__inst_technician_link_lock) {
+			window.__inst_technician_link_lock = true;
+			document.addEventListener("click", function (event) {
+				const anchor = event.target.closest && event.target.closest("a");
+				if (anchor && is_external_document_anchor(anchor)) {
+					event.preventDefault();
+					event.stopPropagation();
+					return false;
+				}
+			}, true);
+			const observer = new MutationObserver(() => strip_technician_document_links());
+			observer.observe(document.body, { childList: true, subtree: true });
+		}
+		if (!document.getElementById("inst-technician-readonly-css")) {
+			const style = document.createElement("style");
+			style.id = "inst-technician-readonly-css";
+			style.textContent = [
+				"body.inst-technician-readonly .form-links,",
+				"body.inst-technician-readonly .form-sidebar,",
+				"body.inst-technician-readonly .layout-side-section { display:none !important; }",
+				"body.inst-technician-readonly [data-fieldtype='Link'] a,",
+				"body.inst-technician-readonly .grid-row a,",
+				"body.inst-technician-readonly .modal-dialog a[data-doctype] {",
+				"  color:inherit !important; text-decoration:none !important;",
+				"  cursor:default !important; pointer-events:none !important; }",
+				"body.inst-technician-readonly [data-fieldtype='Link'] .link-btn { display:none !important; }",
+			].join("\n");
+			document.head.appendChild(style);
+		}
+	}
+
+	function is_external_document_anchor(anchor) {
+		const doctype = anchor.getAttribute("data-doctype");
+		if (doctype && doctype !== "Installation Work Order") return true;
+		const href = anchor.getAttribute("href") || "";
+		if (!href || href.startsWith("#") || href.startsWith("tel:") || href.startsWith("mailto:")) return false;
+		if (href.includes("google.com/maps")) return false;
+		const path = href.replace(/^https?:\/\/[^/]+/, "").replace(/^\/+/, "");
+		if (
+			path.startsWith("desk/installations/installation-native-work-orders") ||
+			path.startsWith("desk/installations/installation-work-order") ||
+			path.startsWith("desk/installation-work-order") ||
+			path.startsWith("app/installation-native-work-orders") ||
+			path.startsWith("app/installation-work-order")
+		) return false;
+		return path.startsWith("desk/") || path.startsWith("app/");
+	}
+
+	function strip_technician_document_links() {
+		if (!is_pure_technician_form()) return;
+		document.querySelectorAll("a").forEach((anchor) => {
+			if (!is_external_document_anchor(anchor)) return;
+			anchor.removeAttribute("href");
+			anchor.removeAttribute("data-doctype");
+			anchor.removeAttribute("data-name");
+			anchor.removeAttribute("title");
+			anchor.setAttribute("aria-disabled", "true");
+			anchor.style.pointerEvents = "none";
+			anchor.style.color = "inherit";
+			anchor.style.textDecoration = "none";
+			anchor.style.cursor = "default";
+		});
+		document.querySelectorAll("[data-doctype]").forEach((element) => {
+			if (element.getAttribute("data-doctype") !== "Installation Work Order") {
+				element.removeAttribute("data-doctype");
+				element.removeAttribute("data-name");
+				element.removeAttribute("title");
+			}
+		});
 	}
 
 	function install_workflow_action_confirmations(frm) {
@@ -1197,45 +1302,121 @@ function bind_employee_assignment_queries(frm) {
 }
 
 function configure_employee_grid(frm) {
-	// Team grid cells show the employee name together with the code
-	// ("Name (HR-EMP-00001)"); the stored value stays the Employee link.
+	const pure_technician = is_pure_technician_form();
+	// Employee values: manager/supervisor team cells show name + code;
+	// pure field staff always see the employee NAME only, as plain text.
 	if (!frappe.form.link_formatters.Employee) {
 		frappe.form.link_formatters.Employee = function (value, doc, df) {
-			if (
-				df &&
-				df.parent === "Installation Work Order Team" &&
-				["technician", "driver", "assistant"].includes(df.fieldname) &&
-				doc
-			) {
-				const name = (doc[df.fieldname + "_name"] || "").trim();
-				return name && name !== value ? `${name} (${value})` : value;
+			if (doc && df) {
+				const name =
+					doc[df.fieldname + "_name"] ||
+					doc.employee_name ||
+					doc.collector_name ||
+					"";
+				if (name && name !== value) {
+					return pure_technician ? name : `${name} (${value})`;
+				}
 			}
 			return frappe.utils.get_link_title("Employee", value) || value;
 		};
 	}
+
+	function set_grid_columns(grid, columns) {
+		if (!grid) return;
+		for (const [field, label, hidden, in_list_view, read_only] of columns) {
+			grid.update_docfield_property(field, "hidden", hidden);
+			grid.update_docfield_property(field, "in_list_view", in_list_view);
+			grid.update_docfield_property(field, "read_only", read_only);
+			if (label) grid.update_docfield_property(field, "label", __(label));
+			// Rebuild the visible-column layout: update_docfield_property
+			// alone leaves the already-built columns in place, which
+			// showed e.g. both the Employee code column and the
+			// employee-name column in Executed Quantities.
+			if (typeof grid.set_column_disp_in_list_view === "function") {
+				grid.set_column_disp_in_list_view(field, Boolean(in_list_view && !hidden));
+			}
+		}
+		if (typeof grid.refresh === "function") grid.refresh();
+	}
+
 	const team = frm.fields_dict.team && frm.fields_dict.team.grid;
-	if (team) {
+	if (pure_technician) {
+		set_grid_columns(team, [
+			["technician", "Technician", 1, 0, 1],
+			["technician_name", "Technician", 0, 1, 1],
+			["driver", "Driver", 1, 0, 1],
+			["driver_name", "Driver", 0, 1, 1],
+			["assistant", "Assistant", 1, 0, 1],
+			["assistant_name", "Assistant", 0, 1, 1],
+		]);
+	} else if (team) {
 		for (const [field, label] of EMPLOYEE_TEAM_COLUMNS) {
 			team.update_docfield_property(field, "hidden", 0);
 			team.update_docfield_property(field, "in_list_view", 1);
 			team.update_docfield_property(field, "read_only", 0);
 			team.update_docfield_property(field, "label", __(label));
+			if (typeof team.set_column_disp_in_list_view === "function") {
+				team.set_column_disp_in_list_view(field, true);
+			}
 		}
 		if (typeof team.refresh === "function") team.refresh();
 	}
+
 	const collections = frm.fields_dict.collections && frm.fields_dict.collections.grid;
-	if (collections) {
+	if (pure_technician) {
+		set_grid_columns(collections, [
+			["collector", "Collector", 1, 0, 1],
+			["collector_name", "Collector", 0, 1, 1],
+			["payment_entry", "Receipt Entry", 1, 0, 1],
+			["journal_entry", "Journal Entry", 1, 0, 1],
+		]);
+	} else if (collections) {
 		collections.update_docfield_property("collector", "hidden", 0);
 		collections.update_docfield_property("collector", "in_list_view", 1);
 		collections.update_docfield_property("collector", "read_only", 1);
 		collections.update_docfield_property("collector", "label", __("Collector"));
 	}
+
+	// Technician's Work / Executed Quantities: employee NAME only for
+	// pure field staff, plain text in grid and row-edit dialog.
 	const execution = frm.fields_dict.execution_quantities && frm.fields_dict.execution_quantities.grid;
-	if (execution) {
+	if (pure_technician) {
+		set_grid_columns(execution, [
+			["employee", "Employee", 1, 0, 1],
+			["employee_name", "Employee", 0, 1, 1],
+			["role", "Role", 0, 1, 1],
+			["commission_rate", "Compensation per Device", 1, 0, 1],
+		]);
+	} else if (execution) {
 		execution.update_docfield_property("employee", "hidden", 0);
 		execution.update_docfield_property("employee", "in_list_view", 1);
 		execution.update_docfield_property("employee", "read_only", 1);
 		execution.update_docfield_property("employee", "label", __("Employee"));
+	}
+
+	if (pure_technician) {
+		// Item/Warehouse/UOM values are names/plain text only. Hiding
+		// the Link columns also removes them from row-edit dialogs;
+		// any remaining link anchor is stripped by the link lock.
+		set_grid_columns(frm.fields_dict.sales_items && frm.fields_dict.sales_items.grid, [
+			["item_code", "Item", 1, 0, 1],
+			["item_name", "Item", 0, 1, 1],
+			["uom", "UOM", 0, 1, 1],
+			["warehouse", "Warehouse", 0, 1, 1],
+		]);
+		set_grid_columns(frm.fields_dict.bundle_components && frm.fields_dict.bundle_components.grid, [
+			["bundle_item", "Bundle", 1, 0, 1],
+			["bundle_item_name", "Bundle", 0, 1, 1],
+			["item_code", "Component", 1, 0, 1],
+			["item_name", "Component", 0, 1, 1],
+			["uom", "Stock UOM", 0, 1, 1],
+		]);
+		set_grid_columns(frm.fields_dict.additional_services && frm.fields_dict.additional_services.grid, [
+			["service_item", "Service", 1, 0, 1],
+			["service_item_name", "Service", 0, 1, 1],
+			["currency", "Currency", 1, 0, 1],
+		]);
+		strip_technician_document_links();
 	}
 }
 
@@ -1362,7 +1543,7 @@ function configure_native_detail(frm) {
 
 	function is_allowed_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
-		if (is_own_user_form(p)) return true;
+		// No other document at all for pure field staff, not even User.
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;

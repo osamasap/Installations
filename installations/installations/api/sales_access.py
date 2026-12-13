@@ -75,6 +75,12 @@ def get_allowed_sales_persons(user=None):
 	if user in (None, "Guest"):
 		return []
 	roles = set(frappe.get_roles(user))
+	# Pure field staff never open sales documents, even if an admin also
+	# gave the login a sales role or a Sales Person identity.
+	if "Installation Technician" in roles and not roles & {
+		"Installation Manager", "System Manager"
+	}:
+		return []
 	if roles & installations_config.sales_privileged_roles():
 		return None
 	node = _sales_person_for_user(user)

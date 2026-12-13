@@ -84,6 +84,51 @@ def ensure_public_asset_permissions():
                 pass
 
 
+def ensure_display_names():
+    """Backfill plain-text name snapshots used in technician views.
+
+    Execution Quantities, Collections and bundle/service rows show the
+    employee/item NAME to pure field staff, never a clickable code.
+    New rows fetch the name; this fills rows created before the name
+    fields existed, on every sync/migrate.
+    """
+    updates = [
+        (
+            "Installation Execution Quantity", "employee_name",
+            "employee", "Employee", "employee_name",
+        ),
+        (
+            "Installation Work Order Collection", "collector_name",
+            "collector", "Employee", "employee_name",
+        ),
+        (
+            "Installation Bundle Component", "bundle_item_name",
+            "bundle_item", "Item", "item_name",
+        ),
+        (
+            "Installation Bundle Component", "item_name",
+            "item_code", "Item", "item_name",
+        ),
+        (
+            "Installation Additional Service", "service_item_name",
+            "service_item", "Item", "item_name",
+        ),
+    ]
+    for doctype, target, source, linked_doctype, linked_field in updates:
+        if not frappe.db.table_exists(doctype):
+            continue
+        if not frappe.db.has_column(doctype, target):
+            continue
+        frappe.db.sql(
+            f"""
+            UPDATE `tab{doctype}` child
+            JOIN `tab{linked_doctype}` linked ON linked.name = child.`{source}`
+            SET child.`{target}` = linked.`{linked_field}`
+            WHERE child.`{source}` IS NOT NULL AND child.`{source}` != ''
+            """
+        )
+
+
 def ensure_structure():
     from installations.installations.setup.custom_fields import ensure_custom_fields
     from installations.installations.setup.designations import ensure_installation_designations
@@ -96,3 +141,4 @@ def ensure_structure():
     ensure_property_setters()
     ensure_workflow_actions()
     ensure_permissions()
+    ensure_display_names()
