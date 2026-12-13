@@ -1302,22 +1302,32 @@ function bind_employee_assignment_queries(frm) {
 
 function configure_employee_grid(frm) {
 	const pure_technician = is_pure_technician_form();
-	// Employee values: manager/supervisor team cells show name + code;
-	// pure field staff always see the employee NAME only, as plain text.
-	if (!frappe.form.link_formatters.Employee) {
-		frappe.form.link_formatters.Employee = function (value, doc, df) {
+	// Employee values show the employee NAME only, once, with no code:
+	// supervisor/manager team cells (technician/driver/assistant) and
+	// pure field staff alike. ERPNext registers its own Employee link
+	// formatter (which looks for doc.employee_name and therefore fell
+	// back to the HR-EMP code for team rows carrying technician_name /
+	// driver_name / assistant_name), so wrap it instead of only
+	// registering when absent. The stored link value is unchanged and
+	// the assignment picker still searches by name and code.
+	if (!frappe.form.link_formatters.Employee?.__inst_name_only) {
+		const previous_employee_formatter = frappe.form.link_formatters.Employee;
+		const employee_name_formatter = function (value, doc, df) {
 			if (doc && df) {
 				const name =
 					doc[df.fieldname + "_name"] ||
 					doc.employee_name ||
 					doc.collector_name ||
 					"";
-				if (name && name !== value) {
-					return pure_technician ? name : `${name} (${value})`;
-				}
+				if (name && name !== value) return name;
+			}
+			if (previous_employee_formatter) {
+				return previous_employee_formatter(value, doc, df);
 			}
 			return frappe.utils.get_link_title("Employee", value) || value;
 		};
+		employee_name_formatter.__inst_name_only = true;
+		frappe.form.link_formatters.Employee = employee_name_formatter;
 	}
 
 	function set_grid_columns(grid, columns) {
@@ -1349,16 +1359,18 @@ function configure_employee_grid(frm) {
 			["assistant_name", "Assistant", 0, 1, 1],
 		]);
 	} else if (team) {
-		for (const [field, label] of EMPLOYEE_TEAM_COLUMNS) {
-			team.update_docfield_property(field, "hidden", 0);
-			team.update_docfield_property(field, "in_list_view", 1);
-			team.update_docfield_property(field, "read_only", 0);
-			team.update_docfield_property(field, "label", __(label));
-			if (typeof team.set_column_disp_in_list_view === "function") {
-				team.set_column_disp_in_list_view(field, true);
-			}
-		}
-		if (typeof team.refresh === "function") team.refresh();
+		// Supervisor/manager: the editable Link column itself displays
+		// the employee name (formatter above); the fetched *_name
+		// fields stay hidden so the name is never shown twice and the
+		// code never appears in the grid or row-edit dialog.
+		set_grid_columns(team, [
+			["technician", "Technician", 0, 1, 0],
+			["technician_name", "Technician", 1, 0, 1],
+			["driver", "Driver", 0, 1, 0],
+			["driver_name", "Driver", 1, 0, 1],
+			["assistant", "Assistant", 0, 1, 0],
+			["assistant_name", "Assistant", 1, 0, 1],
+		]);
 	}
 
 	const collections = frm.fields_dict.collections && frm.fields_dict.collections.grid;
@@ -1370,10 +1382,10 @@ function configure_employee_grid(frm) {
 			["journal_entry", "Journal Entry", 1, 0, 1],
 		]);
 	} else if (collections) {
-		collections.update_docfield_property("collector", "hidden", 0);
-		collections.update_docfield_property("collector", "in_list_view", 1);
-		collections.update_docfield_property("collector", "read_only", 1);
-		collections.update_docfield_property("collector", "label", __("Collector"));
+		set_grid_columns(collections, [
+			["collector", "Collector", 0, 1, 1],
+			["collector_name", "Collector", 1, 0, 1],
+		]);
 	}
 
 	// Technician's Work / Executed Quantities: employee NAME only for
@@ -1387,10 +1399,10 @@ function configure_employee_grid(frm) {
 			["commission_rate", "Compensation per Device", 1, 0, 1],
 		]);
 	} else if (execution) {
-		execution.update_docfield_property("employee", "hidden", 0);
-		execution.update_docfield_property("employee", "in_list_view", 1);
-		execution.update_docfield_property("employee", "read_only", 1);
-		execution.update_docfield_property("employee", "label", __("Employee"));
+		set_grid_columns(execution, [
+			["employee", "Employee", 0, 1, 1],
+			["employee_name", "Employee", 1, 0, 1],
+		]);
 	}
 
 	if (pure_technician) {
