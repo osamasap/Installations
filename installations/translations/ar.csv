@@ -550,3 +550,7 @@ No submitted sales orders without a work order.,لا توجد أوامر بيع 
 Creating work order...,جارٍ إنشاء أمر الشغل...,
 Could not load sales orders.,تعذّر تحميل أوامر البيع.,
 Only a manager or supervisor can create a work order from a sales order.,يمكن للمدير أو المشرف فقط إنشاء أمر شغل من أمر بيع.,
+Map Location,الموقع,
+On the map,على الخريطة,
+Without location,بدون موقع,
+No location,لا يوجد موقع,

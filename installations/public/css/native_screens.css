@@ -271,3 +271,13 @@
 	.inst-schedule-calendar-day .inst-schedule-day-count { min-width: 24px; height: 24px; font-size: 13px; inset-block-end: 6px; inset-inline-start: 6px; }
 	.inst-schedule-day-num { font-size: 12px; inset-block-start: 5px; inset-inline-start: 7px; }
 }
+
+/* Located (green) vs unlocated (red) work orders: list + schedule. */
+.inst-native tr.inst-row-located, .inst-schedule-map-list li.inst-row-located, .inst-schedule-map-sheet li.inst-row-located { background: rgb(26 127 55 / 6%); box-shadow: inset 3px 0 0 #1a7f37; }
+.inst-native tr.inst-row-unlocated, .inst-schedule-map-list li.inst-row-unlocated, .inst-schedule-map-sheet li.inst-row-unlocated { background: rgb(192 57 43 / 6%); box-shadow: inset 3px 0 0 #c0392b; }
+[dir="rtl"] .inst-native tr.inst-row-located, [dir="rtl"] .inst-schedule-map-list li.inst-row-located, [dir="rtl"] .inst-schedule-map-sheet li.inst-row-located { box-shadow: inset -3px 0 0 #1a7f37; }
+[dir="rtl"] .inst-native tr.inst-row-unlocated, [dir="rtl"] .inst-schedule-map-list li.inst-row-unlocated, [dir="rtl"] .inst-schedule-map-sheet li.inst-row-unlocated { box-shadow: inset -3px 0 0 #c0392b; }
+.inst-location-cell { text-align: center; }
+.inst-location-pin { color: #1a7f37; font-size: 18px; text-decoration: none; }
+.inst-location-missing { color: #c0392b; font-weight: 700; font-size: 16px; }
+.inst-schedule-unlocated { border-color: #c0392b; color: #c0392b; background: rgb(192 57 43 / 8%); font-weight: 600; }

@@ -258,8 +258,9 @@ function render_schedule(page) {
 	}
 
 	function map_list_item(event) {
-		return `<li data-map-order="${N.esc(event.name)}" tabindex="0">
-			<div class="inst-schedule-wo-name">${N.esc(event.name)}</div>
+		const located = Boolean(event.coordinates);
+		return `<li data-map-order="${N.esc(event.name)}" tabindex="0" class="${located ? "inst-row-located" : "inst-row-unlocated"}">
+			<div class="inst-schedule-wo-name"><span class="${located ? "inst-location-pin" : "inst-location-missing"}" title="${N.esc(located ? __("On the map") : __("Without location"))}">${located ? "<svg viewBox='0 0 24 24' width='18' height='18' fill='currentColor' aria-hidden='true'><path d='M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z'/></svg>" : "✕"}</span> ${N.esc(event.name)}</div>
 			<div class="inst-schedule-wo-meta">${N.esc(event.customer || "")}${event.scheduled_date ? ` · ${N.esc(N.date_label(event.scheduled_date))}` : ""}</div>
 			${event.customer_phone ? `<div class="inst-schedule-wo-meta" dir="ltr">${N.esc(event.customer_phone)}</div>` : ""}
 			${event.customer_address ? `<div class="inst-schedule-wo-meta">${N.esc(event.customer_address)}</div>` : ""}
@@ -282,7 +283,7 @@ function render_schedule(page) {
 						<strong>${N.esc(__("Work Orders"))}</strong>
 						<span class="inst-schedule-count-badge">${events.length}</span>
 					</div>
-					${legend_html(["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed"].map((status) => [status_color(status), __(status)]))}
+					${legend_html([...["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed"].map((status) => [status_color(status), __(status)]), ["#1a7f37", __("On the map")], ["#c0392b", __("Without location")]])}
 					<ul class="inst-schedule-map-list">${events.map(map_list_item).join("")}</ul>
 					${events.length ? "" : `<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`}
 				</aside>

@@ -302,7 +302,8 @@ def get_work_orders_list(
     rows = frappe.db.sql(
         """
         SELECT name, status, customer, service_item, service_item_name,
-               scheduled_date, sales_order, company
+               scheduled_date, installation_job_type, location,
+               location_link, company
         FROM `tabInstallation Work Order`
         {}
         ORDER BY name DESC
@@ -342,6 +343,18 @@ person.get("employee") == employee
         row.team = ", ".join(person["employee_label"] for person in people)
         row.team_people = people
         row.service_item_display = row.service_item_name or row.service_item or ""
+        coordinates = _coordinates(row.pop("location", None))
+        location_link = (row.pop("location_link", None) or "").strip()
+        row.has_location = bool(coordinates or location_link)
+        if location_link.startswith(("http://", "https://")):
+            row.location_url = location_link
+        elif coordinates:
+            row.location_url = (
+                "https://www.google.com/maps/search/?api=1&query="
+                f"{coordinates['lat']},{coordinates['lng']}"
+            )
+        else:
+            row.location_url = None
     return {
         "rows": page,
         "total": total,

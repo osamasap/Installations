@@ -93,22 +93,28 @@ function render(page) {
 			<div class="inst-table-wrap"><table class="table table-hover">
 				<thead><tr>
 					<th>${N.esc(__("Work Order"))}</th><th>${N.esc(__("Status"))}</th><th>${N.esc(__("Customer"))}</th>
-					<th>${N.esc(__("Service Item"))}</th><th>${N.esc(__("Scheduled Date"))}</th><th>${N.esc(__("Sales Order"))}</th><th>${N.esc(__("Team"))}</th>
+					<th>${N.esc(__("Service Item"))}</th><th>${N.esc(__("Scheduled Date"))}</th><th>${N.esc(__("Job Type"))}</th><th>${N.esc(__("Map Location"))}</th><th>${N.esc(__("Team"))}</th>
 				</tr></thead>
 				<tbody>${state.rows.map((row) => `
-					<tr data-work-order="${N.esc(row.name)}">
+					<tr data-work-order="${N.esc(row.name)}" class="${row.has_location ? "inst-row-located" : "inst-row-unlocated"}">
 						<td><strong>${N.esc(row.name)}</strong></td>
 						<td>${N.status_pill(row.status)}</td>
 						<td>${N.esc(row.customer || "-")}</td>
 						<td>${N.esc(row.service_item_display || "-")}</td>
 						<td>${N.esc(N.date_label(row.scheduled_date))}</td>
-						<td>${N.esc(row.sales_order || "-")}</td>
+						<td>${N.esc(row.installation_job_type ? __(row.installation_job_type) : "-")}</td>
+						<td class="inst-location-cell">${row.has_location && row.location_url
+							? `<a class="inst-location-pin" href="${N.esc(row.location_url)}" target="_blank" rel="noopener" data-location-link title="${N.esc(__("Open location"))}" aria-label="${N.esc(__("Open location"))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg></a>`
+							: `<span class="inst-location-missing" title="${N.esc(__("No location"))}" aria-label="${N.esc(__("No location"))}">✕</span>`}</td>
 						<td>${N.esc(row.team || "-")}</td>
 					</tr>`).join("")}</tbody>
 			</table></div>`);
 		root.find("tr[data-work-order]").on("click", function () {
 			N.open_work_order($(this).attr("data-work-order"));
 		});
+		// Pin opens the external map only; it must not also open
+		// the work order row (technician/driver lockdown).
+		root.find("[data-location-link]").on("click", (event) => event.stopPropagation());
 	}
 
 	async function load(reset) {
