@@ -317,13 +317,15 @@ function render_schedule(page) {
 		// Online OpenStreetMap tiles, Cairo and Giza only. The frame is
 		// slightly larger than the spread of all displayed pins.
 		const cairo_giza_bounds = window.L.latLngBounds([29.8, 30.9], [30.25, 31.65]);
+		// Empty-map default frame: Giza and 6th of October.
+		const giza_october_bounds = window.L.latLngBounds([29.85, 30.85], [30.10, 31.25]);
 		// Pan bounds are padded beyond Cairo/Giza so a pin near the
 		// edge (e.g. October) can sit exactly at the screen center at
 		// selection zoom. Framing and the default view stay clipped
 		// to Cairo/Giza itself.
 		const pan_bounds = cairo_giza_bounds.pad(0.3);
 		const map = window.L.map(body.find("[data-map]")[0], {
-			center: [30.0444, 31.2357],
+			center: [29.975, 31.05],
 			zoom: 11,
 			minZoom: 10,
 			maxZoom: 19,
@@ -455,7 +457,8 @@ function render_schedule(page) {
 				);
 				map.fitBounds(framed, { padding: [60, 60], maxZoom: 14 });
 			} else {
-				map.setView([30.0444, 31.2357], 11);
+				// Nothing displayed: frame Giza and 6th of October.
+				map.fitBounds(giza_october_bounds, { padding: [20, 20] });
 			}
 		});
 	}

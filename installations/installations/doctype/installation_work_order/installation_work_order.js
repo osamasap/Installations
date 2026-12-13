@@ -677,11 +677,17 @@ function apply_empty_location_map_default(frm, attempts) {
 		}
 		return;
 	}
+	const bounds = frm.__inst_map_default_bounds;
+	if (Array.isArray(bounds) && bounds.length === 2 && typeof map.fitBounds === "function") {
+		// Nothing displayed: frame Giza and 6th of October.
+		map.fitBounds(bounds, { padding: [20, 20] });
+		return;
+	}
 	const center = frm.__inst_map_default_center;
 	if (center && isFinite(center.lat) && isFinite(center.lng)) {
 		map.setView([center.lat, center.lng], 11);
 	} else {
-		map.setView([0, 0], 2);
+		map.fitBounds([[29.85, 30.85], [30.10, 31.25]], { padding: [20, 20] });
 	}
 }
 
@@ -1241,6 +1247,7 @@ function configure_native_detail(frm) {
 		}).then(({ message }) => {
 			if (!message || !frm.is_new()) return;
 			frm.__inst_map_default_center = message.map_default_center || null;
+			frm.__inst_map_default_bounds = message.map_default_bounds || null;
 			apply_empty_location_map_default(frm);
 		}).catch(() => {});
 		return;
@@ -1253,6 +1260,7 @@ function configure_native_detail(frm) {
 		if (!message || frm.doc.name !== name) return;
 		frm.doc.__onload = { ...frm.doc.__onload, native_context: message };
 		frm.__inst_map_default_center = message.context && message.context.map_default_center || null;
+		frm.__inst_map_default_bounds = message.context && message.context.map_default_bounds || null;
 		apply_empty_location_map_default(frm);
 		configure_employee_grid(frm);
 		render_native_custody(frm, message.context);

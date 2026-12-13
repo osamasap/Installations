@@ -161,6 +161,28 @@ def map_context_boxes():
     return normalized
 
 
+# Empty-map default frame: Giza and 6th of October (owner rule).
+# [[south, west], [north, east]] covering Giza city through October/Zayed.
+DEFAULT_MAP_BOUNDS = [[29.85, 30.85], [30.10, 31.25]]
+
+
+def map_default_bounds():
+    """Bounds framing an empty map; site config may override.
+
+    ``installations_map_default_bounds`` as ``[[lat, lng], [lat, lng]]``.
+    Otherwise the Giza + 6th of October frame above is used in every map.
+    """
+    configured = frappe.conf.get("installations_map_default_bounds")
+    try:
+        (south, west), (north, east) = configured
+        bounds = [[float(south), float(west)], [float(north), float(east)]]
+        if -90 <= bounds[0][0] < bounds[1][0] <= 90 and -180 <= bounds[0][1] < bounds[1][1] <= 180:
+            return bounds
+    except (TypeError, ValueError):
+        pass
+    return [list(corner) for corner in DEFAULT_MAP_BOUNDS]
+
+
 def map_default_center():
     """Configured map center, derived from coverage when not explicit.
 
@@ -184,14 +206,8 @@ def map_default_center():
         else:
             if -90 <= lat <= 90 and -180 <= lng <= 180:
                 return {"lat": lat, "lng": lng}
-    boxes = map_coverage_boxes()
-    if not boxes:
-        return None
-    min_lat = min(box[0] for box in boxes)
-    max_lat = max(box[1] for box in boxes)
-    min_lng = min(box[2] for box in boxes)
-    max_lng = max(box[3] for box in boxes)
-    return {"lat": (min_lat + max_lat) / 2, "lng": (min_lng + max_lng) / 2}
+    (south, west), (north, east) = map_default_bounds()
+    return {"lat": (south + north) / 2, "lng": (west + east) / 2}
 
 
 def map_user_agent():

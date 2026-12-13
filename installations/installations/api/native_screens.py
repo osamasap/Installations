@@ -255,6 +255,7 @@ def get_native_context():
         "setup_required": bool(_is_pure_technician() and not employee),
         "custody": _custody_payload(),
         "map_default_center": config.map_default_center(),
+        "map_default_bounds": config.map_default_bounds(),
     }
 
 
@@ -638,6 +639,7 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
         "to_date": str(to_date),
         "can_reschedule": _is_manager(),
         "map_default_center": config.map_default_center(),
+        "map_default_bounds": config.map_default_bounds(),
         "context": get_native_context(),
     }
 
