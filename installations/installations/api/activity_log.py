@@ -243,6 +243,18 @@ def on_work_order_update(doc, method=None):
         _log(doc, "Team Assigned", _team_label(doc) or None)
 
     # Collections: new, amount-changed and removed rows.
+    # Same-type collections aggregate on one row (2026-12-14), but the
+    # log still records each collection EVENT with its own amount:
+    # record_collection / the row merge hand the event over on the
+    # doc, and the aggregated row's amount increase is then not
+    # logged again as an update. Rows merged away are not removals.
+    collection_events = []
+    if getattr(doc, "_collection_event", None):
+        collection_events.append(doc._collection_event)
+    collection_events.extend(getattr(doc, "_merged_collection_events", []) or [])
+    merged_row_names = getattr(doc, "_merged_collection_row_names", set()) or set()
+    merged_targets = getattr(doc, "_merged_collection_targets", set()) or set()
+    event_targets = {event.get("row_name") for event in collection_events}
     old_rows = {row.name: row for row in previous.get("collections") or []}
     new_rows = {row.name: row for row in doc.get("collections") or []}
     for name, row in new_rows.items():
@@ -260,6 +272,8 @@ def on_work_order_update(doc, method=None):
                 ),
             )
         elif flt(old.amount) != flt(row.amount):
+            if name in event_targets or name in merged_targets:
+                continue
             _log(
                 doc,
                 "Collection Updated",
@@ -271,7 +285,7 @@ def on_work_order_update(doc, method=None):
                 ),
             )
     for name, row in old_rows.items():
-        if name not in new_rows:
+        if name not in new_rows and name not in merged_row_names:
             collector_name = (
                 frappe.db.get_value("Employee", row.collector, "employee_name")
                 or row.collector
@@ -283,6 +297,21 @@ def on_work_order_update(doc, method=None):
                     collector_name, flt(row.amount), row.mode_of_payment
                 ),
             )
+
+    for event in collection_events:
+        collector_name = (
+            frappe.db.get_value("Employee", event.get("collector"), "employee_name")
+            or event.get("collector")
+        )
+        _log(
+            doc,
+            "Collection Recorded",
+            _("{0} collected {1} via {2}").format(
+                collector_name,
+                flt(event.get("amount")),
+                event.get("mode_of_payment"),
+            ),
+        )
 
     # Reschedule: date or start time moved by hand or by drag.
     old_when = (

@@ -296,11 +296,45 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
     # a custody Journal Entry for cash, a standard receipt Payment
     # Entry for Insta / Wallet. The Collections tab row is the record
     # of the collection and carries the voucher link once it exists.
-    work.append("collections", {
-        "collector": collector, "amount": amount,
-        "mode_of_payment": mode_of_payment,
-    })
-    new_row = work.get("collections")[-1]
+    # Collections of the same type aggregate on ONE row (Osama,
+    # 2026-12-14): another collection by the same collector through
+    # the same mode of payment adds to the existing row instead of a
+    # new row, so Finish Work makes one voucher for the total (one
+    # custody Journal Entry for cash). A different mode or a
+    # different collector is a separate row. A row whose voucher is
+    # already submitted (work returned after Finish) is locked and
+    # never aggregated into — that money starts a fresh row.
+    existing = None
+    for row in work.get("collections") or []:
+        if row.collector != collector or row.mode_of_payment != mode_of_payment:
+            continue
+        if row.journal_entry and frappe.db.get_value(
+            "Journal Entry", row.journal_entry, "docstatus"
+        ) == 1:
+            continue
+        if row.payment_entry and frappe.db.get_value(
+            "Payment Entry", row.payment_entry, "docstatus"
+        ) == 1:
+            continue
+        existing = row
+        break
+    if existing is not None:
+        existing.amount = flt(existing.amount) + flt(amount)
+        new_row = existing
+        # The row amount grew by this event; the activity log records
+        # the event itself (this amount), not a row-amount update.
+        work._collection_event = {
+            "collector": collector,
+            "amount": flt(amount),
+            "mode_of_payment": mode_of_payment,
+            "row_name": existing.name,
+        }
+    else:
+        work.append("collections", {
+            "collector": collector, "amount": amount,
+            "mode_of_payment": mode_of_payment,
+        })
+        new_row = work.get("collections")[-1]
     work.save(ignore_permissions=True)
     # Payment received (Osama, 2026-12-01): notify the order's crew —
     # the notification panel above the cash card shows it. The person

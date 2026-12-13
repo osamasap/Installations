@@ -410,6 +410,65 @@ class InstallationWorkOrder(Document):
 			for row in current_rows
 			if row.name in old_rows
 		)
+		# Same-type collections aggregate on one row (Osama, 2026-12-14):
+		# rows with the same collector and mode of payment merge into
+		# the first row, so Finish Work makes ONE voucher for the
+		# total. Merging runs only inside the collection window: a
+		# save that itself changes the collections while In Progress
+		# (grid entry), or the Finish transition. A manager save that
+		# does not touch collections never merges (and never blocks),
+		# and rows with a submitted voucher are locked historical
+		# rows — never merged into or away.
+		merge_window = previous and previous.get("status") == "In Progress" and (
+			(self.status == "In Progress" and collections_changed)
+			or self.status == "Done - Pending Approval"
+		)
+		if merge_window:
+			def _submitted_voucher(row):
+				if row.journal_entry and frappe.db.get_value(
+					"Journal Entry", row.journal_entry, "docstatus"
+				) == 1:
+					return True
+				if row.payment_entry and frappe.db.get_value(
+					"Payment Entry", row.payment_entry, "docstatus"
+				) == 1:
+					return True
+				return False
+
+			groups = {}
+			for row in self.get("collections") or []:
+				if not row.collector or not row.mode_of_payment:
+					continue
+				if _submitted_voucher(row):
+					continue
+				groups.setdefault((row.collector, row.mode_of_payment), []).append(row)
+			merged_events = []
+			merged_row_names = set()
+			merged_targets = set()
+			for rows in groups.values():
+				if len(rows) < 2:
+					continue
+				target = rows[0]
+				for row in rows[1:]:
+					target.amount = flt(target.amount) + flt(row.amount)
+					if row.name not in old_rows:
+						# A row added in this save: its amount is a new
+						# collection event for the activity log.
+						merged_events.append({
+							"collector": row.collector,
+							"amount": flt(row.amount),
+							"mode_of_payment": row.mode_of_payment,
+							"row_name": target.name,
+						})
+					merged_row_names.add(row.name)
+					self.remove(row)
+				merged_targets.add(target.name)
+			if merged_row_names:
+				self._merged_collection_events = merged_events
+				self._merged_collection_row_names = merged_row_names
+				self._merged_collection_targets = merged_targets
+				current_rows = self.get("collections") or []
+				current_by_name = {row.name: row for row in current_rows}
 		if collections_changed and not (
 			previous
 			and previous.get("status") == "In Progress"
