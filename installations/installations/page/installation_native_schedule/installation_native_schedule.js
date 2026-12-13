@@ -52,16 +52,50 @@ function render_schedule(page) {
 	let load_marker = 0;
 	let search_timer = null;
 
+	// Compact one-line top bar (approved mockup): title + date range +
+	// navigation + filters share a single wrapping row, then the view
+	// tabs, then the view itself. On phones the same filter controls
+	// become the bottom-sheet panel (CSS only, same DOM/handlers).
 	root.html(`
-		<div class="inst-native-head">
-			<div>
+		<div class="inst-schedule-topbar">
+			<div class="inst-schedule-titleblock">
 				<h2 class="inst-native-title">${N.esc(__("Installation Schedule"))}</h2>
-				<div class="inst-native-subtitle" data-subtitle></div>
+				<span class="inst-native-subtitle" data-subtitle></span>
 			</div>
 			<div class="inst-native-actions">
 				<button type="button" class="btn btn-default" data-nav="-1">${N.esc(__("Previous"))}</button>
 				<button type="button" class="btn btn-default" data-today>${N.esc(__("Today"))}</button>
 				<button type="button" class="btn btn-default" data-nav="1">${N.esc(__("Next"))}</button>
+			</div>
+			<button type="button" class="btn btn-default inst-schedule-filters-btn" data-filters-btn>${N.esc(__("Filters"))}</button>
+			<div class="inst-schedule-filter-panel" data-filter-panel>
+				<div class="inst-schedule-filter-card">
+					<div class="inst-schedule-filter-head">
+						<strong>${N.esc(__("Filters"))}</strong>
+						<button type="button" class="btn btn-default" data-close-filters aria-label="${N.esc(__("Close"))}">×</button>
+					</div>
+					<div class="inst-toolbar inst-schedule-toolbar">
+						<div class="inst-schedule-mode" role="group">
+							${[["day", "Day"], ["month", "Month"], ["range", "Date Range"]]
+								.map(([mode, label]) => `<button type="button" class="btn btn-default" data-mode="${mode}">${N.esc(__(label))}</button>`)
+								.join("")}
+						</div>
+						<div class="inst-filter" data-date-day><label>${N.esc(__("Date"))}</label><input class="form-control" type="date" data-day value="${N.esc(state.day)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("Date"))}"></div>
+						<div class="inst-filter" data-date-month><label>${N.esc(__("Month"))}</label><input class="form-control" type="month" data-month value="${N.esc(state.month)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("Month"))}"></div>
+						<div class="inst-filter" data-date-range><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${N.esc(state.from)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("From"))}"></div>
+						<div class="inst-filter" data-date-range><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${N.esc(state.to)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("To"))}"></div>
+						<div class="inst-filter inst-schedule-search"><label>${N.esc(__("Search"))}</label><input class="form-control" type="search" data-search value="${N.esc(state.search)}" placeholder="${N.esc(__("Search"))}" aria-label="${N.esc(__("Search"))}"></div>
+						<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-status aria-label="${N.esc(__("Status"))}">
+							<option value="">${N.esc(__("All"))}</option>
+							<option value="active">${N.esc(__("In Progress and Scheduled"))}</option>
+							<option value="Closed">${N.esc(__("Closed"))}</option>
+						</select></div>
+						<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-employee aria-label="${N.esc(__("Employee"))}">
+							<option value="">${N.esc(__("All employees"))}</option>
+						</select></div>
+					</div>
+					<button type="button" class="btn btn-primary inst-schedule-filter-done" data-close-filters>${N.esc(__("Done"))}</button>
+				</div>
 			</div>
 		</div>
 		<div class="inst-tabs inst-schedule-tabs" role="tablist" aria-label="${N.esc(__("Schedule views"))}">
@@ -69,39 +103,18 @@ function render_schedule(page) {
 				.map(([view, label]) => `<button type="button" class="btn btn-default" data-view="${view}" role="tab">${N.esc(__(label))}</button>`)
 				.join("")}
 		</div>
-		<button type="button" class="btn btn-default inst-schedule-filters-btn" data-filters-btn>${N.esc(__("Filters"))}</button>
-		<div class="inst-schedule-filter-panel" data-filter-panel>
-			<div class="inst-schedule-filter-card">
-				<div class="inst-schedule-filter-head">
-					<strong>${N.esc(__("Filters"))}</strong>
-					<button type="button" class="btn btn-default" data-close-filters aria-label="${N.esc(__("Close"))}">×</button>
-				</div>
-				<div class="inst-toolbar inst-schedule-toolbar">
-					<div class="inst-schedule-mode" role="group">
-						${[["day", "Day"], ["month", "Month"], ["range", "Date Range"]]
-							.map(([mode, label]) => `<button type="button" class="btn btn-default" data-mode="${mode}">${N.esc(__(label))}</button>`)
-							.join("")}
-					</div>
-					<div class="inst-filter" data-date-day><label>${N.esc(__("Date"))}</label><input class="form-control" type="date" data-day value="${N.esc(state.day)}" lang="${N.esc(frappe.boot.lang || "en")}"></div>
-					<div class="inst-filter" data-date-month><label>${N.esc(__("Month"))}</label><input class="form-control" type="month" data-month value="${N.esc(state.month)}" lang="${N.esc(frappe.boot.lang || "en")}"></div>
-					<div class="inst-filter" data-date-range><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${N.esc(state.from)}" lang="${N.esc(frappe.boot.lang || "en")}"></div>
-					<div class="inst-filter" data-date-range><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${N.esc(state.to)}" lang="${N.esc(frappe.boot.lang || "en")}"></div>
-					<div class="inst-filter" style="flex:1"><label>${N.esc(__("Search"))}</label><input class="form-control" type="search" data-search value="${N.esc(state.search)}"></div>
-					<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-status>
-						<option value="">${N.esc(__("All"))}</option>
-						<option value="active">${N.esc(__("In Progress and Scheduled"))}</option>
-						<option value="Closed">${N.esc(__("Closed"))}</option>
-					</select></div>
-					<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-employee>
-						<option value="">${N.esc(__("All employees"))}</option>
-					</select></div>
-				</div>
-				<button type="button" class="btn btn-primary inst-schedule-filter-done" data-close-filters>${N.esc(__("Done"))}</button>
-			</div>
-		</div>
 		<div class="inst-schedule-load-status" data-load-status role="status"></div>
-		<div data-body><div class="inst-loading">${N.esc(__("Loading work orders"))}</div></div>
+		<div data-body>
+			${views.map((view) => `<div class="inst-schedule-pane" data-view-pane="${view}" hidden></div>`).join("")}
+		</div>
 	`);
+	// Same-page view switching: every view keeps its own pane and is
+	// re-rendered only when data/filters change, so Map <-> Calendar
+	// (and the rest) switch instantly with state, scroll and the
+	// already-loaded Leaflet map preserved. No reload, no refetch.
+	const dirty_views = new Set(views);
+	function pane(view) { return root.find(`[data-view-pane="${view}"]`); }
+	function mark_all_dirty() { views.forEach((view) => dirty_views.add(view)); }
 
 	function parse_date(value) { return new Date(`${value}T12:00:00`); }
 	function iso(date) {
@@ -215,7 +228,7 @@ function render_schedule(page) {
 		const confirmed = await new Promise((resolve) =>
 			frappe.confirm(message, () => resolve(true), () => resolve(false), __("Confirm"), __("Cancel"))
 		);
-		if (!confirmed) { render_view(); return; }
+		if (!confirmed) { dirty_views.add(state.view); render_view(); return; }
 		const args = { work_order: event.name, scheduled_date: date, start_time: start, end_time: end };
 		let response = await frappe.call({ method: `${N.api}.reschedule_work_order`, args });
 		if (response.message && !response.message.ok) {
@@ -234,7 +247,7 @@ function render_schedule(page) {
 					__("Cancel")
 				)
 			);
-			if (!overlap_confirmed) { render_view(); return; }
+			if (!overlap_confirmed) { dirty_views.add(state.view); render_view(); return; }
 			response = await frappe.call({
 				method: `${N.api}.reschedule_work_order`,
 				args: { ...args, allow_conflict: 1 },
@@ -261,12 +274,15 @@ function render_schedule(page) {
 		const events = visible_events();
 		const located = events.filter((event) => event.coordinates);
 		const unlocated = events.filter((event) => !event.coordinates);
-		const body = root.find("[data-body]");
+		const body = pane(state.view);
 		body.html(`
 			<div class="inst-schedule-map-wrap">
 				<aside class="inst-schedule-map-panel">
+					<div class="inst-schedule-map-panel-head">
+						<strong>${N.esc(__("Work Orders"))}</strong>
+						<span class="inst-schedule-count-badge">${events.length}</span>
+					</div>
 					${legend_html(["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed"].map((status) => [status_color(status), __(status)]))}
-					<div class="inst-schedule-map-count">${events.length} ${N.esc(__("work order(s)"))}</div>
 					<ul class="inst-schedule-map-list">${events.map(map_list_item).join("")}</ul>
 					${events.length ? "" : `<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`}
 				</aside>
@@ -349,7 +365,7 @@ function render_schedule(page) {
 			});
 			state.markers[event.name] = marker;
 		});
-		function select_map_order(name) {
+		function select_map_order(name, fly) {
 			state.selected_map_order = name;
 			Object.entries(state.markers).forEach(([marker_name, marker]) => {
 				const element = marker.getElement();
@@ -358,40 +374,47 @@ function render_schedule(page) {
 			body.find("[data-map-order]").removeClass("selected");
 			body.find(`[data-map-order="${CSS.escape(name)}"]`).addClass("selected");
 			const marker = state.markers[name];
-			if (marker) map.flyTo(marker.getLatLng(), 14, { duration: 0.8 });
+			if (fly && marker) map.flyTo(marker.getLatLng(), 14, { duration: 0.8 });
 		}
 		body.find("[data-map-order]").on("click keydown", function (event) {
 			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
 			event.preventDefault();
-			select_map_order($(this).attr("data-map-order"));
+			select_map_order($(this).attr("data-map-order"), true);
 			sheet_list.prop("hidden", true);
 			sheet_toggle.attr("aria-expanded", "false");
 		});
+		// Highlight a previously selected order without moving the
+		// frame: opening/returning to the map always shows every pin.
 		if (state.selected_map_order && state.markers[state.selected_map_order]) {
-			select_map_order(state.selected_map_order);
+			select_map_order(state.selected_map_order, false);
 		}
 		const located_inside = located.filter((event) =>
 			cairo_giza_bounds.contains([event.coordinates.lat, event.coordinates.lng])
 		);
-		if (located_inside.length && !state.selected_map_order) {
-			const pin_bounds = window.L.latLngBounds(
-				located_inside.map((event) => [event.coordinates.lat, event.coordinates.lng])
-			).pad(0.25);
-			const framed = window.L.latLngBounds(
-				[
-					Math.max(pin_bounds.getSouth(), cairo_giza_bounds.getSouth()),
-					Math.max(pin_bounds.getWest(), cairo_giza_bounds.getWest()),
-				],
-				[
-					Math.min(pin_bounds.getNorth(), cairo_giza_bounds.getNorth()),
-					Math.min(pin_bounds.getEast(), cairo_giza_bounds.getEast()),
-				]
-			);
-			map.fitBounds(framed, { padding: [60, 60], maxZoom: 14 });
-		} else if (!located_inside.length) {
-			map.setView([30.0444, 31.2357], 11);
-		}
-		setTimeout(() => map.invalidateSize(), 100);
+		// Frame all displayed pins, slightly wider than their spread
+		// (25% pad + 60px), clipped to Cairo/Giza. Size first so the
+		// fit uses the real map box.
+		requestAnimationFrame(() => {
+			map.invalidateSize();
+			if (located_inside.length) {
+				const pin_bounds = window.L.latLngBounds(
+					located_inside.map((event) => [event.coordinates.lat, event.coordinates.lng])
+				).pad(0.25);
+				const framed = window.L.latLngBounds(
+					[
+						Math.max(pin_bounds.getSouth(), cairo_giza_bounds.getSouth()),
+						Math.max(pin_bounds.getWest(), cairo_giza_bounds.getWest()),
+					],
+					[
+						Math.min(pin_bounds.getNorth(), cairo_giza_bounds.getNorth()),
+						Math.min(pin_bounds.getEast(), cairo_giza_bounds.getEast()),
+					]
+				);
+				map.fitBounds(framed, { padding: [60, 60], maxZoom: 14 });
+			} else {
+				map.setView([30.0444, 31.2357], 11);
+			}
+		});
 	}
 
 	function calendar_card(event) {
@@ -419,21 +442,28 @@ function render_schedule(page) {
 		for (let i = 0; i < 7; i += 1) {
 			cells += `<span class="inst-schedule-weekday">${N.esc(weekday.format(new Date(2026, 0, 3 + i)))}</span>`;
 		}
-		for (let i = 0; i < (first.getDay() + 1) % 7; i += 1) cells += "<span></span>";
+		const leading_blanks = (first.getDay() + 1) % 7;
+		for (let i = 0; i < leading_blanks; i += 1) cells += '<span class="inst-schedule-calendar-blank"></span>';
 		const days = new Date(year, month_number, 0).getDate();
 		for (let day = 1; day <= days; day += 1) {
 			const key = `${month}-${String(day).padStart(2, "0")}`;
 			const count = (by_day[key] || []).length;
-			cells += `<button type="button" class="inst-schedule-calendar-day ${count ? "has-work" : ""} ${key === today ? "today" : ""}" data-calendar-day="${key}" aria-pressed="${state.day === key}">
+			cells += `<button type="button" class="inst-schedule-calendar-day ${count ? "has-work" : ""} ${key === today ? "today" : ""} ${state.day === key ? "selected" : ""}" data-calendar-day="${key}" aria-pressed="${state.day === key}" aria-label="${N.esc(N.date_label(key))}${count ? ` · ${count} ${N.esc(__("work order(s)"))}` : ""}">
 				<span class="inst-schedule-day-num">${day}</span>
-				${count ? `<small>${new Intl.NumberFormat(language).format(count)}</small>` : ""}
+				${count ? `<small class="inst-schedule-day-count">${new Intl.NumberFormat(language).format(count)}</small>` : ""}
 			</button>`;
 		}
+		// Complete the final week so every row has seven equal cells.
+		const trailing_blanks = (7 - ((leading_blanks + days) % 7)) % 7;
+		for (let i = 0; i < trailing_blanks; i += 1) cells += '<span class="inst-schedule-calendar-blank"></span>';
 		const selected = events.filter((event) => event.scheduled_date === state.day);
-		root.find("[data-body]").html(`
+		pane(state.view).html(`
 			<div class="inst-schedule-calendar-wrap">
 				<aside class="inst-schedule-calendar-panel">
-					<h3>${N.esc(day_label.format(parse_date(state.day)))}</h3>
+					<div class="inst-schedule-calendar-panel-head">
+						<h3>${N.esc(day_label.format(parse_date(state.day)))}</h3>
+						<span class="inst-schedule-count-badge">${selected.length}</span>
+					</div>
 					<div class="inst-schedule-card-list">
 						${selected.length ? selected.map(calendar_card).join("") : `<p class="inst-empty">${N.esc(__("No work orders scheduled for this day"))}</p>`}
 					</div>
@@ -444,7 +474,7 @@ function render_schedule(page) {
 				</div>
 			</div>
 		`);
-		const body = root.find("[data-body]");
+		const body = pane(state.view);
 		bind_open(body);
 		body.find("[data-calendar-day]").on("click", function () {
 			state.day = $(this).attr("data-calendar-day");
@@ -454,6 +484,7 @@ function render_schedule(page) {
 			} else {
 				write_url();
 				update_filter_inputs();
+				mark_all_dirty();
 				render_view();
 			}
 		});
@@ -462,7 +493,7 @@ function render_schedule(page) {
 	function render_grid() {
 		const events = visible_events();
 		if (!events.length) {
-			root.find("[data-body]").html(
+			pane(state.view).html(
 				`<div class="inst-empty">${N.esc(__("No work orders available in this period"))}</div>`
 			);
 			return;
@@ -470,7 +501,7 @@ function render_schedule(page) {
 		const day_format = new Intl.DateTimeFormat(frappe.boot.lang || undefined, {
 			weekday: "short", day: "numeric", month: "short",
 		});
-		root.find("[data-body]").html(`
+		pane(state.view).html(`
 			<div class="inst-table-wrap"><table class="table table-hover inst-schedule-grid">
 				<thead><tr>
 					<th>${N.esc(__("Date"))}</th><th>${N.esc(__("Work Order"))}</th>
@@ -487,7 +518,7 @@ function render_schedule(page) {
 				</tr>`).join("")}</tbody>
 			</table></div>
 		`);
-		bind_open(root.find("[data-body]"));
+		bind_open(pane(state.view));
 	}
 
 	function grouped_team_events(events) {
@@ -543,6 +574,7 @@ function render_schedule(page) {
 		});
 		bar.addEventListener("pointercancel", () => {
 			dragging = false;
+			dirty_views.add(state.view);
 			render_view();
 		});
 	}
@@ -560,7 +592,7 @@ function render_schedule(page) {
 		let events = visible_events();
 		if (state.mode === "day") events = events.filter((event) => event.scheduled_date === state.day);
 		if (!events.length) {
-			root.find("[data-body]").html(
+			pane(state.view).html(
 				`<div class="inst-empty">${N.esc(__(state.mode === "day" ? "No work orders scheduled for this day" : "No work orders available in this period"))}</div>`
 			);
 			return;
@@ -586,7 +618,7 @@ function render_schedule(page) {
 		for (let hour = low; hour <= high; hour += 60) {
 			ruler += `<span style="inset-inline-start:${position(hour)}%" dir="ltr">${time_label(hour)}</span>`;
 		}
-		const body = root.find("[data-body]");
+		const body = pane(state.view);
 		body.html(`
 			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner">
 				<div class="inst-schedule-gantt-row inst-schedule-gantt-head">
@@ -628,7 +660,7 @@ function render_schedule(page) {
 					bar.style.insetInlineStart = `${position(moved_start)}%`;
 				},
 				() => {
-					if (moved_start === start) render_view();
+					if (moved_start === start) { dirty_views.add(state.view); render_view(); }
 					else reschedule(event, event.scheduled_date, time_label(moved_start), time_label(moved_start + duration));
 				},
 				event
@@ -653,7 +685,7 @@ function render_schedule(page) {
 			const date = add_days(from, i);
 			ruler += `<span style="inset-inline-start:${i * day_width}%" title="${N.esc(N.date_label(date))}">${parse_date(date).getDate()}</span>`;
 		}
-		const body = root.find("[data-body]");
+		const body = pane(state.view);
 		body.html(`
 			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${Math.max(860, 190 + day_count * 56)}px">
 				<div class="inst-schedule-gantt-row inst-schedule-gantt-head">
@@ -709,6 +741,7 @@ function render_schedule(page) {
 				() => {
 					if (moved_index === start_index) {
 						bar.style.insetInlineStart = original_start;
+						dirty_views.add(state.view);
 						render_view();
 					} else {
 						reschedule(event, add_days(from, moved_index), event.scheduled_start_time, event.scheduled_end_time);
@@ -964,7 +997,7 @@ function render_schedule(page) {
 			</div>`;
 		}).join("");
 		const unassigned = events.filter((event) => !(event.team || []).length);
-		root.find("[data-body]").html(`
+		pane(state.view).html(`
 			<div class="inst-schedule-rg-kpis">
 				${[
 					[kpis.total, __("Total Work Orders"), "total"],
@@ -1017,7 +1050,7 @@ function render_schedule(page) {
 			])}
 			<div class="text-muted small">— ${N.esc(__("Overdue"))} / ${N.esc(__("Conflicts"))}</div>
 		`);
-		const body = root.find("[data-body]");
+		const body = pane(state.view);
 		bind_open(body);
 		body.find("[data-rg-export]").on("click", () => export_gantt_csv(events));
 		body.find("[data-rg-search]").on("input", function () {
@@ -1068,7 +1101,15 @@ function render_schedule(page) {
 		);
 		update_filter_inputs();
 		write_url();
-		({ map: render_map, calendar: render_calendar, grid: render_grid, timeline: render_timeline, gantt: render_gantt })[state.view]();
+		// Instant same-page switch: show the kept pane; re-render it
+		// only when data/filters changed since it was last drawn.
+		views.forEach((view) => pane(view).prop("hidden", view !== state.view));
+		if (dirty_views.has(state.view)) {
+			dirty_views.delete(state.view);
+			({ map: render_map, calendar: render_calendar, grid: render_grid, timeline: render_timeline, gantt: render_gantt })[state.view]();
+		} else if (state.view === "map" && state.map) {
+			setTimeout(() => state.map.invalidateSize(), 0);
+		}
 	}
 
 	function populate_employee_filter() {
@@ -1095,8 +1136,10 @@ function render_schedule(page) {
 	async function load() {
 		const marker = ++load_marker;
 		const [from, to] = effective_range();
+		mark_all_dirty();
 		root.find("[data-load-status]").text(__("Loading work orders"));
-		root.find("[data-body]").html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
+		views.forEach((view) => pane(view).prop("hidden", view !== state.view));
+		pane(state.view).html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
 		try {
 			const response = await frappe.call({
 				method: `${N.api}.get_schedule`,
@@ -1115,7 +1158,7 @@ function render_schedule(page) {
 		} catch (error) {
 			if (marker !== load_marker) return;
 			root.find("[data-load-status]").text(__("Could not load work orders"));
-			root.find("[data-body]").html(
+			pane(state.view).html(
 				N.error_html(__("Only an installation manager can view the schedule."))
 			);
 		}
@@ -1172,16 +1215,18 @@ function render_schedule(page) {
 	});
 	root.find("[data-status]").on("change", function () {
 		state.status = $(this).val();
+		mark_all_dirty();
 		render_view();
 	});
 	root.find("[data-employee]").on("change", function () {
 		state.employee = $(this).val();
+		mark_all_dirty();
 		render_view();
 	});
 	root.find("[data-search]").on("input", function () {
 		state.search = $(this).val();
 		clearTimeout(search_timer);
-		search_timer = setTimeout(render_view, 200);
+		search_timer = setTimeout(() => { mark_all_dirty(); render_view(); }, 200);
 	});
 	root.find("[data-today]").on("click", () => {
 		state.mode = "day";
