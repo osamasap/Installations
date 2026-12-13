@@ -35,12 +35,62 @@ def ensure_workflow_actions():
             }).insert(ignore_permissions=True)
 
 
+def ensure_public_asset_permissions():
+    """Keep the public asset path readable by the web server.
+
+    nginx serves /assets/installations/* straight from
+    apps/installations/installations/public through a symlink, as a
+    user outside the bench owner's group. If any directory on that
+    path loses other-execute (a tar-based deploy extracting directory
+    entries with mode 750 does exactly this), every Installations
+    asset returns 404 and the native screens render as a white page,
+    while Desk itself still loads. Standard Frappe/ERPNext app trees
+    are 755; restore other-read/execute on the asset path only, on
+    every sync/migrate, so installs and updates self-heal.
+    """
+    import os
+    import stat
+
+    try:
+        package_path = frappe.get_app_path("installations")
+    except Exception:
+        return
+    chain = [
+        os.path.dirname(package_path),
+        package_path,
+        os.path.join(package_path, "public"),
+    ]
+    for path in chain:
+        try:
+            mode = os.stat(path).st_mode
+            os.chmod(path, stat.S_IMODE(mode) | 0o055)
+        except OSError:
+            pass
+    public_path = chain[-1]
+    for root, dirs, files in os.walk(public_path):
+        for name in dirs:
+            try:
+                path = os.path.join(root, name)
+                mode = os.stat(path).st_mode
+                os.chmod(path, stat.S_IMODE(mode) | 0o055)
+            except OSError:
+                pass
+        for name in files:
+            try:
+                path = os.path.join(root, name)
+                mode = os.stat(path).st_mode
+                os.chmod(path, stat.S_IMODE(mode) | 0o044)
+            except OSError:
+                pass
+
+
 def ensure_structure():
     from installations.installations.setup.custom_fields import ensure_custom_fields
     from installations.installations.setup.designations import ensure_installation_designations
     from installations.installations.setup.permissions import ensure_permissions
     from installations.installations.setup.property_setters import ensure_property_setters
 
+    ensure_public_asset_permissions()
     ensure_installation_designations()
     ensure_custom_fields()
     ensure_property_setters()
