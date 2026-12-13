@@ -35,7 +35,11 @@ while a Work Order is In Progress — after Start Work and before Finish
 Work. Login and permissions use standard User roles.
 
 Only the assigned technician or driver can start and finish a work
-order; managers and supervisors do not see those actions. Every
+order; managers and supervisors do not see those actions. Technicians
+and drivers are locked to their assigned Work Orders only: they cannot
+open or navigate to any other document, links inside the Work Order
+are plain text, employee names show without codes, and their options
+menu keeps only Reload, Remind Me, and Email. Every
 state-changing action asks for confirmation first. A view-only
 activity log records who opened, assigned, started, collected,
 finished, approved, invoiced, closed, cancelled, reopened, or
