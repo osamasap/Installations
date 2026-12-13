@@ -3,6 +3,7 @@
 
 frappe.ui.form.on("Installation Work Order", {
 	refresh(frm) {
+		hide_undo_redo_menu_items(frm);
 		install_workflow_action_confirmations(frm);
 		configure_installation_job_type(frm);
 		const supervisor = frappe.user.has_role("System Manager") || frappe.user.has_role("Installation Manager");
@@ -462,6 +463,39 @@ function bind_12h_time_fields(frm) {
 				.join("") +
 			"</ul>";
 		frappe.confirm(message, on_confirm, on_cancel || null, "Confirm", "Cancel");
+	}
+
+	// Undo/Redo only revert unsaved field edits in this browser tab
+	// (Frappe UndoManager); they cannot reverse a workflow action,
+	// a closed work order or a voucher, and the history is erased on
+	// reload. They still read as "take back the last action", so the
+	// owner asked to remove them from this form's options menu for
+	// everyone (technician, driver, supervisor and manager alike).
+	// Browser-native Ctrl+Z inside a text field is untouched.
+	function hide_undo_redo_menu_items(frm) {
+		if (!frm.page) return;
+		const labels = new Set([__("Undo"), __("Redo"), "Undo", "Redo"]);
+		if (!frm.page.__inst_no_undo_redo) {
+			const original_add_menu_item = frm.page.add_menu_item.bind(frm.page);
+			frm.page.add_menu_item = function (label, click, standard, shortcut, show_parent, group) {
+				if (standard && labels.has(label)) return $();
+				return original_add_menu_item(label, click, standard, shortcut, show_parent, group);
+			};
+			frm.page.__inst_no_undo_redo = true;
+		}
+		// The menu may already be built on first load: drop any existing
+		// Undo/Redo rows from the hidden menu store the dropdown reads.
+		if (frm.page.menu) {
+			frm.page.menu.find("li").each(function () {
+				const text = $(this).text().trim();
+				for (const label of labels) {
+					if (text === label || text.startsWith(label + " ") || text.startsWith(label + "\t")) {
+						$(this).remove();
+						break;
+					}
+				}
+			});
+		}
 	}
 
 	function install_workflow_action_confirmations(frm) {
