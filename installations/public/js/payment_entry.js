@@ -96,13 +96,13 @@ async function installations_autofill_custody_paid_from(frm, force) {
 // Custody badge (Osama, 2026-12-13): when an Employee party is chosen
 // on a Payment Entry AND Paid From is the Company's Default
 // Technicians Collections Account, show the custody amount he holds
-// beside his name, so Accounts sees what he should hand over before
-// typing the amount. Any other Paid From account hides the badge.
+// above the Paid Amount field, so Accounts sees what he should hand
+// over before typing the amount. Any other Paid From hides the badge.
 // Read-only display; posting and account selection are untouched.
 async function installations_update_custody_badge(frm) {
-	const wrapper = frm.fields_dict.party_name && frm.fields_dict.party_name.$wrapper;
+	const wrapper = frm.fields_dict.paid_amount && frm.fields_dict.paid_amount.$wrapper;
 	if (!wrapper) return;
-	wrapper.find(".installations-custody-badge").remove();
+	frm.$wrapper.find(".installations-custody-badge").remove();
 	if (
 		frm.doc.party_type !== "Employee" ||
 		!frm.doc.party ||
@@ -127,13 +127,13 @@ async function installations_update_custody_badge(frm) {
 	) {
 		return;
 	}
-	wrapper.find(".installations-custody-badge").remove();
+	frm.$wrapper.find(".installations-custody-badge").remove();
 	const amount = format_currency(r.message.balance, r.message.currency);
 	$(
-		`<div class="installations-custody-badge" style="display:inline-block;margin-top:6px;padding:2px 10px;border-radius:10px;background:#fff3cd;color:#664d03;font-weight:600;">${__(
+		`<div class="installations-custody-badge" style="display:inline-block;margin:0 0 8px;padding:2px 10px;border-radius:10px;background:#fff3cd;color:#664d03;font-weight:600;">${__(
 			"Total custody held"
 		)}: ${amount}</div>`
-	).appendTo(wrapper);
+	).insertBefore(wrapper);
 }
 
 frappe.ui.form.on("Payment Entry", {
