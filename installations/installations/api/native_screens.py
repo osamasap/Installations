@@ -31,13 +31,9 @@ FINANCE_ROLES = frozenset(("Accounts User", "Accounts Manager"))
 COLLECTIONS_ACCOUNT_FIELD = "custom_default_technicians_collections_account"
 
 
-def employee_label(employee_name, employee_code):
-    """Display label for team members: name together with code."""
-    name = (employee_name or "").strip()
-    code = (employee_code or "").strip()
-    if name and code and name != code:
-        return "{0} ({1})".format(name, code)
-    return name or code
+def employee_label(employee_name, employee_code=None):
+    """Display label for team members: employee name only, never the code."""
+    return (employee_name or "").strip() or (employee_code or "").strip()
 
 
 def _roles(user=None):
