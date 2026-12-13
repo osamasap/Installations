@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 installations.patches.remove_company_installation_settings
 installations.patches.drop_removed_company_installation_settings
+installations.patches.backfill_installation_activity_log

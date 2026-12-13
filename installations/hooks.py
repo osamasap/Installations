@@ -218,6 +218,7 @@ doc_events = {
         "before_submit": "installations.installations.api.job_costing.validate_timesheet",
     },
     "Sales Invoice": {
+        "after_insert": "installations.installations.api.activity_log.on_sales_invoice_insert",
         "before_validate": "installations.installations.api.job_costing.set_service_center",
         "before_submit": "installations.installations.api.billing.validate_invoice",
     },
@@ -242,6 +243,13 @@ doc_events = {
 		# A Contact linked to a Customer must have a mobile number, and
 		# it must not belong to another Customer (Osama, 2026-12-02).
 		"validate": "installations.installations.api.customer_mobile.validate_contact_mobile"
+	},
+	"Installation Work Order": {
+		# Department activity log (Osama, 2026-12-13): who opened,
+		# started, collected, finished, approved and closed each work
+		# order, and at what time. View-only; see api/activity_log.
+		"after_insert": "installations.installations.api.activity_log.on_work_order_insert",
+		"on_update": "installations.installations.api.activity_log.on_work_order_update",
 	},
 	"Payment Entry": {
 		# The receipt of the money is approved when Accounts submits

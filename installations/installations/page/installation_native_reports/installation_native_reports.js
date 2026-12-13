@@ -24,6 +24,7 @@ function render_reports(page) {
 		collections: { title: "Collections", method: "get_collections_report", group: "Financial Reports" },
 		revenue: { title: "Revenue", method: "get_revenue_report", group: "Financial Reports" },
 		services: { title: "Additional Services", method: "get_services_report", group: "Financial Reports" },
+		activity: { title: "Activity Log", group: "Execution Reports", activity: true },
 	};
 
 	function slug() {
@@ -98,6 +99,86 @@ function render_reports(page) {
 		return N.error_html();
 	}
 
+
+	function action_badge(action) {
+		const classes = {
+			"Work Order Opened": "inst-status-open",
+			"Team Assigned": "inst-status-assigned",
+			"Work Started": "inst-status-in-progress",
+			"Collection Recorded": "inst-status-closed",
+			"Collection Updated": "inst-status-done",
+			"Collection Removed": "inst-status-cancelled",
+			"Work Finished": "inst-status-done",
+			"Work Returned": "inst-status-in-progress",
+			"Work Approved": "inst-status-closed",
+			"Invoice Draft Created": "inst-status-assigned",
+			"Work Order Closed": "inst-status-closed",
+			"Closed Without Invoice": "inst-status-closed",
+			"Work Order Cancelled": "inst-status-cancelled",
+			"Work Order Reopened": "inst-status-open",
+			"Work Order Rescheduled": "inst-status-assigned",
+			"Status Changed": "",
+		};
+		return `<span class="inst-status ${classes[action] || ""}">${N.esc(__(action || ""))}</span>`;
+	}
+
+	async function render_activity() {
+		const today = frappe.datetime.get_today();
+		const month_start = `${today.slice(0, 8)}01`;
+		let start = 0;
+		const page_size = 100;
+		root.html(`${header("Activity Log", "Who did what, and when - view only", true)}
+			<div class="inst-toolbar">
+				<div class="inst-filter"><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${month_start}" aria-label="${N.esc(__("From"))}"></div>
+				<div class="inst-filter"><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${today}" aria-label="${N.esc(__("To"))}"></div>
+				<div class="inst-filter"><label>${N.esc(__("Work Order"))}</label><input class="form-control" type="text" data-work-order placeholder="WO-" aria-label="${N.esc(__("Work Order"))}"></div>
+				<div class="inst-filter"><label>${N.esc(__("Who"))}</label><select class="form-control" data-user aria-label="${N.esc(__("Who"))}"><option value="">${N.esc(__("All users"))}</option></select></div>
+				<div class="inst-filter"><label>${N.esc(__("Action"))}</label><select class="form-control" data-action aria-label="${N.esc(__("Action"))}"><option value="">${N.esc(__("All actions"))}</option></select></div>
+				<button type="button" class="btn btn-primary" data-show>${N.esc(__("Show"))}</button>
+			</div><div data-body></div><div data-more style="margin-top:12px"></div>`);
+		bind_header();
+		async function load(append) {
+			if (!append) { start = 0; root.find("[data-body]").html(`<div class="inst-loading">${N.esc(__("Loading..."))}</div>`); }
+			try {
+				const response = await frappe.call({
+					method: "installations.installations.api.activity_log.get_activity_log_report",
+					args: {
+						from_date: root.find("[data-from]").val() || null,
+						to_date: root.find("[data-to]").val() || null,
+						work_order: root.find("[data-work-order]").val() || null,
+						user: root.find("[data-user]").val() || null,
+						action: root.find("[data-action]").val() || null,
+						start: start,
+						limit: page_size,
+					},
+				});
+				const data = response.message || { rows: [], total: 0, actions: [], users: [] };
+				const user_select = root.find("[data-user]");
+				const chosen_user = user_select.val();
+				user_select.html(`<option value="">${N.esc(__("All users"))}</option>` + (data.users || []).map((row) => `<option value="${N.esc(row.actor)}">${N.esc(row.actor_name || row.actor)}</option>`).join(""));
+				user_select.val(chosen_user || "");
+				const action_select = root.find("[data-action]");
+				const chosen_action = action_select.val();
+				action_select.html(`<option value="">${N.esc(__("All actions"))}</option>` + (data.actions || []).map((action) => `<option value="${N.esc(action)}">${N.esc(__(action))}</option>`).join(""));
+				action_select.val(chosen_action || "");
+				const rows = (data.rows || []).map((row) => `<tr data-work-order="${N.esc(row.work_order)}"><td style="white-space:nowrap">${N.esc(String(row.event_time || "").slice(0, 16))}</td><td><strong>${N.esc(row.work_order)}</strong></td><td>${N.esc(row.customer || "-")}</td><td>${action_badge(row.action)}</td><td>${N.esc(row.actor_type === "System" ? __("System") : (row.actor_name || row.actor || "-"))}</td><td>${N.esc(row.details || "")}${row.source === "History reconstruction" ? ` <span class="text-muted small">(${N.esc(__("History reconstruction"))})</span>` : ""}</td></tr>`);
+				if (append && rows.length) {
+					root.find("[data-body] tbody").append(rows.join(""));
+				} else if (!append) {
+					root.find("[data-body]").html(table(["Time", "Work Order", "Customer", "Action", "Who", "Details"], rows));
+				}
+				start += (data.rows || []).length;
+				root.find("[data-more]").html(start < data.total ? `<button type="button" class="btn btn-default" data-load-more>${N.esc(__("Load more"))} (${N.esc(start)} / ${N.esc(data.total)})</button>` : "");
+				root.find("[data-load-more]").on("click", () => load(true));
+				root.find("tr[data-work-order]").off("click").on("click", function () { N.open_work_order($(this).attr("data-work-order")); });
+			} catch (e) {
+				root.find("[data-body]").html(N.error_html(__("Only installation managers can view these reports.")));
+			}
+		}
+		root.find("[data-show]").on("click", () => load(false));
+		load(false);
+	}
+
 	async function render_report(key) {
 		const report = reports[key];
 		const today = frappe.datetime.get_today();
@@ -128,7 +209,9 @@ function render_reports(page) {
 
 	function render_current() {
 		const key = slug();
-		if (key) render_report(key); else render_hub();
+		if (key === "activity") render_activity();
+		else if (key) render_report(key);
+		else render_hub();
 	}
 	window.__inst_native_reports_render = render_current;
 	render_current();
