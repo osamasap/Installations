@@ -255,7 +255,6 @@ def get_native_context():
     }
 
 
-@frappe.whitelist()
 def _parse_names(names):
     """Exact Work Order names filter (comma list or JSON list).
 
@@ -280,6 +279,7 @@ def _parse_names(names):
     return [part.strip() for part in text.split(",") if part.strip()]
 
 
+@frappe.whitelist()
 def get_work_orders_list(
     search=None,
     status=None,
