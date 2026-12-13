@@ -357,14 +357,39 @@ function render_schedule(page) {
 			});
 			const marker = window.L.marker([event.coordinates.lat, event.coordinates.lng], { icon }).addTo(map);
 			marker.on("click", () => {
-				window.open(
-					`https://www.google.com/maps/dir/?api=1&destination=${event.coordinates.lat},${event.coordinates.lng}`,
-					"_blank",
-					"noopener"
-				);
+				// First click selects the order and flies to its pin and
+				// stays there; clicking the already-selected pin again
+				// opens Google Maps directions.
+				if (state.selected_map_order === event.name) {
+					window.open(
+						`https://www.google.com/maps/dir/?api=1&destination=${event.coordinates.lat},${event.coordinates.lng}`,
+						"_blank",
+						"noopener"
+					);
+				} else {
+					select_map_order(event.name, true);
+				}
 			});
 			state.markers[event.name] = marker;
 		});
+		// Incremented on every selection click so a still-pending
+		// initial fit-all frame can never override the user's click.
+		let map_frame_token = 0;
+		// Clamp the fly target so the whole viewport at the target
+		// zoom stays inside Cairo/Giza. Flying straight to a pin near
+		// the edge otherwise lands on the pin, then Leaflet's strict
+		// maxBounds snap-back suddenly pans the map elsewhere.
+		function clamped_center(latlng, zoom) {
+			const size = map.getSize();
+			const point = map.project(latlng, zoom);
+			const north_west = map.project(cairo_giza_bounds.getNorthWest(), zoom);
+			const south_east = map.project(cairo_giza_bounds.getSouthEast(), zoom);
+			const clamp_axis = (value, low, high) =>
+				low > high ? (low + high) / 2 : Math.min(Math.max(value, low), high);
+			point.x = clamp_axis(point.x, north_west.x + size.x / 2, south_east.x - size.x / 2);
+			point.y = clamp_axis(point.y, north_west.y + size.y / 2, south_east.y - size.y / 2);
+			return map.unproject(point, zoom);
+		}
 		function select_map_order(name, fly) {
 			state.selected_map_order = name;
 			Object.entries(state.markers).forEach(([marker_name, marker]) => {
@@ -374,7 +399,11 @@ function render_schedule(page) {
 			body.find("[data-map-order]").removeClass("selected");
 			body.find(`[data-map-order="${CSS.escape(name)}"]`).addClass("selected");
 			const marker = state.markers[name];
-			if (fly && marker) map.flyTo(marker.getLatLng(), 14, { duration: 0.8 });
+			if (fly && marker) {
+				map_frame_token += 1;
+				map.stop();
+				map.flyTo(clamped_center(marker.getLatLng(), 14), 14, { duration: 0.8 });
+			}
 		}
 		body.find("[data-map-order]").on("click keydown", function (event) {
 			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
@@ -393,9 +422,13 @@ function render_schedule(page) {
 		);
 		// Frame all displayed pins, slightly wider than their spread
 		// (25% pad + 60px), clipped to Cairo/Giza. Size first so the
-		// fit uses the real map box.
+		// fit uses the real map box. This initial frame is cancelled
+		// if the user selects an order before it runs, and it never
+		// runs again after a selection click.
+		const initial_frame_token = map_frame_token;
 		requestAnimationFrame(() => {
-			map.invalidateSize();
+			if (state.map !== map || map_frame_token !== initial_frame_token) return;
+			map.invalidateSize({ pan: false });
 			if (located_inside.length) {
 				const pin_bounds = window.L.latLngBounds(
 					located_inside.map((event) => [event.coordinates.lat, event.coordinates.lng])
@@ -1108,7 +1141,7 @@ function render_schedule(page) {
 			dirty_views.delete(state.view);
 			({ map: render_map, calendar: render_calendar, grid: render_grid, timeline: render_timeline, gantt: render_gantt })[state.view]();
 		} else if (state.view === "map" && state.map) {
-			setTimeout(() => state.map.invalidateSize(), 0);
+			setTimeout(() => state.map.invalidateSize({ pan: false }), 0);
 		}
 	}
 
