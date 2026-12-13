@@ -260,7 +260,7 @@ function render_schedule(page) {
 	function map_list_item(event) {
 		const located = Boolean(event.coordinates);
 		return `<li data-map-order="${N.esc(event.name)}" tabindex="0" class="${located ? "inst-row-located" : "inst-row-unlocated"}">
-			<div class="inst-schedule-wo-name"><span class="${located ? "inst-location-pin" : "inst-location-missing"}" title="${N.esc(located ? __("On the map") : __("Without location"))}">${located ? "<svg viewBox='0 0 24 24' width='18' height='18' fill='currentColor' aria-hidden='true'><path d='M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z'/></svg>" : "✕"}</span> ${N.esc(event.name)}</div>
+			<div class="inst-schedule-wo-name">${located ? `<a class="inst-location-pin" href="https://www.google.com/maps/dir/?api=1&destination=${event.coordinates.lat},${event.coordinates.lng}" target="_blank" rel="noopener" data-location-link title="${N.esc(__("Open location"))}" aria-label="${N.esc(__("Open location"))}">` : `<span class="inst-location-missing" title="${N.esc(__("Without location"))}">`}${located ? "<svg viewBox='0 0 24 24' width='18' height='18' fill='currentColor' aria-hidden='true'><path d='M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z'/></svg>" : "✕"}${located ? "</a>" : "</span>"} ${N.esc(event.name)}</div>
 			<div class="inst-schedule-wo-meta">${N.esc(event.customer || "")}${event.scheduled_date ? ` · ${N.esc(N.date_label(event.scheduled_date))}` : ""}</div>
 			${event.customer_phone ? `<div class="inst-schedule-wo-meta" dir="ltr">${N.esc(event.customer_phone)}</div>` : ""}
 			${event.customer_address ? `<div class="inst-schedule-wo-meta">${N.esc(event.customer_address)}</div>` : ""}
@@ -418,6 +418,7 @@ function render_schedule(page) {
 			const marker = state.markers[name];
 			if (fly && marker) fly_to_pin(marker.getLatLng());
 		}
+		body.find("[data-location-link]").on("click", (event) => event.stopPropagation());
 		body.find("[data-map-order]").on("click keydown", function (event) {
 			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
 			event.preventDefault();

@@ -346,13 +346,15 @@ person.get("employee") == employee
         coordinates = _coordinates(row.pop("location", None))
         location_link = (row.pop("location_link", None) or "").strip()
         row.has_location = bool(coordinates or location_link)
-        if location_link.startswith(("http://", "https://")):
-            row.location_url = location_link
-        elif coordinates:
+        if coordinates:
+            # Pin opens navigation/directions directly (one click),
+            # same as the pin inside the work order.
             row.location_url = (
-                "https://www.google.com/maps/search/?api=1&query="
+                "https://www.google.com/maps/dir/?api=1&destination="
                 f"{coordinates['lat']},{coordinates['lng']}"
             )
+        elif location_link.startswith(("http://", "https://")):
+            row.location_url = location_link
         else:
             row.location_url = None
     return {
