@@ -253,11 +253,39 @@ def collection_options(work):
     }
 
 
+def collection_rows(work):
+    """The saved Collections rows exactly as the grid should show them.
+
+    Same-type collections aggregate on one row server-side, so the
+    client replaces its grid with this list instead of appending the
+    returned row — appending showed the aggregated total as a new row
+    while the old row stayed visible until a manual refresh.
+    """
+    return [
+        {
+            "name": row.name,
+            "idx": row.idx,
+            "collector": row.collector,
+            "collector_name": row.collector_name,
+            "amount": row.amount,
+            "mode_of_payment": row.mode_of_payment,
+            "payment_entry": row.payment_entry,
+            "journal_entry": row.journal_entry,
+        }
+        for row in work.get("collections") or []
+    ]
+
+
 @frappe.whitelist()
 def get_visit_panel(work_order):
     work = frappe.get_doc("Installation Work Order", work_order)
     work.check_permission("read")
-    return {"summary": visit_summary(work), "collection_options": collection_options(work)}
+    return {
+        "summary": visit_summary(work),
+        "collection_options": collection_options(work),
+        "collections": collection_rows(work),
+        "modified": str(work.modified),
+    }
 
 
 @frappe.whitelist(methods=["POST"])
@@ -352,8 +380,11 @@ def record_collection(work_order, collector, amount, mode_of_payment, reference=
         exclude_user=frappe.session.user,
     )
     return {"payment_entry": None, "journal_entry": None, "summary": visit_summary(work),
+            "modified": str(work.modified),
+            "collections": collection_rows(work),
             "collection_row": {
                 "name": new_row.name, "collector": new_row.collector,
+                "collector_name": new_row.collector_name,
                 "amount": new_row.amount, "mode_of_payment": new_row.mode_of_payment,
                 "payment_entry": new_row.payment_entry, "journal_entry": new_row.journal_entry,
             }}

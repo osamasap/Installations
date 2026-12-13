@@ -168,6 +168,13 @@ frappe.ui.form.on("Installation Work Order", {
 					visit_summary: message.summary,
 					collection_options: message.collection_options,
 				};
+				// After a grid save the server may have merged
+				// same-type rows into one; sync the grid with the
+				// saved rows so the merged-away row disappears at
+				// once. Never while dirty — unsaved edits win.
+				if (!frm.is_dirty()) {
+					sync_collection_rows(frm, message.collections, message.modified);
+				}
 				render_visit_summary(frm);
 				configure_collections_grid(frm);
 			});
@@ -1053,6 +1060,48 @@ function work_order_coords(frm) {
 	return { lat, lng };
 }
 
+// Replace the Collections grid with the server's saved rows, in place.
+// Same-type collections aggregate into the existing row server-side, so
+// appending the returned row (the old behaviour) showed the aggregated
+// total as a NEW row while the old row stayed visible until a manual
+// refresh. Replacing the whole list shows one aggregated row in the
+// same moment, and also drops rows the server merged away on a grid
+// save. Direct assignment + refresh_field does not mark the form dirty.
+function sync_collection_rows(frm, rows, modified) {
+	if (!Array.isArray(rows)) return;
+	const server_names = new Set(rows.map((row) => row.name));
+	for (const row of frm.doc.collections || []) {
+		if (row.name && !server_names.has(row.name) && locals["Installation Work Order Collection"]) {
+			delete locals["Installation Work Order Collection"][row.name];
+		}
+	}
+	frm.doc.collections = rows.map((row, index) => ({
+		doctype: "Installation Work Order Collection",
+		name: row.name,
+		idx: row.idx || index + 1,
+		parent: frm.doc.name,
+		parenttype: "Installation Work Order",
+		parentfield: "collections",
+		collector: row.collector,
+		collector_name: row.collector_name,
+		amount: row.amount,
+		mode_of_payment: row.mode_of_payment,
+		payment_entry: row.payment_entry,
+		journal_entry: row.journal_entry,
+	}));
+	for (const row of frm.doc.collections) {
+		if (row.collector && row.collector_name) {
+			frappe.utils.add_link_title("Employee", row.collector, row.collector_name);
+		}
+		if (locals["Installation Work Order Collection"]) {
+			locals["Installation Work Order Collection"][row.name] = row;
+		}
+	}
+	if (modified) frm.doc.modified = modified;
+	frm.refresh_field("collections");
+	configure_collections_grid(frm);
+}
+
 function render_visit_summary(frm) {
 	ensure_work_done_compact();
 	ensure_services_table_style();
@@ -1188,26 +1237,19 @@ function render_visit_summary(frm) {
 				args: { ...values, work_order: frm.doc.name },
 			});
 			frm.doc.__onload.visit_summary = response.message.summary;
+			// Show the aggregated Collections rows in the grid right
+			// away: replace the list with the server's saved rows so
+			// a same-type collection grows the existing row in the
+			// same moment instead of appearing as a new total row
+			// next to the stale old row. The summary bar above
+			// re-renders from the same response, so the received
+			// amount updates instantly too.
+			sync_collection_rows(
+				frm,
+				response.message.collections,
+				response.message.modified
+			);
 			render_visit_summary(frm);
-			// Show the new Collections row in the grid right away so
-			// the tab updates without reloading the form.
-			const new_row = response.message.collection_row;
-			if (new_row) {
-				frm.doc.collections = frm.doc.collections || [];
-				frm.doc.collections.push({
-					doctype: "Installation Work Order Collection",
-					name: new_row.name,
-					parent: frm.doc.name,
-					parenttype: "Installation Work Order",
-					parentfield: "collections",
-					collector: new_row.collector,
-					amount: new_row.amount,
-					mode_of_payment: new_row.mode_of_payment,
-					payment_entry: new_row.payment_entry,
-					journal_entry: new_row.journal_entry,
-				});
-				frm.refresh_field("collections");
-			}
 			frappe.show_alert({ message: __("Receipt recorded"), indicator: "green" });
 		} finally {
 			button.prop("disabled", false);
