@@ -1330,6 +1330,39 @@ function configure_employee_grid(frm) {
 		frappe.form.link_formatters.Employee = employee_name_formatter;
 	}
 
+	// The grid cell uses the formatter above (name), but clicking the
+	// cell opens the inline Link input, which shows the raw stored
+	// value (HR-EMP code) because Employee is not a title-link
+	// DocType (show_title_field_in_link = 0) -- and after blur the
+	// code stayed. Enable title display for Employee on this form
+	// and seed the title cache from the row *_name fields, so the
+	// input shows the NAME on focus, while editing, and after blur.
+	// get_input_value() maps the displayed name back to the stored
+	// code, and picker search by name/code is unchanged.
+	if (frappe.boot) {
+		frappe.boot.link_title_doctypes = frappe.boot.link_title_doctypes || [];
+		if (!frappe.boot.link_title_doctypes.includes("Employee")) {
+			frappe.boot.link_title_doctypes.push("Employee");
+		}
+	}
+	for (const row of frm.doc.team || []) {
+		for (const field of ["technician", "driver", "assistant"]) {
+			if (row[field] && row[field + "_name"]) {
+				frappe.utils.add_link_title("Employee", row[field], row[field + "_name"]);
+			}
+		}
+	}
+	for (const row of frm.doc.collections || []) {
+		if (row.collector && row.collector_name) {
+			frappe.utils.add_link_title("Employee", row.collector, row.collector_name);
+		}
+	}
+	for (const row of frm.doc.execution_quantities || frm.doc.executed_quantities || []) {
+		if (row.employee && row.employee_name) {
+			frappe.utils.add_link_title("Employee", row.employee, row.employee_name);
+		}
+	}
+
 	function set_grid_columns(grid, columns) {
 		if (!grid) return;
 		for (const [field, label, hidden, in_list_view, read_only] of columns) {
