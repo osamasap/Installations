@@ -7,7 +7,7 @@ The app provides four native Desk areas only:
 
 - **Work Orders** — the module landing screen: list and detail, team
   assignment, execution, collections, approval, invoicing, and closing.
-- **Schedule** — online OpenStreetMap map (Cairo–Giza by default, framed
+- **Schedule** — online OpenStreetMap map (Giza and 6th of October by default when empty, framed
   slightly wider than the displayed work orders), calendar, grid, team
   timeline, and resource Gantt, with Day/Month/Date Range filters.
 - **Reports** — hub plus bundles, maintenance, collections, status,
