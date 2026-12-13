@@ -1104,9 +1104,8 @@ function render_visit_summary(frm) {
 			${stat("Customer address", address_value)}
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
-			${stat("Amount to collect", money(summary.amount_to_collect) + (summary.collection_basis ? `<div style="font-size:12px;font-weight:400;color:#6c7680;margin-top:2px">${safe(__(summary.collection_basis))}</div>` : ""), "#2490ef")}
+			${stat("Amount to collect", money(summary.amount_to_collect), "#2490ef")}
 			${stat("Amount received", received_value + not_deposited_sub, received > 0 ? "#18794e" : "#6c7680")}
-			${frm.doc.work_approved ? stat("Work Approved", safe(__("Approved")), "#18794e") : ""}
 		</div>
 		${sales_order_notes ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5">
 			<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#6c7680;margin-bottom:4px">${safe(__("Sales Order Notes"))}</div>
@@ -1434,17 +1433,6 @@ function render_native_dirty(frm) {
 	}
 }
 
-function render_native_custody(frm, context) {
-	frm.$wrapper.find(".inst-native-custody").remove();
-	const custody = context && context.custody;
-	if (!custody) return;
-	const text = custody.setup_required
-		? __("Collections account setup required")
-		: `${__("Total custody with you")}: ${format_currency(custody.balance, custody.currency)}`;
-	const badge = $('<span class="inst-native-custody" style="display:inline-block;margin:0 0 12px;padding:5px 12px;border:1px solid #f6d365;border-radius:8px;background:#fff8e1;color:#7a5b00;font-weight:600"></span>').text(text);
-	ensure_top_banner(frm).before(badge);
-}
-
 function configure_native_detail(frm) {
 	render_native_dirty(frm);
 	if (frm.__inst_native_dirty_timer) clearInterval(frm.__inst_native_dirty_timer);
@@ -1478,7 +1466,6 @@ function configure_native_detail(frm) {
 		frm.__inst_map_default_bounds = message.context && message.context.map_default_bounds || null;
 		apply_empty_location_map_default(frm);
 		configure_employee_grid(frm);
-		render_native_custody(frm, message.context);
 	}).catch(() => {});
 }
 
