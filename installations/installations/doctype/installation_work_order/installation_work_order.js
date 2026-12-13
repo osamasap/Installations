@@ -30,7 +30,10 @@ frappe.ui.form.on("Installation Work Order", {
 				);
 			});
 		}
-		if (!frm.is_new() && frm.doc.status === "In Progress") {
+		// Finishing is likewise only for the assigned technician/
+		// driver (owner rule, 2026-12-13): hidden for manager,
+		// supervisor and assistant; the server enforces it too.
+		if (!frm.is_new() && frm.doc.status === "In Progress" && assigned_collector) {
 			frm.add_custom_button(__("Finish Work"), () => {
 				confirm_work_order_action(frm, "Finish Work", () =>
 					apply_workflow_action(frm, "Finish Work")
@@ -471,11 +474,12 @@ function bind_12h_time_fields(frm) {
 		);
 		frm.page.add_action_item = function (label, action, standard) {
 			const workflow_action = !standard && workflow_actions.get(label);
-			// Start Work is only for the assigned technician/driver:
-			// keep it out of the standard Workflow menu for everyone
-			// else (manager, supervisor, assistant, unassigned).
+			// Start Work and Finish Work are only for the assigned
+			// technician/driver: keep them out of the standard
+			// Workflow menu for everyone else (manager, supervisor,
+			// assistant, unassigned).
 			if (
-				workflow_action === "Start Work" &&
+				["Start Work", "Finish Work"].includes(workflow_action) &&
 				!((frm.doc.__onload && frm.doc.__onload.collection_options) || {}).is_assigned_collector
 			) {
 				return;

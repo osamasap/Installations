@@ -68,6 +68,7 @@ class InstallationWorkOrder(Document):
 			if not (reopening and is_manager):
 				frappe.throw(_("A closed or cancelled work order cannot be changed."))
 		self.validate_start_work_permission(previous)
+		self.validate_finish_work_permission(previous)
 		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()
@@ -190,6 +191,44 @@ class InstallationWorkOrder(Document):
 				_(
 					"Only the assigned technician or driver can start this "
 					"work order. A manager or supervisor cannot start work."
+				),
+				frappe.PermissionError,
+			)
+
+	def validate_finish_work_permission(self, previous=None):
+		"""Only the assigned technician or driver may finish the work.
+
+		Owner rule (2026-12-13): opening and finishing a work order
+		are the technician's/driver's responsibility only; a manager
+		or supervisor must not finish it (and does not even see the
+		action). This guards the In Progress -> Done - Pending
+		Approval transition on every save path (Desk button, workflow
+		action, API, Flutter). Collection vouchers still post at
+		Finish exactly as before, when the technician/driver finishes.
+		"""
+		previous = previous or self.get_doc_before_save()
+		if not previous:
+			return
+		if previous.get("status") != "In Progress":
+			return
+		if self.status != "Done - Pending Approval":
+			return
+		from installations.installations.api.employee_assignment import (
+			employee_can_collect,
+		)
+		from installations.installations.api.schedule_access import employees_for_user
+
+		finishers = {
+			row.employee
+			for row in team_assignments(previous)
+			if row.role in ("Technician", "Driver")
+		}
+		mine = set(employees_for_user(frappe.session.user)) & finishers
+		if not any(employee_can_collect(employee, self.company) for employee in mine):
+			frappe.throw(
+				_(
+					"Only the assigned technician or driver can finish this "
+					"work order. A manager or supervisor cannot finish work."
 				),
 				frappe.PermissionError,
 			)
