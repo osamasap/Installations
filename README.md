@@ -104,7 +104,7 @@ Optional deployment configuration lives in site config, never in code:
 `installations_sales_privileged_roles` /
 `installations_sales_manager_roles` / `installations_sales_user_roles`
 to map a site's own sales role names. The Schedule map uses online
-OpenStreetMap tiles with a Cairo–Giza default view; if tiles cannot load,
+OpenStreetMap tiles with a Giza–6th of October default view when empty; if tiles cannot load,
 core Work Orders, Schedule lists, Reports, and Dashboard still work.
 
 Arabic UI text is an overlay through the canonical translation file;

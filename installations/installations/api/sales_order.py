@@ -1,7 +1,7 @@
 import frappe
 from frappe.utils import flt
 
-from installations.installations.api.invoice import (
+from installations.installations.api.customer_contact import (
 	_customer_mobiles,
 	_customer_phone_and_address,
 )

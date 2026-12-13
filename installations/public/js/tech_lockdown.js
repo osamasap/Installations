@@ -63,15 +63,29 @@
 		return false;
 	}
 
+	function is_standard_work_order_list(path) {
+		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		return p === "app/installation-work-order" ||
+			p === "desk/installation-work-order" ||
+			p === "desk/installations/installation-work-order";
+	}
+
+	function redirect_standard_work_order_list() {
+		if (!is_standard_work_order_list(window.location.pathname)) return false;
+		if (window.frappe && frappe.set_route) {
+			frappe.set_route("installation-native-work-orders");
+		} else {
+			window.location.href = "/desk/installations/installation-native-work-orders";
+		}
+		return true;
+	}
+
 	function is_allowed_tech_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
 		// No other document at all for pure field staff, not even User.
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
-		if (p === "app/installation-work-order") return true;
 		if (p.indexOf("app/installation-work-order/") === 0) return true;
-		if (p === "desk/installations/installation-work-order") return true;
 		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
-		if (p === "desk/installation-work-order") return true;
 		if (p.indexOf("desk/installation-work-order/") === 0) return true;
 		if (p === "app/installation-native-work-orders") return true;
 		if (p === "desk/installations/installation-native-work-orders") return true;
@@ -91,9 +105,6 @@
 			"app/installation-native-schedule",
 			"app/installation-native-reports",
 			"app/installation-native-dashboard",
-			"desk/installation-work-order",
-			"desk/installations/installation-work-order",
-			"app/installation-work-order",
 		];
 		if (allowed.indexOf(p) !== -1) return true;
 		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
@@ -482,6 +493,7 @@
 	}
 
 	function apply() {
+		if (redirect_standard_work_order_list()) return;
 		if (is_pure_technician()) {
 			inject_css();
 			document.body.classList.add("tech-locked");
@@ -505,13 +517,14 @@
 	}
 
 	function install_route_guard() {
-		if (!is_pure_technician() && !is_supervisor()) return;
 		if (window.frappe && frappe.set_route && !frappe.set_route.__tech_guarded) {
 			var original_set_route = frappe.set_route.bind(frappe);
 			var guarded = function () {
 				var result = original_set_route.apply(null, arguments);
 				setTimeout(function () {
-					if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
+					if (redirect_standard_work_order_list()) {
+						return;
+					} else if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
 						go_to_work_orders();
 					} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
 						go_to_supervisor_home();
@@ -524,7 +537,9 @@
 		}
 		window.addEventListener("popstate", function () {
 			setTimeout(function () {
-				if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
+				if (redirect_standard_work_order_list()) {
+					return;
+				} else if (is_pure_technician() && !is_allowed_tech_path(window.location.pathname)) {
 					go_to_work_orders();
 				} else if (is_supervisor() && !is_allowed_supervisor_path(window.location.pathname)) {
 					go_to_supervisor_home();

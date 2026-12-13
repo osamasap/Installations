@@ -1,10 +1,8 @@
-"""Helpers for Installation Work Orders linked to Sales Invoices.
+"""Customer phone/address helpers for Work Order creation.
 
-Note: Work Orders are NOT created from Sales Invoices. The cycle starts
-from a Sales Order (automatic trigger, see api/sales_order.py) or from an
-external request (manual Work Order). The function that used to create
-Work Orders from a submitted Sales Invoice was removed 2026-11-24; it
-was dead code (never wired in hooks.py).
+Work Orders are created from Sales Orders or external requests, never
+from Sales Invoices; these helpers only carry the customer contact
+details onto the Work Order.
 """
 
 import frappe

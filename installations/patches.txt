@@ -7,3 +7,4 @@
 installations.patches.remove_company_installation_settings
 installations.patches.drop_removed_company_installation_settings
 installations.patches.backfill_installation_activity_log
+installations.patches.remove_legacy_installation_screens

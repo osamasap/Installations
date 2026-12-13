@@ -402,16 +402,6 @@ def _employee_filter_options():
     return rows
 
 
-@frappe.whitelist()
-def get_my_notifications():
-    """Reuse the existing Notification Log source; no duplicate bell data."""
-    from installations.installations.api.technician_notifications import (
-        get_my_notifications as _get_my_notifications,
-    )
-
-    return _get_my_notifications()
-
-
 @frappe.whitelist(methods=["POST"])
 def mark_notification_read(name):
     from installations.installations.api.technician_notifications import (

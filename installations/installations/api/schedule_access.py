@@ -119,231 +119,6 @@ def get_my_roles():
     }
 
 
-def date_conditions(field, from_date=None, to_date=None):
-    from frappe.utils import getdate
-
-    start = getdate(from_date) if from_date else None
-    end = getdate(to_date) if to_date else None
-    if start and end and start > end:
-        frappe.throw(frappe._("From date must be before or equal to To date."))
-    conditions = []
-    if start:
-        conditions.append((field, ">=", start))
-    if end:
-        conditions.append((field, "<=", end))
-    return conditions
-
-
-def _employee_names(employee_ids):
-    ids = sorted({value for value in employee_ids or [] if value})
-    if not ids:
-        return {}
-    return {
-        row.name: row.employee_name or row.name
-        for row in frappe.get_all(
-            "Employee",
-            filters={"name": ["in", ids]},
-            fields=["name", "employee_name"],
-        )
-    }
-
-
-def _team_by_order(work_order_names):
-    if not work_order_names:
-        return {}
-    team_rows = frappe.db.sql(
-        """
-        SELECT parent, technician, driver, assistant
-        FROM `tabInstallation Work Order Team`
-        WHERE parenttype = 'Installation Work Order' AND parentfield = 'team'
-            AND parent IN %(names)s ORDER BY parent, idx
-        """,
-        {"names": list(work_order_names)},
-        as_dict=True,
-    )
-    names = _employee_names(
-        employee
-        for row in team_rows
-        for employee in (row.technician, row.driver, row.assistant)
-    )
-    result = {}
-    for row in team_rows:
-        team = result.setdefault(row.parent, [])
-        for field, role in (
-            ("technician", "Technician"),
-            ("driver", "Driver"),
-            ("assistant", "Assistant"),
-        ):
-            employee = row.get(field)
-            if employee:
-                team.append(
-                    {
-                        "id": employee,
-                        "employee": employee,
-                        "name": names.get(employee) or employee,
-                        "employee_name": names.get(employee) or employee,
-                        "role": role,
-                    }
-                )
-    return result
-
-
-@frappe.whitelist()
-def calendar_events(from_date, to_date):
-    """Work Orders in the range for calendar/grid/timeline clients."""
-    from frappe.utils import getdate
-
-    start = getdate(from_date) if from_date else None
-    end = getdate(to_date) if to_date else None
-    if not start or not end or start > end:
-        frappe.throw(frappe._("Select a calendar date range."))
-    allowed = get_allowed_work_order_names()
-    if allowed == []:
-        return []
-    filters = {"status": ["!=", "Cancelled"]}
-    if allowed is not None:
-        filters["name"] = ["in", allowed]
-    rows = frappe.get_all(
-        "Installation Work Order",
-        filters=filters,
-        fields=[
-            "name", "customer", "customer_address", "service_item_name",
-            "installation_job_type", "notes", "status", "scheduled_date",
-            "scheduled_start_time", "scheduled_end_time", "creation",
-        ],
-        order_by="scheduled_date asc, name asc",
-    )
-    team_by_order = _team_by_order([row.name for row in rows])
-    out = []
-    for row in rows:
-        if row.scheduled_date:
-            day = getdate(row.scheduled_date)
-            start_time = _time_str(row.scheduled_start_time) or "09:00"
-            end_time = _time_str(row.scheduled_end_time) or "10:00"
-        else:
-            day = getdate(row.creation)
-            start_time, end_time = "09:00", "10:00"
-        if not (start <= day <= end):
-            continue
-        out.append(
-            {
-                "name": row.name,
-                "work_order": row.name,
-                "customer": row.customer,
-                "customer_address": row.customer_address or "",
-                "service_item_name": row.service_item_name or "",
-                "installation_job_type": row.installation_job_type or "",
-                "notes": row.notes or "",
-                "scheduled_date": str(day),
-                "scheduled_start_time": start_time,
-                "scheduled_end_time": end_time,
-                "status": row.status,
-                "team": team_by_order.get(row.name, []),
-            }
-        )
-    return out
-
-
-def _time_str(value):
-    if value is None:
-        return None
-    if hasattr(value, "strftime"):
-        return value.strftime("%H:%M")
-    if hasattr(value, "total_seconds"):
-        seconds = int(value.total_seconds())
-        return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
-    text = str(value).strip()
-    return text[:5] if len(text) >= 5 else text
-
-
-def find_work_order_conflicts(exclude, starts_on, ends_on, employees):
-    """Overlapping Work Orders for any of the given Employees."""
-    from datetime import timedelta
-
-    from frappe.utils import get_datetime
-
-    employees = [employee for employee in employees if employee]
-    if not employees:
-        return []
-    day = get_datetime(starts_on).date()
-    others = frappe.get_all(
-        "Installation Work Order",
-        filters={
-            "name": ["!=", exclude],
-            "status": ["!=", "Cancelled"],
-            "scheduled_date": day,
-        },
-        fields=["name", "scheduled_date", "scheduled_start_time", "scheduled_end_time"],
-    )
-    team_by_order = _team_by_order([row.name for row in others])
-    conflicts = []
-    for row in others:
-        other_start = get_datetime(
-            f"{row.scheduled_date} {_time_str(row.scheduled_start_time) or '09:00'}:00"
-        )
-        other_end = get_datetime(
-            f"{row.scheduled_date} {_time_str(row.scheduled_end_time) or '10:00'}:00"
-        )
-        if other_end <= other_start:
-            other_end = other_start + timedelta(hours=1)
-        if not (other_start < get_datetime(ends_on) and get_datetime(starts_on) < other_end):
-            continue
-        clash = [
-            {
-                "employee": person["employee"],
-                "employee_name": person["employee_name"],
-                "role": person["role"],
-            }
-            for person in team_by_order.get(row.name, [])
-            if person["employee"] in employees
-        ]
-        if clash:
-            conflicts.append(
-                {
-                    "work_order": row.name,
-                    "starts_on": str(other_start),
-                    "ends_on": str(other_end),
-                    "members": clash,
-                }
-            )
-    return conflicts
-
-
-@frappe.whitelist()
-def update_work_order_schedule(work_order, starts_on, ends_on, allow_conflict=0):
-    """Manager-only reschedule with Employee conflict detection."""
-    from frappe.utils import cint, get_datetime
-
-    if not _is_manager(frappe.session.user):
-        frappe.throw(frappe._("Only an Installation Manager can reschedule work orders."))
-    doc = frappe.get_doc("Installation Work Order", work_order)
-    new_start = get_datetime(starts_on)
-    new_end = get_datetime(ends_on)
-    if not new_start or not new_end or new_end <= new_start:
-        frappe.throw(frappe._("End must be after Start."))
-    employees = {
-        employee
-        for row in doc.get("team") or []
-        for employee in (row.get("technician"), row.get("driver"), row.get("assistant"))
-        if employee
-    }
-    conflicts = find_work_order_conflicts(
-        doc.name, new_start, new_end, sorted(employees)
-    )
-    if conflicts and not cint(allow_conflict):
-        return {"ok": False, "conflicts": conflicts}
-    frappe.db.set_value(
-        "Installation Work Order",
-        doc.name,
-        {
-            "scheduled_date": new_start.date(),
-            "scheduled_start_time": new_start.strftime("%H:%M:%S"),
-            "scheduled_end_time": new_end.strftime("%H:%M:%S"),
-        },
-    )
-    return {"ok": True, "conflicts": conflicts}
-
-
 def order_query(user=None):
     allowed = get_allowed_work_order_names(user)
     if allowed is None:
@@ -361,10 +136,12 @@ def _is_pure_technician(user):
     return "Installation Technician" in roles and not _is_manager(user)
 
 
-_TECH_ALLOWED_PATHS = (
+_STANDARD_WORK_ORDER_LIST_PATHS = {
     "app/installation-work-order",
     "desk/installation-work-order",
     "desk/installations/installation-work-order",
+}
+_TECH_ALLOWED_PATHS = (
     "app/installation-native-work-orders",
     "desk/installations/installation-native-work-orders",
 )
@@ -404,7 +181,6 @@ def _is_installations_supervisor(user):
     return "Installation Manager" in roles and "System Manager" not in roles
 
 
-
 # A pure technician/driver works only on assigned Installation Work
 # Orders. Other business documents are plain values inside that form:
 # no list, form, search result, REST resource or generic Desk method may
@@ -437,7 +213,6 @@ _TECH_APP_METHODS = {
     "installations.installations.api.native_screens.get_native_context",
     "installations.installations.api.native_screens.get_work_orders_list",
     "installations.installations.api.native_screens.get_work_order_native_context",
-    "installations.installations.api.native_screens.get_my_notifications",
     "installations.installations.api.native_screens.mark_notification_read",
     "installations.installations.api.native_screens.mark_all_notifications_read",
     "installations.installations.api.technician_notifications.get_my_notifications",
@@ -451,10 +226,6 @@ _TECH_APP_METHODS = {
     "installations.installations.api.employee_assignment.get_my_employee",
     "installations.installations.api.device_tokens.register_device_token",
     "installations.installations.api.collection_payments.get_my_custody_balance",
-    "installations.installations.api.work_order.get_work_orders_for_map",
-    "installations.installations.api.work_order.get_unlocated_work_order_count",
-    "installations.installations.api.work_order.get_open_work_order_count",
-    "installations.installations.api.work_order.get_work_orders_for_schedule",
 }
 
 _TECH_INTERNAL_METHODS = {
@@ -650,9 +421,6 @@ _SUPERVISOR_ALLOWED_PATHS = (
     "app/installation-native-schedule",
     "app/installation-native-reports",
     "app/installation-native-dashboard",
-    "desk/installation-work-order",
-    "desk/installations/installation-work-order",
-    "app/installation-work-order",
 )
 _SUPERVISOR_ALLOWED_PREFIXES = (
     "desk/installations/installation-native-reports/",
@@ -687,6 +455,11 @@ def technician_desk_guard():
     if user == "Guest":
         return
     req_path = (frappe.request.path or "").strip("/")
+    if req_path in _STANDARD_WORK_ORDER_LIST_PATHS:
+        # The native Work Orders screen is the only list; the standard
+        # DocType list route (exact path only, never the form route
+        # with a document name) redirects there for every role.
+        raise _DeskRedirect("/desk/installations/installation-native-work-orders")
     if _is_pure_technician(user):
         if req_path.startswith("api/") or frappe.form_dict.get("cmd"):
             if not _pure_technician_api_allowed(req_path):

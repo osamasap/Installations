@@ -83,11 +83,6 @@ doctype_js = {
 	"Sales Order": "public/js/sales_identity.js",
 }
 
-# Work Order LIST lockdown (technician + supervisor navigation).
-# The form script (doctype_js) does NOT load on the list view, so
-# the list needs its own script or the navbar/sidebar stay visible
-# on the list and there is no Logout button there (2026-11-30).
-doctype_list_js = {"Installation Work Order": "public/js/installation_work_order_list.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -323,12 +318,6 @@ fixtures = [
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
 # along with any modifications made in other Frappe apps
-# Show Installation Work Orders linked to a Sales Invoice on the
-# invoice's Connections. Work Orders are created from Sales Orders or
-# external requests, never from Sales Invoices.
-override_doctype_dashboards = {
-	"Sales Invoice": "installations.installations.api.dashboard.get_sales_invoice_dashboard_data"
-}
 
 # exempt linked doctypes from being automatically cancelled
 #
