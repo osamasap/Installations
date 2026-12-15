@@ -71,6 +71,13 @@ class InstallationWorkOrder(Document):
 		self.validate_finish_work_permission(previous)
 		self.validate_technician_field_lock(previous)
 		self.validate_sales_order_unique(previous)
+		# The invoice reference is plain text (see DocType): if the
+		# linked draft was deleted, drop the stale name so a new draft
+		# can be created again.
+		if self.get("sales_invoice") and not frappe.db.exists(
+			"Sales Invoice", self.sales_invoice
+		):
+			self.sales_invoice = None
 		self.set_collection_target_from_sales_order()
 		self.sync_service_item_from_services()
 		self.validate_service_scope()

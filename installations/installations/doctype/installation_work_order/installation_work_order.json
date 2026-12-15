@@ -90,14 +90,14 @@
    "reqd": 1
   },
   {
+   "description": "Name of the linked Sales Invoice. Plain reference (not a Link) so deleting a draft invoice never tries to delete this work order or its activity log.",
    "fieldname": "sales_invoice",
-   "fieldtype": "Link",
+   "fieldtype": "Data",
    "hidden": 1,
    "idx": 7,
    "in_list_view": 1,
    "label": "Sales Invoice",
-   "options": "Sales Invoice",
-   "ignore_user_permissions": 1
+   "read_only": 1
   },
   {
    "fieldname": "section_break_sup_customer",
@@ -483,7 +483,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-13 22:20:00.000000",
+ "modified": "2026-12-15 13:32:25.150210",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Work Order",

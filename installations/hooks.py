@@ -327,7 +327,13 @@ fixtures = [
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
 
-# ignore_links_on_delete = ["Communication", "ToDo"]
+# A draft Sales Invoice linked to a work order must delete on its own:
+# the work order keeps the invoice name as a plain Data reference (not a
+# Link), so Frappe never offers to delete the work order / activity log
+# with it. Workflow Action rows pointing at a deleted draft are stale
+# workflow bookkeeping, never a reason to block the deletion. (ToDo and
+# Communication are already ignored by Frappe core.)
+ignore_links_on_delete = ["Workflow Action"]
 
 # Request Events
 # ----------------
