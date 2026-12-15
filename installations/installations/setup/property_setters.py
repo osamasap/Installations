@@ -11,6 +11,7 @@ import frappe
 
 
 # (doc_type, field_name, property, value, property_type)
+# field_name None = DocType-level property.
 PROPERTY_SETTERS = [
     # Customer quick entry: Customer Name, Mobile 1 (required), Mobile 2,
     # then Customer Group early in the dialog. Customer Group is a
@@ -19,6 +20,11 @@ PROPERTY_SETTERS = [
     # customer quickly. (Customer Type is required by ERPNext and shows
     # between Mobile 2 and Customer Group; that order is ERPNext's.)
     ("Customer", "customer_group", "allow_in_quick_entry", "1", "Check"),
+    # Employee links show the employee NAME everywhere (team grid,
+    # collections collector, executed quantities, dialogs), never
+    # the HR-EMP code (owner, 2026-12-15). Stored link unchanged;
+    # picker search by name/code unchanged.
+    ("Employee", None, "show_title_field_in_link", "1", "Check"),
 ]
 
 
@@ -26,11 +32,12 @@ def ensure_property_setters():
     """Create or repair shipped Property Setters; idempotent."""
     changed = []
     for doc_type, field_name, prop, value, property_type in PROPERTY_SETTERS:
-        name = frappe.db.get_value(
-            "Property Setter",
-            {"doc_type": doc_type, "field_name": field_name, "property": prop},
-            "name",
-        )
+        filters = {"doc_type": doc_type, "property": prop}
+        if field_name:
+            filters["field_name"] = field_name
+        else:
+            filters["doctype_or_field"] = "DocType"
+        name = frappe.db.get_value("Property Setter", filters, "name")
         if name:
             current = frappe.db.get_value("Property Setter", name, "value")
             if current != value:
@@ -43,7 +50,7 @@ def ensure_property_setters():
         doc = frappe.get_doc({
             "doctype": "Property Setter",
             "doc_type": doc_type,
-            "doctype_or_field": "DocField",
+            "doctype_or_field": "DocField" if field_name else "DocType",
             "field_name": field_name,
             "property": prop,
             "property_type": property_type,

@@ -2,6 +2,12 @@
 // "Location link" and press Enter - the pin is placed on the map.
 
 frappe.ui.form.on("Installation Work Order", {
+	onload(frm) {
+		// Seed Employee title cache + name-only formatter BEFORE the
+		// grids render, so team/collector cells never flash or keep
+		// the HR-EMP code (owner, 2026-12-15).
+		configure_employee_grid(frm);
+	},
 	refresh(frm) {
 		configure_technician_options_menu(frm);
 		configure_technician_readonly(frm);
@@ -1299,27 +1305,63 @@ function update_services_totals(frm) {
 	render_services_what_to_do(frm);
 }
 
+// Rows whose rate is being set from the price list right now, so the
+// unit_rate handler does not mistake that for a manual override.
+const applying_service_price = new Set();
+
 frappe.ui.form.on("Installation Additional Service", {
         qty(frm, cdt, cdn) {
                 return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
         },
-        unit_rate(frm, cdt, cdn) {
-                return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
+        async unit_rate(frm, cdt, cdn) {
+                const row = locals[cdt][cdn];
+                // A typed rate is a manual override (Osama, 2026-12-15);
+                // the price list only fills it again when the service
+                // itself changes or the rate is left empty/zero on save.
+                if (row && !applying_service_price.has(cdn) && flt(row.unit_rate)) {
+                        await frappe.model.set_value(cdt, cdn, "manual_price", 1);
+                }
+                await update_additional_service_total(cdt, cdn);
+                update_services_totals(frm);
         },
         async service_item(frm, cdt, cdn) {
                 const row = locals[cdt][cdn];
-                if (frm.is_new() || !row.service_item || row.manual_price) return;
+                if (!row || !row.service_item || row.source === "Sales Order") return;
                 const item = row.service_item;
+                // Works before the first save too: the server resolves
+                // the price list from the Sales Order / Selling
+                // Settings / Standard Selling without a saved order.
                 const response = await frappe.call({
                         method: "installations.installations.api.visit_summary.get_service_price",
-                        args: { work_order: frm.doc.name, item },
+                        args: {
+                                item,
+                                work_order: frm.is_new() ? null : frm.doc.name,
+                                sales_order: frm.doc.sales_order || null,
+                                customer: frm.doc.customer || null,
+                                company: frm.doc.company || null,
+                        },
                 });
-                if (locals[cdt][cdn]?.service_item !== item || row.manual_price) return;
-                await frappe.model.set_value(cdt, cdn, {
-                        unit_rate: response.message.rate ?? 0,
-                        currency: response.message.currency,
-                });
+                if (locals[cdt][cdn]?.service_item !== item) return;
+                const rate = response.message.rate;
+                applying_service_price.add(cdn);
+                try {
+                        await frappe.model.set_value(cdt, cdn, {
+                                qty: flt(row.qty) || 1,
+                                unit_rate: rate ?? 0,
+                                currency: response.message.currency,
+                                manual_price: 0,
+                                line_amount: (flt(row.qty) || 1) * flt(rate),
+                        });
+                } finally {
+                        applying_service_price.delete(cdn);
+                }
                 update_services_totals(frm);
+                if (rate === null || rate === undefined) {
+                        frappe.show_alert({
+                                message: __("Set a manual price for row {0}; no selling price was found.", [row.idx]),
+                                indicator: "orange",
+                        });
+                }
         },
 });
 
@@ -1390,10 +1432,13 @@ function configure_employee_grid(frm) {
 					"";
 				if (name && name !== value) return name;
 			}
+			const title = frappe.utils.get_link_title("Employee", value);
+			if (title && title !== value) return title;
 			if (previous_employee_formatter) {
-				return previous_employee_formatter(value, doc, df);
+				const previous = previous_employee_formatter(value, doc, df);
+				if (previous && previous !== value) return previous;
 			}
-			return frappe.utils.get_link_title("Employee", value) || value;
+			return title || value;
 		};
 		employee_name_formatter.__inst_name_only = true;
 		frappe.form.link_formatters.Employee = employee_name_formatter;

@@ -4,48 +4,163 @@ from frappe.utils import flt, today
 
 
 def price_context(work):
-    if work.sales_order:
-        return frappe.db.get_value("Sales Order", work.sales_order,
-            ["selling_price_list", "currency"])
-    price_list = frappe.db.get_single_value("Selling Settings", "selling_price_list")
-    currency = frappe.db.get_value("Price List", price_list, "currency") if price_list else None
+    """Resolve the selling price list and currency for service rows.
+
+    Resolution order (Osama, 2026-12-15): the linked Sales Order's
+    selling price list, then Selling Settings, then Standard Selling.
+    The currency is the company currency, so a price stored in another
+    currency is never silently used as if it were company money.
+    """
+    sales_order = work.get("sales_order")
+    order = (
+        frappe.db.get_value(
+            "Sales Order",
+            sales_order,
+            ["selling_price_list", "currency", "company", "customer"],
+            as_dict=True,
+        )
+        if sales_order
+        else None
+    )
+    candidates = [
+        order.selling_price_list if order else None,
+        frappe.db.get_single_value("Selling Settings", "selling_price_list"),
+        "Standard Selling",
+    ]
+    price_list = next(
+        (
+            candidate
+            for candidate in candidates
+            if candidate
+            and frappe.db.exists(
+                "Price List", {"name": candidate, "enabled": 1, "selling": 1}
+            )
+        ),
+        None,
+    )
+    company = work.get("company") or (order.company if order else None)
+    currency = (
+        frappe.db.get_value("Company", company, "default_currency")
+        if company
+        else None
+    ) or (order.currency if order else None)
+    if not currency and price_list:
+        currency = frappe.db.get_value("Price List", price_list, "currency")
     return price_list, currency or frappe.db.get_default("currency")
 
 
-def service_price(item, customer, price_list):
-    from erpnext.stock.get_item_details import get_item_price
+def service_price(item, customer, price_list, currency=None):
+    """Current Item Price for a service, or None when the list has none.
 
-    details = frappe.db.get_value("Item", item, ["stock_uom", "is_stock_item"], as_dict=True)
-    if not (details and price_list) or details.is_stock_item:
+    Customer-specific prices win over general ones, an exact stock-UOM
+    price wins over a blank-UOM one, and only prices valid today in the
+    company currency count.
+    """
+    if not (item and price_list):
         return None
-    ctx = {"price_list": price_list, "uom": details.stock_uom,
-           "customer": customer, "transaction_date": today()}
-    prices = get_item_price(ctx, item) or get_item_price(ctx, item, ignore_party=True)
-    return prices[0].price_list_rate if prices else None
+    details = frappe.db.get_value(
+        "Item", item, ["stock_uom", "is_stock_item", "disabled"], as_dict=True
+    )
+    if not details or details.is_stock_item or details.disabled:
+        return None
+    list_currency = frappe.db.get_value("Price List", price_list, "currency")
+    if currency and list_currency and list_currency != currency:
+        return None
+    rows = frappe.db.sql(
+        """
+        SELECT price_list_rate
+        FROM `tabItem Price`
+        WHERE item_code = %(item)s
+          AND price_list = %(price_list)s
+          AND selling = 1
+          AND IFNULL(currency, '') IN ('', %(currency)s)
+          AND IFNULL(uom, '') IN ('', %(uom)s)
+          AND IFNULL(customer, '') IN ('', %(customer)s)
+          AND IFNULL(supplier, '') = ''
+          AND IFNULL(valid_from, '2000-01-01') <= %(today)s
+          AND IFNULL(valid_upto, '2500-12-31') >= %(today)s
+        ORDER BY
+          IF(IFNULL(customer, '') = '', 0, 1) DESC,
+          IF(IFNULL(uom, '') = '', 0, 1) DESC,
+          valid_from DESC,
+          creation DESC
+        LIMIT 1
+        """,
+        {
+            "item": item,
+            "price_list": price_list,
+            "currency": currency or "",
+            "uom": details.stock_uom or "",
+            "customer": customer or "",
+            "today": today(),
+        },
+    )
+    return rows[0][0] if rows else None
 
 
 @frappe.whitelist()
-def get_service_price(work_order, item):
-    work = frappe.get_doc("Installation Work Order", work_order)
-    work.check_permission("write")
-    price_list, currency = price_context(work)
-    return {"rate": service_price(item, work.customer, price_list), "currency": currency}
+def get_service_price(
+    item,
+    work_order=None,
+    sales_order=None,
+    customer=None,
+    company=None,
+):
+    """Price for the form, including a work order that is not saved yet."""
+    if work_order and frappe.db.exists("Installation Work Order", work_order):
+        work = frappe.get_doc("Installation Work Order", work_order)
+        work.check_permission("write")
+        sales_order = sales_order or work.sales_order
+        customer = customer or work.customer
+        company = company or work.company
+    elif not (
+        frappe.has_permission("Installation Work Order", "create")
+        or frappe.has_permission("Installation Work Order", "write")
+    ):
+        frappe.throw(_("Not permitted"), frappe.PermissionError)
+    if sales_order and not (customer and company):
+        order = frappe.db.get_value(
+            "Sales Order", sales_order, ["customer", "company"], as_dict=True
+        )
+        if order:
+            customer = customer or order.customer
+            company = company or order.company
+    context = frappe._dict(
+        sales_order=sales_order, customer=customer, company=company
+    )
+    price_list, currency = price_context(context)
+    return {
+        "rate": service_price(item, customer, price_list, currency),
+        "currency": currency,
+        "price_list": price_list,
+    }
 
 
 def update_service_prices(work):
     price_list, currency = price_context(work)
     previous = work.get_doc_before_save()
     old_rows = {row.name: row for row in previous.additional_services} if previous else {}
-    for row in work.additional_services:
+    for row in work.get("additional_services") or []:
         old = old_rows.get(row.name)
         row.currency = currency
-        if not row.manual_price and (not old or old.service_item != row.service_item or not old.currency):
-            rate = service_price(row.service_item, work.customer, price_list)
-            if rate is None and row.customer_approved:
-                frappe.throw(_("Set a manual price for row {0}; no selling price was found.").format(row.idx))
-            row.unit_rate = rate
-            if rate is None:
-                row.currency = None
+        item_changed = bool(old and old.service_item != row.service_item)
+        rate_carried_over = bool(
+            old and flt(row.unit_rate) == flt(old.unit_rate)
+        )
+        # A typed non-zero rate is a manual override and is kept. The
+        # price list fills an empty/zero rate, and re-fills when the
+        # service changed while the old service's rate was carried over.
+        # No price in the list leaves 0; it never blocks the save.
+        if row.get("source") != "Sales Order" and (
+            not flt(row.unit_rate)
+            or (item_changed and rate_carried_over and not row.manual_price)
+        ):
+            rate = service_price(
+                row.service_item, work.get("customer"), price_list, currency
+            )
+            row.unit_rate = rate if rate is not None else 0
+            if rate is not None:
+                row.manual_price = 0
         if flt(row.unit_rate) < 0:
             frappe.throw(_("Service unit price cannot be negative."))
         row.line_amount = flt(flt(row.unit_rate) * flt(row.qty), row.precision("line_amount"))

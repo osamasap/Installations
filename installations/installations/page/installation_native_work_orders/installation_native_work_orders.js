@@ -133,10 +133,11 @@ function render(page) {
 		root.find("[data-location-link]").on("click", (event) => event.stopPropagation());
 	}
 
-	async function load(reset) {
+	async function load(reset, silent) {
 		if (state.loading) return;
 		state.loading = true;
-		if (reset) root.find("[data-body]").html(`<div class="inst-loading">${N.esc(__("Loading..."))}</div>`);
+		const scroll_y = window.scrollY;
+		if (reset && !silent) root.find("[data-body]").html(`<div class="inst-loading">${N.esc(__("Loading..."))}</div>`);
 		try {
 			const response = await frappe.call({
 				method: `${N.api}.get_work_orders_list`,
@@ -150,6 +151,7 @@ function render(page) {
 			render_actions();
 			render_employees();
 			render_rows();
+			if (silent) window.scrollTo(0, scroll_y);
 		} catch (e) {
 			root.find("[data-body]").html(N.error_html(__("Could not load work orders.")));
 		} finally {
@@ -175,5 +177,28 @@ function render(page) {
 	};
 	state.names = url_names();
 	root.find("[data-more]").on("click", () => load(false));
+	// Realtime auto-refresh, same event as the schedule.
+	let refresh_timer = null;
+	let refresh_pending = false;
+	setInterval(() => {
+		if (refresh_pending && root.is(":visible")) {
+			refresh_pending = false;
+			load(true, true);
+		}
+	}, 1000);
+	(function subscribe() {
+		if (!window.frappe || !frappe.realtime || !frappe.realtime.socket) {
+			setTimeout(subscribe, 1000);
+			return;
+		}
+		frappe.realtime.on("installations_work_order_changed", () => {
+			if (!root.is(":visible")) { refresh_pending = true; return; }
+			clearTimeout(refresh_timer);
+			refresh_timer = setTimeout(() => load(true, true), 800);
+		});
+	})();
+	setInterval(() => {
+		if (root.is(":visible") && !document.querySelector(".modal.show")) load(true, true);
+	}, 30000);
 	load(true);
 }

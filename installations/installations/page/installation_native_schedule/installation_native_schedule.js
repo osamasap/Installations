@@ -316,6 +316,8 @@ function render_schedule(page) {
 			body.find("[data-map]").html(`<div class="inst-empty">${N.esc(__("Map is unavailable."))}</div>`);
 			return;
 		}
+		const saved_map_view = state.saved_map_view || null;
+		state.saved_map_view = null;
 		if (state.map) { state.map.remove(); state.map = null; }
 		// Online OpenStreetMap tiles, Cairo and Giza only. The frame is
 		// slightly larger than the spread of all displayed pins.
@@ -434,9 +436,9 @@ function render_schedule(page) {
 			select_map_order(state.selected_map_order, false);
 		}
 		// Frame ALL displayed pins (including edge pins just outside
-		// Cairo/Giza, e.g. 6th of October) with generous breathing
-		// room: bounds expanded 35% plus 130x100px padding, so the
-		// 180px-wide pin labels are never clipped at the map edges.
+		// Cairo/Giza, e.g. 6th of October) tightly: bounds expanded
+		// 8% plus 60x50px padding, so pins take almost the whole
+		// map frame with only a small margin and labels stay visible.
 		// No clipping to Cairo/Giza. Size first so the fit uses the
 		// real map box. This initial frame is cancelled if the user
 		// selects an order before it runs, and it never runs again
@@ -445,11 +447,23 @@ function render_schedule(page) {
 		requestAnimationFrame(() => {
 			if (state.map !== map || map_frame_token !== initial_frame_token) return;
 			map.invalidateSize({ pan: false });
-			if (located.length) {
+			if (saved_map_view) {
+				// Realtime refresh: keep the viewer's zoom/pan exactly;
+				// only flag pins that landed outside the current view.
+				map.setView(saved_map_view.center, saved_map_view.zoom, { animate: false });
+				const outside = located.some((event) =>
+					!saved_map_view.bounds.contains([event.coordinates.lat, event.coordinates.lng]));
+				if (outside) {
+					frappe.show_alert({
+						message: __("A work order was updated outside the current map view."),
+						indicator: "blue",
+					});
+				}
+			} else if (located.length) {
 				const framed = window.L.latLngBounds(
 					located.map((event) => [event.coordinates.lat, event.coordinates.lng])
-				).pad(0.35);
-				map.fitBounds(framed, { padding: [130, 100], maxZoom: 13 });
+				).pad(0.08);
+				map.fitBounds(framed, { padding: [60, 50], maxZoom: 14 });
 			} else {
 				// Nothing displayed: frame Giza and 6th of October.
 				map.fitBounds(giza_october_bounds, { padding: [20, 20] });
@@ -1173,13 +1187,23 @@ function render_schedule(page) {
 		select.val(state.employee);
 	}
 
-	async function load() {
+	async function load(silent) {
 		const marker = ++load_marker;
 		const [from, to] = effective_range();
 		mark_all_dirty();
-		root.find("[data-load-status]").text(__("Loading work orders"));
-		views.forEach((view) => pane(view).prop("hidden", view !== state.view));
-		pane(state.view).html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
+		const scroll_y = window.scrollY;
+		if (silent && state.map) {
+			state.saved_map_view = {
+				center: state.map.getCenter(),
+				zoom: state.map.getZoom(),
+				bounds: state.map.getBounds(),
+			};
+		}
+		if (!silent) {
+			root.find("[data-load-status]").text(__("Loading work orders"));
+			views.forEach((view) => pane(view).prop("hidden", view !== state.view));
+			pane(state.view).html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
+		}
 		try {
 			const response = await frappe.call({
 				method: `${N.api}.get_schedule`,
@@ -1195,7 +1219,9 @@ function render_schedule(page) {
 			root.find("[data-load-status]").text("");
 			populate_employee_filter();
 			render_view();
+			if (silent) window.scrollTo(0, scroll_y);
 		} catch (error) {
+			if (silent) return;
 			if (marker !== load_marker) return;
 			root.find("[data-load-status]").text(__("Could not load work orders"));
 			pane(state.view).html(
@@ -1290,5 +1316,43 @@ function render_schedule(page) {
 	});
 	update_filter_inputs();
 	root.find("[data-status]").val(state.status);
+	// Realtime auto-refresh: any work order create/status/assign/
+	// reschedule/collect change refetches silently, preserving
+	// filters, view, map zoom/pan, selection and scroll.
+	let refresh_timer = null;
+	let refresh_pending = false;
+	function schedule_refresh(data) {
+		const date = data && data.scheduled_date;
+		if (date) {
+			const [from, to] = effective_range();
+			if (date < from || date > to) {
+				frappe.show_alert({ message: __("Work order updated outside the current schedule range"), indicator: "orange" });
+			}
+		}
+		// Do not drop the event when the schedule is hidden behind
+		// another Desk screen (e.g. saving the work order form in
+		// the same tab): refresh as soon as it becomes visible.
+		if (!root.is(":visible")) { refresh_pending = true; return; }
+		clearTimeout(refresh_timer);
+		refresh_timer = setTimeout(() => load(true), 800);
+	}
+	setInterval(() => {
+		if (refresh_pending && root.is(":visible")) {
+			refresh_pending = false;
+			load(true);
+		}
+	}, 1000);
+	(function subscribe() {
+		if (!window.frappe || !frappe.realtime || !frappe.realtime.socket) {
+			setTimeout(subscribe, 1000);
+			return;
+		}
+		frappe.realtime.on("installations_work_order_changed", schedule_refresh);
+	})();
+	// Safety net: silent poll every 30s while visible (covers a
+	// missed socket event / stale session), skipping open dialogs.
+	setInterval(() => {
+		if (root.is(":visible") && !document.querySelector(".modal.show")) load(true);
+	}, 30000);
 	load();
 }

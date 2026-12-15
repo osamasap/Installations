@@ -1021,6 +1021,15 @@ class InstallationWorkOrder(Document):
 		link = (self.get("location_link") or "").strip()
 		if not link:
 			return
+		# Fast path: unchanged link with a stored location needs no
+		# re-parse -- parsing a Google short link makes an HTTP
+		# request and slowed every save by seconds.
+		if self.get("location") and not self.is_new():
+			stored_link = frappe.db.get_value(
+				"Installation Work Order", self.name, "location_link"
+			)
+			if (stored_link or "").strip() == link:
+				return
 		try:
 			from installations.installations.api.geocoding import (
 				geolocation_geojson,

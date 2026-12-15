@@ -395,6 +395,7 @@ Item Group,مجموعة الأصناف,
 Mobile 1 is required. Please enter the customer's,رقم الهاتف الأول مطلوب. يرجى إدخال رقم هاتف العميل.,
 Mobile number {0} is already used by customer {1}.,رقم الهاتف {0} مستخدم بالفعل لدى العميل {1}.,
 Mobile number {0} is invalid. It must be 11 digits,رقم الهاتف {0} غير صحيح. يجب أن يتكون من 11 رقمًا.,
+"Mobile number {0} is invalid. Enter an Egyptian mobile: 11 digits starting with 010, 011, 012 or 015 (for example 01012345678).","رقم الهاتف المحمول {0} غير صحيح. أدخل رقم محمول مصري: 11 رقمًا يبدأ بـ 010 أو 011 أو 012 أو 015 (مثال: 01012345678).",
 Mobile push is not configured (installations_fcm_service_account_path in site config).,إشعارات الهاتف غير مهيأة (installations_fcm_service_account_path في إعدادات الموقع).,
 Not permitted,غير مسموح,
 Offline map coverage is not configured (installations_map_coverage_boxes in site config).,تغطية الخريطة دون اتصال غير مهيأة (installations_map_coverage_boxes في إعدادات الموقع).,
@@ -557,3 +558,5 @@ No location,لا يوجد موقع,
 Invoice draft {0} already exists for this work order. Delete it first if you want to create another draft.,توجد بالفعل مسودة فاتورة {0} لأمر الشغل هذا. احذفها أولًا إذا أردت إنشاء مسودة أخرى.
 This work order already has submitted invoice {0}. Another invoice draft cannot be created.,لأمر الشغل هذا فاتورة مرحّلة بالفعل {0}. لا يمكن إنشاء مسودة فاتورة أخرى.
 There are no added service items to invoice on this work order.,لا توجد بنود خدمة مضافة للفوترة في أمر الشغل هذا.,
+"A work order was updated outside the current map view.","تم تحديث أمر شغل خارج إطار الخريطة الحالي.",
+Work order updated outside the current schedule range,تم تحديث أمر شغل خارج نطاق الجدول الحالي

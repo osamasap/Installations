@@ -17,6 +17,11 @@
 import frappe
 from frappe import _
 
+from installations.installations.api.egyptian_mobile import (
+    normalize_egyptian_mobile,
+    throw_invalid_mobile,
+)
+
 
 def _get_customer_mobiles(customer_name):
     """(mobile_1, mobile_2) for a Customer.
@@ -110,18 +115,13 @@ def _mobile_used_by_other_customer(mobile, exclude_customer=None):
 
 
 def _validate_mobile_format(mobile):
-    """Egyptian mobile: exactly 11 digits, starting with 0.
-    (Osama, 2026-12-02) — anything shorter, longer, or not starting
-    with 0 is rejected and the document is not saved."""
-    m = (mobile or "").strip()
-    if len(m) != 11 or not m.isdigit() or not m.startswith("0"):
-        frappe.throw(
-            _(
-                "Mobile number {0} is invalid. It must be 11 digits "
-                "and start with 0."
-            ).format(m),
-            title=_("Invalid mobile number"),
-        )
+    """Egyptian mobile: 11 digits starting 010/011/012/015; spaces,
+    dashes and +20/0020/20 are normalised away (Osama, 2026-12-15).
+    Returns the normalised number."""
+    normalized = normalize_egyptian_mobile(mobile)
+    if normalized is None:
+        throw_invalid_mobile((mobile or "").strip())
+    return normalized
 
 
 def _check_mobile_unique(mobile, exclude_customer=None):
@@ -137,13 +137,12 @@ def _check_mobile_unique(mobile, exclude_customer=None):
 
 
 def validate_customer_mobile(doc, method):
-    m1 = (doc.get("custom_mobile_1") or "").strip()
-    m2 = (doc.get("custom_mobile_2") or "").strip()
-    # Normalise the stored values (strip surrounding whitespace).
-    if m1 != (doc.get("custom_mobile_1") or ""):
-        doc.set("custom_mobile_1", m1)
-    if m2 != (doc.get("custom_mobile_2") or ""):
-        doc.set("custom_mobile_2", m2)
+    # Normalise first (spaces/dashes/+20 removed) so format and
+    # uniqueness checks run on the saved form.
+    m1 = _validate_mobile_format(doc.get("custom_mobile_1")) if (doc.get("custom_mobile_1") or "").strip() else ""
+    m2 = _validate_mobile_format(doc.get("custom_mobile_2")) if (doc.get("custom_mobile_2") or "").strip() else ""
+    doc.set("custom_mobile_1", m1 or None)
+    doc.set("custom_mobile_2", m2 or None)
 
     # Mobile 1 is mandatory on insert AND update: it is a Customer field
     # typed at creation, so there is no chicken-and-egg problem.
@@ -155,11 +154,6 @@ def validate_customer_mobile(doc, method):
             ),
             title=_("Mobile 1 required"),
         )
-
-    # Format.
-    _validate_mobile_format(m1)
-    if m2:
-        _validate_mobile_format(m2)
 
     # Mobile 2 must differ from Mobile 1 on the same Customer.
     if m2 and m2 == m1:
@@ -179,10 +173,16 @@ def validate_contact_mobile(doc, method):
     # so a Contact is NOT required to have a mobile. Only when a mobile
     # IS present do we check its format and that it does not duplicate
     # a Customer's mobile.
+    # Normalise primary-mobile rows in the numbers table; landline
+    # rows (not marked primary mobile) are left untouched.
+    for row in doc.get("phone_nos") or []:
+        if row.get("is_primary_mobile_no") and (row.get("phone") or "").strip():
+            row.phone = _validate_mobile_format(row.get("phone"))
     mobile = (doc.get("mobile_no") or "").strip()
     if not mobile:
         return
-    _validate_mobile_format(mobile)
+    mobile = _validate_mobile_format(mobile)
+    doc.set("mobile_no", mobile)
     linked = [
         link.link_name
         for link in (doc.get("links") or [])

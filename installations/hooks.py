@@ -55,6 +55,9 @@ required_apps = ["erpnext"]
 app_include_js = [
 	"/assets/installations/js/tech_lockdown.js",
 	"/assets/installations/js/notification_sound.js",
+	# Egyptian mobile formatting on blur (server validates in
+	# api/egyptian_mobile.py). Landline fields untouched.
+	"/assets/installations/js/egyptian_mobile.js",
 ]
 app_include_css = ["/assets/installations/css/native_screens.css"]
 
@@ -241,12 +244,31 @@ doc_events = {
 		"validate": "installations.installations.api.customer_mobile.validate_contact_mobile"
 	},
 	"Installation Work Order": {
+		"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles",
 		# Department activity log (Osama, 2026-12-13): who opened,
 		# started, collected, finished, approved and closed each work
 		# order, and at what time. View-only; see api/activity_log.
-		"after_insert": "installations.installations.api.activity_log.on_work_order_insert",
-		"on_update": "installations.installations.api.activity_log.on_work_order_update",
+		"after_insert": [
+			"installations.installations.api.activity_log.on_work_order_insert",
+			# Realtime: schedule/list auto-refresh (trial).
+			"installations.installations.api.realtime.publish_work_order_changed",
+		],
+		"on_update": [
+			"installations.installations.api.activity_log.on_work_order_update",
+			"installations.installations.api.realtime.publish_work_order_changed",
+		],
+		"on_trash": "installations.installations.api.realtime.publish_work_order_changed",
 	},
+	# Egyptian mobile validation/normalisation on every mobile field
+	# (Osama, 2026-12-15); landline phone fields are not touched.
+	"Supplier": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Employee": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Driver": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Lead": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Prospect Lead": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"User": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Warehouse": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
+	"Opportunity": {"validate": "installations.installations.api.egyptian_mobile.validate_doc_mobiles"},
 	"Payment Entry": {
 		# The receipt of the money is approved when Accounts submits
 		# the receipt Payment Entry (Osama, 2026-12-01) — the hook
