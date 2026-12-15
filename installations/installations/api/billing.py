@@ -1,5 +1,8 @@
 import frappe
 from frappe import _
+from frappe.utils import flt
+
+from installations.installations.api.visit_summary import price_context, service_price
 
 
 def has_billable_service_items(work):
@@ -89,7 +92,26 @@ def make_invoice(source_name):
             or frappe.defaults.get_user_default("Company")
             or frappe.db.get_single_value("Global Defaults", "default_company"),
         })
-        invoice.append("items", {"item_code": work.service_item, "qty": 1})
+        # The main service item is billed once. If the same service
+        # was also added as a manual additional-service row, that
+        # priced row below is the billable line - appending the main
+        # item too produced a duplicate zero-priced line (owner,
+        # 2026-12-15, ACC-SINV-2026-00002).
+        manual_items = {
+            row.service_item
+            for row in work.get("additional_services", [])
+            if row.get("source") != "Sales Order" and row.get("service_item")
+            and (row.get("qty") or 0) > 0
+        }
+        if work.service_item not in manual_items:
+            price_list, currency = price_context(work)
+            rate = service_price(
+                work.service_item, work.customer, price_list, currency
+            )
+            invoice.append("items", {
+                "item_code": work.service_item, "qty": 1,
+                "rate": rate or 0,
+            })
     else:
         frappe.throw(_("Set the work order type before billing."))
 
@@ -99,16 +121,26 @@ def make_invoice(source_name):
     # for the same service. A manual service the supervisor added with
     # a price is invoiced (Osama, 2026-12-01) — the supervisor entering
     # it with a price is the approval.
+    price_list, currency = price_context(work)
     for row in work.get("additional_services", []):
         if row.get("source") == "Sales Order":
+            continue
+        if not row.get("service_item") or not (row.get("qty") or 0) > 0:
             continue
         if not frappe.db.exists("Sales Invoice Item", {
             "custom_installation_service_row": row.name, "docstatus": 1,
         }):
+            # A zero rate on the row is filled from the price list,
+            # never billed as a zero line when a price exists.
+            rate = flt(row.unit_rate)
+            if not rate:
+                rate = service_price(
+                    row.service_item, work.customer, price_list, currency
+                ) or 0
             invoice.append("items", {
                 "item_code": row.service_item, "qty": row.qty,
                 "custom_installation_service_row": row.name,
-                "rate": row.unit_rate,
+                "rate": rate,
             })
     if not invoice.items:
         frappe.throw(_("There are no remaining items to invoice."))
@@ -122,8 +154,9 @@ def make_invoice(source_name):
         if service and service.currency:
             if service.currency != invoice.currency:
                 frappe.throw(_("The approved service price currency must match the invoice."))
-            item.price_list_rate = service.unit_rate
-            item.rate = service.unit_rate
+            # Keep the effective rate computed above (row rate, or
+            # price-list fill when the row rate was zero).
+            item.price_list_rate = item.rate
     invoice.run_method("calculate_taxes_and_totals")
     # "Create Invoice Draft" must create the draft, not only open an
     # unsaved form the user can lose by navigating away (owner,
