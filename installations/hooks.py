@@ -56,7 +56,7 @@ app_include_js = [
 	"/assets/installations/js/tech_lockdown.js",
 	"/assets/installations/js/notification_sound.js",
 ]
-# app_include_css = "/assets/installations/css/installations.css"
+app_include_css = ["/assets/installations/css/native_screens.css"]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/installations/css/installations.css"
