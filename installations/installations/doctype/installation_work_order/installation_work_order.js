@@ -22,6 +22,18 @@ frappe.ui.form.on("Installation Work Order", {
 		// Only the assigned technician/driver starts the work (owner
 		// rule, 2026-12-13): the button is hidden for manager,
 		// supervisor and assistant; the server enforces it too.
+		// Invoice buttons only when service items were added that
+		// will be calculated in the draft (owner, 2026-12-15):
+		// manually added rows (not Sales Order rows, already on the
+		// order invoice), or the main service of an external order.
+		// Mirrors has_billable_service_items in api/billing.py.
+		const has_billable_services = Boolean(
+			(frm.doc.additional_services || []).some(
+				(row) => row.service_item && row.source !== "Sales Order" && Number(row.qty || 0) > 0
+			) || (!frm.doc.sales_order
+				&& ["External Installation", "External Maintenance"].includes(frm.doc.installation_job_type)
+				&& frm.doc.service_item)
+		);
 		const assigned_collector = Boolean(
 			(frm.doc.__onload && frm.doc.__onload.collection_options || {}).is_assigned_collector
 		);
@@ -75,7 +87,7 @@ frappe.ui.form.on("Installation Work Order", {
 					apply_workflow_action(frm, "Close")
 				);
 			});
-			frm.add_custom_button(__("Close Without Invoice"), () => {
+			if (has_billable_services) frm.add_custom_button(__("Close Without Invoice"), () => {
 				confirm_work_order_action(frm, "Close Without Invoice", async () => {
 					// The flag lives in the Close tab, which is easy to miss,
 					// so this button ticks it and closes in one press (Osama,
@@ -92,7 +104,7 @@ frappe.ui.form.on("Installation Work Order", {
 				});
 			});
 		}
-		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && !frm.doc.sales_invoice && frappe.model.can_create("Sales Invoice")) {
+		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && !frm.doc.sales_invoice && has_billable_services && frappe.model.can_create("Sales Invoice")) {
 			frm.add_custom_button(__("Create Invoice Draft"), () => {
 				confirm_work_order_action(frm, "Create Invoice Draft", async () => {
 					if (frm.is_dirty()) await frm.save();
@@ -103,7 +115,7 @@ frappe.ui.form.on("Installation Work Order", {
 				});
 			});
 		}
-		if (!frm.is_new() && supervisor && frm.doc.sales_invoice) {
+		if (!frm.is_new() && supervisor && frm.doc.sales_invoice && has_billable_services) {
 			frm.add_custom_button(__("Create Invoice Draft"), () => {
 				frappe.msgprint(__("Invoice draft {0} already exists for this work order. Delete it first if you want to create another draft.", [frm.doc.sales_invoice]));
 			});

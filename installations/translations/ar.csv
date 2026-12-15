@@ -556,3 +556,4 @@ Without location,بدون موقع,
 No location,لا يوجد موقع,
 Invoice draft {0} already exists for this work order. Delete it first if you want to create another draft.,توجد بالفعل مسودة فاتورة {0} لأمر الشغل هذا. احذفها أولًا إذا أردت إنشاء مسودة أخرى.
 This work order already has submitted invoice {0}. Another invoice draft cannot be created.,لأمر الشغل هذا فاتورة مرحّلة بالفعل {0}. لا يمكن إنشاء مسودة فاتورة أخرى.
+There are no added service items to invoice on this work order.,لا توجد بنود خدمة مضافة للفوترة في أمر الشغل هذا.,

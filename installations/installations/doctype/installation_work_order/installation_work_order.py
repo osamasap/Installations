@@ -752,6 +752,15 @@ class InstallationWorkOrder(Document):
 		  to Accounts submitting a non-cash draft or to cash being
 		  deposited after Finish Work.
 		"""
+		from installations.installations.api.billing import (
+			has_billable_service_items,
+		)
+
+		# No added billable service items: nothing to invoice, so
+		# closing needs no invoice and no Close Without Invoice
+		# tick (owner, 2026-12-15).
+		if not has_billable_service_items(self):
+			return
 		if not self.get("close_without_invoice"):
 			has_invoice = frappe.db.exists(
 				"Sales Invoice",

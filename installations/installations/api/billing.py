@@ -2,6 +2,35 @@ import frappe
 from frappe import _
 
 
+def has_billable_service_items(work):
+    """Whether a WO invoice draft would contain any service item.
+
+    Owner rule (2026-12-15): the invoice buttons only appear when
+    service items were added that will be calculated in the draft.
+    That is exactly what make_invoice bills: manually added
+    additional-service rows (source is not "Sales Order" - those are
+    already on the Sales Order's own invoice) not yet on a submitted
+    invoice, plus the main service item of an external work order.
+    A zero-priced row still counts: it is calculated in the draft.
+    """
+    for row in work.get("additional_services", []):
+        if row.get("source") == "Sales Order":
+            continue
+        if not row.get("service_item") or not (row.get("qty") or 0) > 0:
+            continue
+        if row.get("name") and frappe.db.exists("Sales Invoice Item", {
+            "custom_installation_service_row": row.name, "docstatus": 1,
+        }):
+            continue
+        return True
+    if (not work.get("sales_order")
+            and work.get("installation_job_type") in (
+                "External Installation", "External Maintenance")
+            and work.get("service_item")):
+        return True
+    return False
+
+
 @frappe.whitelist()
 def make_invoice(source_name):
     work = frappe.get_doc("Installation Work Order", source_name)
@@ -11,6 +40,10 @@ def make_invoice(source_name):
         frappe.throw(_("A cancelled work order cannot be billed."))
     if not work.get("work_approved"):
         frappe.throw(_("Approve the work before billing."))
+    if not has_billable_service_items(work):
+        frappe.throw(_(
+            "There are no added service items to invoice on this work order."
+        ))
     # One invoice per work order (owner, 2026-12-15): an existing
     # draft blocks a second draft until it is deleted; a submitted
     # invoice blocks billing again entirely.
