@@ -330,7 +330,7 @@ function render_schedule(page) {
 		const map = window.L.map(body.find("[data-map]")[0], {
 			center: [29.975, 31.05],
 			zoom: 11,
-			minZoom: 10,
+			minZoom: 9,
 			maxZoom: 19,
 			maxBounds: pan_bounds,
 			maxBoundsViscosity: 1.0,
@@ -338,7 +338,7 @@ function render_schedule(page) {
 		state.map = map;
 		let tile_errors = 0;
 		const tiles = window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-			minZoom: 10,
+			minZoom: 9,
 			maxZoom: 19,
 			attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 		});
@@ -433,33 +433,23 @@ function render_schedule(page) {
 		if (state.selected_map_order && state.markers[state.selected_map_order]) {
 			select_map_order(state.selected_map_order, false);
 		}
-		const located_inside = located.filter((event) =>
-			cairo_giza_bounds.contains([event.coordinates.lat, event.coordinates.lng])
-		);
-		// Frame all displayed pins, slightly wider than their spread
-		// (25% pad + 60px), clipped to Cairo/Giza. Size first so the
-		// fit uses the real map box. This initial frame is cancelled
-		// if the user selects an order before it runs, and it never
-		// runs again after a selection click.
+		// Frame ALL displayed pins (including edge pins just outside
+		// Cairo/Giza, e.g. 6th of October) with generous breathing
+		// room: bounds expanded 35% plus 130x100px padding, so the
+		// 180px-wide pin labels are never clipped at the map edges.
+		// No clipping to Cairo/Giza. Size first so the fit uses the
+		// real map box. This initial frame is cancelled if the user
+		// selects an order before it runs, and it never runs again
+		// after a selection click or manual zoom/pan.
 		const initial_frame_token = map_frame_token;
 		requestAnimationFrame(() => {
 			if (state.map !== map || map_frame_token !== initial_frame_token) return;
 			map.invalidateSize({ pan: false });
-			if (located_inside.length) {
-				const pin_bounds = window.L.latLngBounds(
-					located_inside.map((event) => [event.coordinates.lat, event.coordinates.lng])
-				).pad(0.25);
+			if (located.length) {
 				const framed = window.L.latLngBounds(
-					[
-						Math.max(pin_bounds.getSouth(), cairo_giza_bounds.getSouth()),
-						Math.max(pin_bounds.getWest(), cairo_giza_bounds.getWest()),
-					],
-					[
-						Math.min(pin_bounds.getNorth(), cairo_giza_bounds.getNorth()),
-						Math.min(pin_bounds.getEast(), cairo_giza_bounds.getEast()),
-					]
-				);
-				map.fitBounds(framed, { padding: [60, 60], maxZoom: 14 });
+					located.map((event) => [event.coordinates.lat, event.coordinates.lng])
+				).pad(0.35);
+				map.fitBounds(framed, { padding: [130, 100], maxZoom: 13 });
 			} else {
 				// Nothing displayed: frame Giza and 6th of October.
 				map.fitBounds(giza_october_bounds, { padding: [20, 20] });
