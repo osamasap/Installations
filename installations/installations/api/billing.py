@@ -11,13 +11,23 @@ def make_invoice(source_name):
         frappe.throw(_("A cancelled work order cannot be billed."))
     if not work.get("work_approved"):
         frappe.throw(_("Approve the work before billing."))
+    # One invoice per work order (owner, 2026-12-15): an existing
+    # draft blocks a second draft until it is deleted; a submitted
+    # invoice blocks billing again entirely.
     existing = frappe.get_list("Sales Invoice", filters={
-        "custom_installation_work_order": work.name, "docstatus": 0,
-    }, pluck="name", limit_page_length=1)
+        "custom_installation_work_order": work.name,
+        "docstatus": ["in", [0, 1]],
+    }, fields=["name", "docstatus"], limit_page_length=1)
     if existing:
-        invoice = frappe.get_doc("Sales Invoice", existing[0])
-        invoice.check_permission("read")
-        return invoice
+        if existing[0].docstatus == 1:
+            frappe.throw(_(
+                "This work order already has submitted invoice {0}. "
+                "Another invoice draft cannot be created."
+            ).format(existing[0].name))
+        frappe.throw(_(
+            "Invoice draft {0} already exists for this work order. "
+            "Delete it first if you want to create another draft."
+        ).format(existing[0].name))
 
     if work.sales_order:
         # A WO from a Sales Order: the SO items are invoiced through
@@ -82,6 +92,13 @@ def make_invoice(source_name):
             item.price_list_rate = service.unit_rate
             item.rate = service.unit_rate
     invoice.run_method("calculate_taxes_and_totals")
+    # "Create Invoice Draft" must create the draft, not only open an
+    # unsaved form the user can lose by navigating away (owner,
+    # 2026-12-15). Insert as Draft (docstatus 0), link it on the work
+    # order, and return the saved document; the Sales Invoice insert
+    # hook records the activity log event. Never submit here.
+    invoice.insert()
+    work.db_set("sales_invoice", invoice.name, update_modified=False)
     return invoice
 
 
@@ -123,3 +140,15 @@ def validate_invoice(doc, method=None):
             "parent": ["!=", doc.name],
         }, "name", for_update=True):
             frappe.throw(_("This extra service has already been invoiced."))
+
+
+def on_invoice_trash(doc, method=None):
+    """Deleting the linked draft re-enables draft creation."""
+    work_order = doc.get("custom_installation_work_order")
+    if work_order and frappe.db.get_value(
+        "Installation Work Order", work_order, "sales_invoice"
+    ) == doc.name:
+        frappe.db.set_value(
+            "Installation Work Order", work_order, "sales_invoice", None,
+            update_modified=False,
+        )

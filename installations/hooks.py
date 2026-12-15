@@ -216,6 +216,7 @@ doc_events = {
         "after_insert": "installations.installations.api.activity_log.on_sales_invoice_insert",
         "before_validate": "installations.installations.api.job_costing.set_service_center",
         "before_submit": "installations.installations.api.billing.validate_invoice",
+        "on_trash": "installations.installations.api.billing.on_invoice_trash",
     },
 	"Sales Order": {
 		# Auto-fill seller + branch from the logged-in user on a new

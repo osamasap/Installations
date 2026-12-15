@@ -92,7 +92,7 @@ frappe.ui.form.on("Installation Work Order", {
 				});
 			});
 		}
-		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && frappe.model.can_create("Sales Invoice")) {
+		if (!frm.is_new() && supervisor && frm.doc.work_approved && frm.doc.status !== "Cancelled" && !frm.doc.sales_invoice && frappe.model.can_create("Sales Invoice")) {
 			frm.add_custom_button(__("Create Invoice Draft"), () => {
 				confirm_work_order_action(frm, "Create Invoice Draft", async () => {
 					if (frm.is_dirty()) await frm.save();
@@ -101,6 +101,11 @@ frappe.ui.form.on("Installation Work Order", {
 						source_name: frm.doc.name,
 					});
 				});
+			});
+		}
+		if (!frm.is_new() && supervisor && frm.doc.sales_invoice) {
+			frm.add_custom_button(__("Create Invoice Draft"), () => {
+				frappe.msgprint(__("Invoice draft {0} already exists for this work order. Delete it first if you want to create another draft.", [frm.doc.sales_invoice]));
 			});
 		}
 		if (!frm.is_new() && supervisor && ["Open", "Assigned", "In Progress"].includes(frm.doc.status)) {
