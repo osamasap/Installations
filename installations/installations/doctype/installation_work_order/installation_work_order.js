@@ -93,7 +93,9 @@ frappe.ui.form.on("Installation Work Order", {
 					apply_workflow_action(frm, "Close")
 				);
 			});
-			if (has_billable_services) frm.add_custom_button(__("Close Without Invoice"), () => {
+			// With a linked invoice draft, Close proceeds directly;
+			// no Close Without Invoice prompt (owner, 2026-12-15).
+			if (has_billable_services && !frm.doc.sales_invoice) frm.add_custom_button(__("Close Without Invoice"), () => {
 				confirm_work_order_action(frm, "Close Without Invoice", async () => {
 					// The flag lives in the Close tab, which is easy to miss,
 					// so this button ticks it and closes in one press (Osama,
@@ -154,10 +156,14 @@ frappe.ui.form.on("Installation Work Order", {
 		}
 		// All Work Orders opens the native list in the same tab.
 		frm.add_custom_button(__("All Work Orders"), () => {
-			frappe.set_route("installation-native-work-orders");
+			frappe.set_route("List", "Installation Work Order");
 		});
 
-		bind_location_link(frm);
+		if (!frm.is_new()) {
+   const next = ["Start Work","Finish Work","Approve Work","Create Invoice Draft","Close"].find(label => frm.custom_buttons[__(label)]);
+   if (next) frm.change_custom_button_type(__(next), null, "primary");
+  }
+  bind_location_link(frm);
 		bind_location_pin_navigation(frm);
 		bind_employee_assignment_queries(frm);
 		configure_native_detail(frm);
@@ -308,6 +314,7 @@ function configure_collections_grid(frm) {
 	if (grid) {
 		// The collector is the person who is logged in — never a
 		// picker for someone else.
+		if (!grid.docfields) grid.setup_fields();
 		grid.update_docfield_property("collector", "read_only", 1);
 		// The payment method is set when the row is added and cannot
 		// be changed after that (Osama, 2026-11-30, WO-41). Only the
@@ -617,10 +624,8 @@ function bind_12h_time_fields(frm) {
 		if (href.includes("google.com/maps")) return false;
 		const path = href.replace(/^https?:\/\/[^/]+/, "").replace(/^\/+/, "");
 		if (
-			path.startsWith("desk/installations/installation-native-work-orders") ||
 			path.startsWith("desk/installations/installation-work-order") ||
 			path.startsWith("desk/installation-work-order") ||
-			path.startsWith("app/installation-native-work-orders") ||
 			path.startsWith("app/installation-work-order")
 		) return false;
 		return path.startsWith("desk/") || path.startsWith("app/");
@@ -1181,13 +1186,13 @@ function render_visit_summary(frm) {
 	const sales_order_notes = (frm.doc.sales_order_notes || "").trim();
 	const card = $(`<div style="border:1px solid #d1d8dd;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(16,24,40,.08);padding:18px 20px 16px;margin-bottom:16px">
 		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px 24px">
-			${stat("Status", safe(__(frm.doc.status)), {"Open": "#d97706", "Assigned": "#d97706", "In Progress": "#2563eb", "Done - Pending Approval": "#7e22ce", "Closed": "#16a34a", "Cancelled": "#9ca3af"}[frm.doc.status] || "#1f272e")}
 			${stat("Customer name", safe(summary.customer_name || frm.doc.customer || ""))}
 			${stat("Customer address", address_value)}
 			${stat("Customer phone", phone ? `<a href="tel:${safe(phone.replace(/[^+0-9]/g, ""))}" style="color:#2490ef;text-decoration:none">${safe(phone)}</a>` : "&ndash;")}
 			${stat("Planned installations", safe(summary.installation_count))}
 			${stat("Amount to collect", money(summary.amount_to_collect_original ?? summary.amount_to_collect), "#2490ef")}
 			${stat("Amount received", received_value, received > 0 ? "#18794e" : "#6c7680")}
+			${stat("Status", safe(__(frm.doc.status)), {"Open": "#d97706", "Assigned": "#d97706", "In Progress": "#2563eb", "Done - Pending Approval": "#7e22ce", "Closed": "#16a34a", "Cancelled": "#9ca3af"}[frm.doc.status] || "#1f272e")}
 		</div>
 		${sales_order_notes ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid #eef1f5">
 			<div style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#6c7680;margin-bottom:4px">${safe(__("Sales Order Notes"))}</div>
@@ -1281,8 +1286,8 @@ function render_visit_summary(frm) {
 }
 
 function update_additional_service_total(cdt, cdn) {
-        const row = locals[cdt][cdn];
-        return frappe.model.set_value(cdt, cdn, "line_amount", flt(row.qty) * flt(row.unit_rate));
+		const row = locals[cdt][cdn];
+		return frappe.model.set_value(cdt, cdn, "line_amount", flt(row.qty) * flt(row.unit_rate));
 }
 
 // Services table totals (Osama, 2026-12-01): the total of all services
@@ -1310,72 +1315,72 @@ function update_services_totals(frm) {
 const applying_service_price = new Set();
 
 frappe.ui.form.on("Installation Additional Service", {
-        qty(frm, cdt, cdn) {
-                return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
-        },
-        async unit_rate(frm, cdt, cdn) {
-                const row = locals[cdt][cdn];
-                // A typed rate is a manual override (Osama, 2026-12-15);
-                // the price list only fills it again when the service
-                // itself changes or the rate is left empty/zero on save.
-                if (row && !applying_service_price.has(cdn) && flt(row.unit_rate)) {
-                        await frappe.model.set_value(cdt, cdn, "manual_price", 1);
-                }
-                await update_additional_service_total(cdt, cdn);
-                update_services_totals(frm);
-        },
-        async service_item(frm, cdt, cdn) {
-                const row = locals[cdt][cdn];
-                if (!row || !row.service_item || row.source === "Sales Order") return;
-                const item = row.service_item;
-                // Works before the first save too: the server resolves
-                // the price list from the Sales Order / Selling
-                // Settings / Standard Selling without a saved order.
-                const response = await frappe.call({
-                        method: "installations.installations.api.visit_summary.get_service_price",
-                        args: {
-                                item,
-                                work_order: frm.is_new() ? null : frm.doc.name,
-                                sales_order: frm.doc.sales_order || null,
-                                customer: frm.doc.customer || null,
-                                company: frm.doc.company || null,
-                        },
-                });
-                if (locals[cdt][cdn]?.service_item !== item) return;
-                const rate = response.message.rate;
-                applying_service_price.add(cdn);
-                try {
-                        await frappe.model.set_value(cdt, cdn, {
-                                qty: flt(row.qty) || 1,
-                                unit_rate: rate ?? 0,
-                                currency: response.message.currency,
-                                manual_price: 0,
-                                line_amount: (flt(row.qty) || 1) * flt(rate),
-                        });
-                } finally {
-                        applying_service_price.delete(cdn);
-                }
-                update_services_totals(frm);
-                if (rate === null || rate === undefined) {
-                        frappe.show_alert({
-                                message: __("Set a manual price for row {0}; no selling price was found.", [row.idx]),
-                                indicator: "orange",
-                        });
-                }
-        },
+		qty(frm, cdt, cdn) {
+				return update_additional_service_total(cdt, cdn).then(() => update_services_totals(frm));
+		},
+		async unit_rate(frm, cdt, cdn) {
+				const row = locals[cdt][cdn];
+				// A typed rate is a manual override (Osama, 2026-12-15);
+				// the price list only fills it again when the service
+				// itself changes or the rate is left empty/zero on save.
+				if (row && !applying_service_price.has(cdn) && flt(row.unit_rate)) {
+						await frappe.model.set_value(cdt, cdn, "manual_price", 1);
+				}
+				await update_additional_service_total(cdt, cdn);
+				update_services_totals(frm);
+		},
+		async service_item(frm, cdt, cdn) {
+				const row = locals[cdt][cdn];
+				if (!row || !row.service_item || row.source === "Sales Order") return;
+				const item = row.service_item;
+				// Works before the first save too: the server resolves
+				// the price list from the Sales Order / Selling
+				// Settings / Standard Selling without a saved order.
+				const response = await frappe.call({
+						method: "installations.installations.api.visit_summary.get_service_price",
+						args: {
+								item,
+								work_order: frm.is_new() ? null : frm.doc.name,
+								sales_order: frm.doc.sales_order || null,
+								customer: frm.doc.customer || null,
+								company: frm.doc.company || null,
+						},
+				});
+				if (locals[cdt][cdn]?.service_item !== item) return;
+				const rate = response.message.rate;
+				applying_service_price.add(cdn);
+				try {
+						await frappe.model.set_value(cdt, cdn, {
+								qty: flt(row.qty) || 1,
+								unit_rate: rate ?? 0,
+								currency: response.message.currency,
+								manual_price: 0,
+								line_amount: (flt(row.qty) || 1) * flt(rate),
+						});
+				} finally {
+						applying_service_price.delete(cdn);
+				}
+				update_services_totals(frm);
+				if (rate === null || rate === undefined) {
+						frappe.show_alert({
+								message: __("Set a manual price for row {0}; no selling price was found.", [row.idx]),
+								indicator: "orange",
+						});
+				}
+		},
 });
 
 
 function configure_installation_job_type(frm) {
-        const linked = Boolean(frm.doc.sales_order);
-        frm.set_df_property("installation_job_type", "read_only", linked ? 1 : 0);
-        frm.set_df_property("installation_job_type", "options", linked
-                ? "Sales Installation"
-                : "\nExternal Installation\nExternal Maintenance");
-        if (frm.is_new() && !linked &&
-                (!frm.doc.installation_job_type || frm.doc.installation_job_type === "Sales Installation")) {
-                frm.set_value("installation_job_type", "External Installation");
-        }
+		const linked = Boolean(frm.doc.sales_order);
+		frm.set_df_property("installation_job_type", "read_only", linked ? 1 : 0);
+		frm.set_df_property("installation_job_type", "options", linked
+				? "Sales Installation"
+				: "\nExternal Installation\nExternal Maintenance");
+		if (frm.is_new() && !linked &&
+				(!frm.doc.installation_job_type || frm.doc.installation_job_type === "Sales Installation")) {
+				frm.set_value("installation_job_type", "External Installation");
+		}
 }
 
 
@@ -1479,6 +1484,7 @@ function configure_employee_grid(frm) {
 
 	function set_grid_columns(grid, columns) {
 		if (!grid) return;
+		if (!grid.docfields) grid.setup_fields();
 		for (const [field, label, hidden, in_list_view, read_only] of columns) {
 			grid.update_docfield_property(field, "hidden", hidden);
 			grid.update_docfield_property(field, "in_list_view", in_list_view);
@@ -1694,17 +1700,17 @@ function configure_native_detail(frm) {
 		if (p.indexOf("app/installation-work-order/") === 0) return true;
 		if (p.indexOf("desk/installation-work-order/") === 0) return true;
 		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
-		if (p === "app/installation-native-work-orders") return true;
-		if (p === "desk/installations/installation-native-work-orders") return true;
+		if (p === "app/installation-work-order") return true;
+		if (p === "desk/installations/installation-work-order") return true;
 		return false;
 	}
 
 	function go_to_work_orders() {
 		if (is_allowed_path(window.location.pathname)) return;
 		if (window.frappe && frappe.set_route) {
-			frappe.set_route("installation-native-work-orders");
+			frappe.set_route("List", "Installation Work Order");
 		} else {
-			window.location.href = "/desk/installations/installation-native-work-orders";
+			window.location.href = "/desk/installations/installation-work-order";
 		}
 	}
 
@@ -1713,19 +1719,13 @@ function configure_native_detail(frm) {
 		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		var allowed = [
-			"desk/installations/installation-native-work-orders",
+			"desk/installations/installation-work-order",
+			"desk/installations/installation-overview",
 			"desk/installations/installation-native-schedule",
-			"desk/installations/installation-native-reports",
-			"desk/installations/installation-native-dashboard",
-			"app/installation-native-work-orders",
 			"app/installation-native-schedule",
-			"app/installation-native-reports",
-			"app/installation-native-dashboard",
 		];
 		if (allowed.indexOf(p) !== -1) return true;
-		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
-			p.indexOf("app/installation-native-reports/") === 0 ||
-			p.indexOf("desk/installation-work-order/") === 0 ||
+		return p.indexOf("desk/installation-work-order/") === 0 ||
 			p.indexOf("desk/installations/installation-work-order/") === 0 ||
 			p.indexOf("app/installation-work-order/") === 0;
 	}

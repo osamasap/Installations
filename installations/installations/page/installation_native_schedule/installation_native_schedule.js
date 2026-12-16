@@ -20,7 +20,7 @@ function render_schedule(page) {
 	const root = $('<div class="inst-native inst-schedule"></div>').appendTo(page.main);
 	const today = frappe.datetime.get_today();
 	const query = new URLSearchParams(window.location.search || "");
-	const views = ["map", "calendar", "grid", "timeline", "gantt"];
+	const views = ["map", "calendar", "grid", "timeline", "gantt", "board"];
 	const state = {
 		// Legacy pre-Studio default: Map first, unless the URL names a view.
 		view: views.includes(query.get("view")) ? query.get("view") : "map",
@@ -50,7 +50,7 @@ function render_schedule(page) {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(state.to)) state.to = state.from;
 	if (state.mode === "day") state.month = state.day.slice(0, 7);
 	let load_marker = 0;
-	let search_timer = null;
+	let people = [];
 
 	// Compact one-line top bar (approved mockup): title + date range +
 	// navigation + filters share a single wrapping row, then the view
@@ -68,38 +68,9 @@ function render_schedule(page) {
 				<button type="button" class="btn btn-default" data-nav="1">${N.esc(__("Next"))}</button>
 			</div>
 			<button type="button" class="btn btn-default inst-schedule-filters-btn" data-filters-btn>${N.esc(__("Filters"))}</button>
-			<div class="inst-schedule-filter-panel" data-filter-panel>
-				<div class="inst-schedule-filter-card">
-					<div class="inst-schedule-filter-head">
-						<strong>${N.esc(__("Filters"))}</strong>
-						<button type="button" class="btn btn-default" data-close-filters aria-label="${N.esc(__("Close"))}">×</button>
-					</div>
-					<div class="inst-toolbar inst-schedule-toolbar">
-						<div class="inst-schedule-mode" role="group">
-							${[["day", "Day"], ["month", "Month"], ["range", "Date Range"]]
-								.map(([mode, label]) => `<button type="button" class="btn btn-default" data-mode="${mode}">${N.esc(__(label))}</button>`)
-								.join("")}
-						</div>
-						<div class="inst-filter" data-date-day><label>${N.esc(__("Date"))}</label><input class="form-control" type="date" data-day value="${N.esc(state.day)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("Date"))}"></div>
-						<div class="inst-filter" data-date-month><label>${N.esc(__("Month"))}</label><input class="form-control" type="month" data-month value="${N.esc(state.month)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("Month"))}"></div>
-						<div class="inst-filter" data-date-range><label>${N.esc(__("From"))}</label><input class="form-control" type="date" data-from value="${N.esc(state.from)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("From"))}"></div>
-						<div class="inst-filter" data-date-range><label>${N.esc(__("To"))}</label><input class="form-control" type="date" data-to value="${N.esc(state.to)}" lang="${N.esc(frappe.boot.lang || "en")}" aria-label="${N.esc(__("To"))}"></div>
-						<div class="inst-filter inst-schedule-search"><label>${N.esc(__("Search"))}</label><input class="form-control" type="search" data-search value="${N.esc(state.search)}" placeholder="${N.esc(__("Search"))}" aria-label="${N.esc(__("Search"))}"></div>
-						<div class="inst-filter"><label>${N.esc(__("Status"))}</label><select class="form-control" data-status aria-label="${N.esc(__("Status"))}">
-							<option value="">${N.esc(__("All"))}</option>
-							<option value="active">${N.esc(__("In Progress and Scheduled"))}</option>
-							<option value="Closed">${N.esc(__("Closed"))}</option>
-						</select></div>
-						<div class="inst-filter"><label>${N.esc(__("Employee"))}</label><select class="form-control" data-employee aria-label="${N.esc(__("Employee"))}">
-							<option value="">${N.esc(__("All employees"))}</option>
-						</select></div>
-					</div>
-					<button type="button" class="btn btn-primary inst-schedule-filter-done" data-close-filters>${N.esc(__("Done"))}</button>
-				</div>
 			</div>
-		</div>
 		<div class="inst-tabs inst-schedule-tabs" role="tablist" aria-label="${N.esc(__("Schedule views"))}">
-			${[["map", "Map"], ["calendar", "Calendar"], ["grid", "Grid"], ["timeline", "Team Timeline"], ["gantt", "Resource Gantt"]]
+			${[["map", "Map"], ["calendar", "Calendar"], ["grid", "Grid"], ["timeline", "Team Timeline"], ["gantt", "Resource Gantt"], ["board","Kanban"]]
 				.map(([view, label]) => `<button type="button" class="btn btn-default" data-view="${view}" role="tab">${N.esc(__(label))}</button>`)
 				.join("")}
 		</div>
@@ -153,16 +124,8 @@ function render_schedule(page) {
 		window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
 	}
 	function update_filter_inputs() {
-		root.find("[data-mode]").removeClass("active").filter(`[data-mode="${state.mode}"]`).addClass("active");
-		root.find("[data-date-day]").toggle(state.mode === "day");
-		root.find("[data-date-month]").toggle(state.mode === "month");
-		root.find("[data-date-range]").toggle(state.mode === "range");
-		root.find("[data-day]").val(state.day);
-		root.find("[data-month]").val(state.month);
-		root.find("[data-from]").val(state.from);
-		root.find("[data-to]").val(state.to);
-		root.find("[data-status]").val(state.status);
-		if (root.find("[data-search]").val() !== state.search) root.find("[data-search]").val(state.search);
+		const n = [state.search, state.status, state.employee].filter(Boolean).length;
+		root.find("[data-filters-btn]").text(__("Filters") + (n ? " (" + n + ")" : ""));
 	}
 	function team_label(person) { return person.employee_label || person.employee_name || person.employee || ""; }
 	function team_names(event) { return (event.team || []).map(team_label).filter(Boolean).join(", "); }
@@ -181,11 +144,12 @@ function render_schedule(page) {
 		if (gantt) {
 			return { Open: "#d97706", Assigned: "#d97706", "In Progress": "#2563eb", "Done - Pending Approval": "#16a34a", Closed: "#16a34a", Cancelled: "#9ca3af" }[status] || "#2490ef";
 		}
-		return { Open: "#2563eb", Assigned: "#2563eb", "In Progress": "#ea580c", "Done - Pending Approval": "#9333ea", Closed: "#16a34a", Cancelled: "#9ca3af" }[status] || "#2490ef";
+		return { Open: "#64748b", Assigned: "#2563eb", "In Progress": "#ea580c", "Done - Pending Approval": "#9333ea", Closed: "#16a34a", Cancelled: "#9ca3af" }[status] || "#2490ef";
 	}
 	function visible_events() {
 		const term = state.search.trim().toLocaleLowerCase(frappe.boot.lang || undefined);
 		return state.events.filter((event) => {
+			if (event.status==="Cancelled" && state.view!=="map") return false;
 			if (state.employee && !(event.team || []).some((person) => person.employee === state.employee)) return false;
 			if (state.status === "active" && ["Closed", "Cancelled"].includes(event.status)) return false;
 			if (state.status && state.status !== "active" && event.status !== state.status) return false;
@@ -275,7 +239,11 @@ function render_schedule(page) {
 		const events = visible_events();
 		const located = events.filter((event) => event.coordinates);
 		const unlocated = events.filter((event) => !event.coordinates);
-		const body = pane(state.view);
+		const body = pane("map");
+		if (state.map && state.syncPins && body.find("[data-map]")[0] === state.map.getContainer()) {
+			state.syncPins(events);
+			return;
+		}
 		body.html(`
 			<div class="inst-schedule-map-wrap">
 				<aside class="inst-schedule-map-panel">
@@ -283,7 +251,7 @@ function render_schedule(page) {
 						<strong>${N.esc(__("Work Orders"))}</strong>
 						<span class="inst-schedule-count-badge">${events.length}</span>
 					</div>
-					${legend_html([...["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed"].map((status) => [status_color(status), __(status)]), ["#1a7f37", __("On the map")], ["#c0392b", __("Without location")]])}
+					${legend_html([...["Open", "Assigned", "In Progress", "Done - Pending Approval", "Closed","Cancelled"].map((status) => [status_color(status), __(status)]), ["#1a7f37", __("On the map")], ["#c0392b", __("Without location")]])}
 					<ul class="inst-schedule-map-list">${events.map(map_list_item).join("")}</ul>
 					${events.length ? "" : `<div class="inst-empty">${N.esc(__("No work orders in this range."))}</div>`}
 				</aside>
@@ -297,13 +265,6 @@ function render_schedule(page) {
 				</div>
 			</div>
 		`);
-		body.find("[data-unlocated]").on("click", () => {
-			// Native list filtered to these orders; the standard
-			// DocType list route is legacy and redirects here.
-			window.location.href =
-				"/desk/installations/installation-native-work-orders?names=" +
-				unlocated.map((event) => encodeURIComponent(event.name)).join(",");
-		});
 		const sheet_list = body.find("[data-map-sheet-list]");
 		const sheet_toggle = body.find("[data-map-sheet-toggle]");
 		sheet_toggle.on("click", function (event) {
@@ -316,7 +277,7 @@ function render_schedule(page) {
 			body.find("[data-map]").html(`<div class="inst-empty">${N.esc(__("Map is unavailable."))}</div>`);
 			return;
 		}
-		const saved_map_view = state.saved_map_view || null;
+		const saved_map_view = null;
 		state.saved_map_view = null;
 		if (state.map) { state.map.remove(); state.map = null; }
 		// Online OpenStreetMap tiles, Cairo and Giza only. The frame is
@@ -356,34 +317,96 @@ function render_schedule(page) {
 		tiles.addTo(map);
 		localize_leaflet_controls(body.find("[data-map]")[0]);
 		state.markers = {};
-		const pin_size = window.matchMedia("(max-width: 640px)").matches ? 24 : 16;
-		located.forEach((event) => {
+		const pin_width = window.matchMedia("(max-width: 640px)").matches ? 42 : 36;
+		const pin_height = window.matchMedia("(max-width: 640px)").matches ? 30 : 26;
+		function iconFor(event) {
+			const color = status_color(event.status);
 			const icon = window.L.divIcon({
 				className: "",
 				html: `<div class="inst-schedule-pin-wrap">
-					<div class="inst-schedule-pin" style="background:${status_color(event.status)};width:${pin_size}px;height:${pin_size}px"></div>
+					<div class="inst-schedule-pin" style="width:${pin_width}px;height:${pin_height}px" aria-hidden="true"><svg viewBox="0 0 36 26" width="${pin_width}" height="${pin_height}" focusable="false"><path d="M3 4c6-3 11 2.6 18 0 4-1.5 8-1.6 12 0v16c-7 3-12-2.6-19 0-4 1.5-7.6 1.6-11 0z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>
 					<div class="inst-schedule-pin-label"><b>${N.esc(event.name)}</b><span>${N.esc(event.customer || "")}</span>${event.installation_count ? `<span class="inst-schedule-pin-ac">${N.esc(event.installation_count)} ${N.esc(__("air conditioners"))}</span>` : ""}</div>
 				</div>`,
-				iconSize: [180, pin_size + 48],
-				iconAnchor: [90, pin_size / 2],
+				iconSize: [180, pin_height + 48],
+				iconAnchor: [90, pin_height],
 			});
-			const marker = window.L.marker([event.coordinates.lat, event.coordinates.lng], { icon }).addTo(map);
-			marker.on("click", () => {
-				// First click selects the order and flies to its pin and
-				// stays there; clicking the already-selected pin again
-				// opens Google Maps directions.
-				if (state.selected_map_order === event.name) {
-					window.open(
-						`https://www.google.com/maps/dir/?api=1&destination=${event.coordinates.lat},${event.coordinates.lng}`,
-						"_blank",
-						"noopener"
-					);
+			return icon;
+		}
+		const last = new Map();
+		state.syncPins = function (rows) {
+			const current = new Set(rows.map(e => e.name));
+			if (!current.has(state.selected_map_order)) state.selected_map_order = null;
+			const pins = new Set(rows.filter(e => e.coordinates).map(e => e.name));
+			for (const [name, marker] of Object.entries(state.markers)) {
+				if (!pins.has(name)) { marker.remove(); delete state.markers[name]; }
+			}
+			const changed = new Set();
+			for (const e of rows) {
+				const key = JSON.stringify(e);
+				if (last.get(e.name) === key) continue;
+				last.set(e.name,key);
+				changed.add(e.name);
+				if (!e.coordinates) continue;
+				const point = L.latLng(e.coordinates.lat, e.coordinates.lng);
+				let marker = state.markers[e.name];
+				const iconKey = JSON.stringify([e.status,e.customer,e.installation_count]);
+				if (!marker) {
+					marker = L.marker(point,{icon:iconFor(e)}).addTo(map);
+					state.markers[e.name] = marker;
+					marker.on("click", () => {
+						if (state.selected_map_order !== e.name) return select_map_order(e.name,true);
+						const pos = marker.getLatLng();
+						window.open("https://www.google.com/maps/dir/?api=1&destination="+pos.lat+","+pos.lng+"&travelmode=driving&dir_action=navigate","_blank","noopener");
+					});
 				} else {
-					select_map_order(event.name, true);
+					if (!marker.getLatLng().equals(point)) marker.setLatLng(point);
+					if (marker._instStyle !== iconKey) marker.setIcon(iconFor(e));
 				}
+				marker._instStyle = iconKey;
+				marker.getElement()?.classList.toggle("selected",state.selected_map_order===e.name);
+			}
+			for (const name of last.keys()) if (!current.has(name)) last.delete(name);
+			body.find(".inst-schedule-map-list,[data-map-sheet-list]").each(function(){
+				const list = this;
+				const old = new Map([...list.children].map(li=>[li.dataset.mapOrder,li]));
+				for (const [name,li] of old) if (!current.has(name)) li.remove();
+				rows.forEach((e,i)=>{
+					let li = old.get(e.name);
+					if (!li || changed.has(e.name)) {
+						const node = $(map_list_item(e))[0];
+						if (li) li.replaceWith(node);
+						li=node;
+					}
+					if (list.children[i]!==li) list.insertBefore(li,list.children[i]||null);
+					li.classList.toggle("selected",e.name===state.selected_map_order);
+				});
 			});
-			state.markers[event.name] = marker;
-		});
+			body.find(".inst-schedule-count-badge").text(rows.length);
+			sheet_toggle.text(rows.length+" "+__("work order(s)")+" ▾");
+			const panel=body.find(".inst-schedule-map-panel");
+			panel.find(".inst-empty").remove();
+			if (!rows.length) $("<div class='inst-empty'>").text(__("No work orders in this range.")).appendTo(panel);
+			const missing=rows.filter(e=>!e.coordinates).map(e=>e.name);
+			let chip=body.find("[data-unlocated]");
+			if (!missing.length) chip.remove();
+			else {
+				if (!chip.length) chip=$('<button type="button" class="inst-schedule-unlocated" data-unlocated></button>').appendTo(body.find(".inst-schedule-map-stage"));
+				chip.attr("data-unlocated-names",missing.join(",")).text(missing.length+" "+__("work order(s) without location"));
+			}
+		};
+		state.syncPins(events);
+		const fit=L.control({position:"topright"});
+		fit.onAdd=()=>{
+			const btn=L.DomUtil.create("button","btn btn-default btn-sm");
+			btn.type="button";btn.textContent=__("Show all pins");
+			L.DomEvent.disableClickPropagation(btn);
+			btn.onclick=()=>{
+				const points=Object.values(state.markers).map(m=>m.getLatLng());
+				map.fitBounds(points.length?L.latLngBounds(points):giza_october_bounds,{padding:[65,65],maxZoom:14});
+			};
+			return btn;
+		};
+		fit.addTo(map);
 		// Incremented on every selection click so a still-pending
 		// initial fit-all frame can never override the user's click.
 		let map_frame_token = 0;
@@ -422,8 +445,8 @@ function render_schedule(page) {
 			const marker = state.markers[name];
 			if (fly && marker) fly_to_pin(marker.getLatLng());
 		}
-		body.find("[data-location-link]").on("click", (event) => event.stopPropagation());
-		body.find("[data-map-order]").on("click keydown", function (event) {
+		body.off(".instMap").on("click.instMap keydown.instMap","[data-map-order]",function(event) {
+			if ($(event.target).closest("a").length) return;
 			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
 			event.preventDefault();
 			select_map_order($(this).attr("data-map-order"), true);
@@ -642,6 +665,23 @@ function render_schedule(page) {
 		]);
 	}
 
+	function railDate(date) {
+		const day=parse_date(date);
+		return '<b>'+day.getDate()+'</b><small>'+N.esc(day.toLocaleDateString(frappe.boot.lang || "en",{weekday:"short",month:"short"}))+'</small>';
+	}
+	function railLabel(event) {
+		return '<strong dir="auto">'+N.esc(event.customer || event.name)+'</strong><small dir="ltr">'+N.esc(event.name.replace(/^WO-\d{4}-/,"#"))+' · '+N.esc((event.scheduled_start_time || "").slice(0,5))+'</small>';
+	}
+	function focusRail(body) {
+		const box=body.find(".inst-schedule-gantt")[0];
+		if (!box) return;
+		const bars=[...box.querySelectorAll(".inst-schedule-gantt-bar")];
+		const start=Math.min(...bars.map(b=>parseFloat(b.style.insetInlineStart)));
+		if (isFinite(start)) {
+			const width=box.querySelector(".inst-schedule-gantt-track")?.offsetWidth || 0;
+			box.scrollLeft=(getComputedStyle(box).direction==="rtl"?-1:1)*Math.max(0,width*start/100);
+		}
+	}
 	function render_timeline() {
 		let events = visible_events();
 		if (state.mode === "day") events = events.filter((event) => event.scheduled_date === state.day);
@@ -674,22 +714,22 @@ function render_schedule(page) {
 		}
 		const body = pane(state.view);
 		body.html(`
-			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner">
+			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${180+span*2.6}px">
 				<div class="inst-schedule-gantt-row inst-schedule-gantt-head">
 					<div class="inst-schedule-gantt-member">${N.esc(__("Team"))}</div>
 					<div class="inst-schedule-gantt-ruler">${ruler}</div>
 				</div>
 				${groups.map((group) => `<div class="inst-schedule-gantt-row">
 					<div class="inst-schedule-gantt-member">${N.esc(group.name)}${group.role ? `<small>${N.esc(__(group.role))}</small>` : ""}</div>
-					<div class="inst-schedule-gantt-track" data-timeline-track>
+					<div class="inst-schedule-gantt-track" style="min-height:${group.events.length*58+16}px" data-timeline-track>
 						${Array.from({ length: (high - low) / 60 + 1 }, (_, i) => `<i style="inset-inline-start:${position(low + i * 60)}%"></i>`).join("")}
-						${group.events.map((event) => {
+						${group.events.map((event,slot) => {
 							const start = minutes(event.scheduled_start_time);
 							const end = minutes(event.scheduled_end_time);
 							if (end <= start) return "";
 							return `<div class="inst-schedule-gantt-bar" role="link" tabindex="0" data-timeline-bar="${N.esc(event.name)}"
-								style="inset-inline-start:${position(Math.max(low, start))}%;width:${Math.max(2, position(Math.min(high, end)) - position(Math.max(low, start)))}%;background:${status_color(event.status)}"
-								title="${N.esc([event.name, event.customer || "", `${event.scheduled_start_time} - ${event.scheduled_end_time}`, __(event.status)].join(" · "))}">${N.esc(event.name)} · ${N.esc(event.customer || "")}</div>`;
+								style="top:${8+slot*58}px;inset-inline-start:${position(Math.max(low, start))}%;width:${Math.max(2, position(Math.min(high, end)) - position(Math.max(low, start)))}%;--bar:${status_color(event.status)}"
+								title="${N.esc([event.name, event.customer || "", `${event.scheduled_start_time} - ${event.scheduled_end_time}`, __(event.status)].join(" · "))}">${railLabel(event)}</div>`;
 						}).join("")}
 					</div>
 				</div>`).join("")}
@@ -737,11 +777,11 @@ function render_schedule(page) {
 		let ruler = "";
 		for (let i = 0; i < day_count; i += 1) {
 			const date = add_days(from, i);
-			ruler += `<span style="inset-inline-start:${i * day_width}%" title="${N.esc(N.date_label(date))}">${parse_date(date).getDate()}</span>`;
+			ruler += `<span style="inset-inline-start:${i * day_width}%" title="${N.esc(N.date_label(date))}">${railDate(date)}</span>`;
 		}
 		const body = pane(state.view);
 		body.html(`
-			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${Math.max(860, 190 + day_count * 56)}px">
+			<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${Math.max(860, 180 + day_count * 158)}px">
 				<div class="inst-schedule-gantt-row inst-schedule-gantt-head">
 					<div class="inst-schedule-gantt-member">${N.esc(__("Team"))}</div>
 					<div class="inst-schedule-gantt-ruler">${ruler}</div>
@@ -751,6 +791,7 @@ function render_schedule(page) {
 					group.events.forEach((event) => {
 						(by_day[event.scheduled_date] = by_day[event.scheduled_date] || []).push(event);
 					});
+					const height = Math.max(1,...Object.values(by_day).map(day=>day.length))*58+14;
 					const bars = Object.entries(by_day).flatMap(([date, day_events]) => {
 						const index = day_index(date);
 						if (index < 0 || index >= day_count) return [];
@@ -758,15 +799,15 @@ function render_schedule(page) {
 							`${a.scheduled_start_time}${a.name}`.localeCompare(`${b.scheduled_start_time}${b.name}`)
 						);
 						return sorted.map((event, offset) => {
-							const width = day_width / sorted.length;
+							const width = day_width;
 							return `<div class="inst-schedule-gantt-bar" role="link" tabindex="0" data-timeline-day-bar="${N.esc(event.name)}" data-day-index="${index}"
-								style="inset-inline-start:${index * day_width + offset * width}%;width:${Math.max(1, width - 0.4)}%;background:${status_color(event.status)}"
-								title="${N.esc([event.name, event.customer || "", event.scheduled_date, __(event.status)].join(" · "))}">${N.esc(event.name)} · ${N.esc(event.customer || "")}</div>`;
+								style="inset-inline-start:${index * day_width}%;width:calc(${width}% - 6px);top:${8+offset*58}px;--bar:${status_color(event.status)}"
+								title="${N.esc([event.name, event.customer || "", event.scheduled_date, __(event.status)].join(" · "))}">${railLabel(event)}</div>`;
 						});
 					}).join("");
 					return `<div class="inst-schedule-gantt-row">
 						<div class="inst-schedule-gantt-member">${N.esc(group.name)}${group.role ? `<small>${N.esc(__(group.role))}</small>` : ""}</div>
-						<div class="inst-schedule-gantt-track" data-timeline-track>
+						<div class="inst-schedule-gantt-track" style="min-height:${height}px" data-timeline-track>
 							${Array.from({ length: day_count }, (_, i) => `<i style="inset-inline-start:${i * day_width}%"></i>`).join("")}
 							${bars}
 						</div>
@@ -775,6 +816,7 @@ function render_schedule(page) {
 			</div></div>
 			${timeline_legend()}
 		`);
+		focusRail(body);
 		body.find("[data-timeline-day-bar]").each(function () {
 			const bar = this;
 			const event = events.find((row) => row.name === bar.getAttribute("data-timeline-day-bar"));
@@ -994,7 +1036,7 @@ function render_schedule(page) {
 		} else {
 			for (let i = 0; i < day_count; i += 1) {
 				const date = add_days(from, i);
-				ruler += `<span class="${date === today ? "inst-schedule-today" : ""}" style="inset-inline-start:${i * day_width}%" title="${N.esc(N.date_label(date))}">${parse_date(date).getDate()}</span>`;
+				ruler += `<span class="${date === today ? "inst-schedule-today" : ""}" style="inset-inline-start:${i * day_width}%" title="${N.esc(N.date_label(date))}">${railDate(date)}</span>`;
 			}
 		}
 		const now = new Date();
@@ -1017,6 +1059,7 @@ function render_schedule(page) {
 				while (lane < lane_ends.length && lane_ends[lane] > item.start) lane += 1;
 				if (lane === lane_ends.length) lane_ends.push(item.end);
 				else lane_ends[lane] = item.end;
+				if (!is_day) lane_ends[lane]=parse_date(add_days(item.event.scheduled_date,1)).getTime();
 				item.lane = lane;
 			});
 			const bars = items.map(({ event, lane }) => {
@@ -1030,19 +1073,19 @@ function render_schedule(page) {
 				} else {
 					const index = day_index(event.scheduled_date);
 					if (index < 0 || index >= day_count) return "";
-					left = (index + (start - low) / span) * day_width;
-					width = Math.max(0.8, ((end - start) / span) * day_width);
+					left = index * day_width;
+					width = day_width;
 				}
 				const overdue = !["Closed", "Cancelled"].includes(event.status) && event.scheduled_date < today;
 				return `<div class="inst-schedule-gantt-bar inst-schedule-rg-bar ${overdue ? "is-overdue" : ""} ${conflicts.has(event.name) ? "is-conflict" : ""}"
 					role="button" tabindex="0" data-rg-bar="${N.esc(event.name)}"
-					style="inset-inline-start:${left}%;width:${width}%;top:${8 + lane * 42}px;background:${status_color(event.status, true)}"
-					title="${N.esc([event.name, event.customer || "", event.scheduled_date, `${event.scheduled_start_time} - ${event.scheduled_end_time}`, __(event.status), team_names(event)].join(" · "))}">${N.esc(event.name)} · ${N.esc(event.customer || "")}</div>`;
+					style="inset-inline-start:${left}%;width:calc(${width}% - 6px);top:${8 + lane * 58}px;--bar:${status_color(event.status, true)}"
+					title="${N.esc([event.name, event.customer || "", event.scheduled_date, `${event.scheduled_start_time} - ${event.scheduled_end_time}`, __(event.status), team_names(event)].join(" · "))}">${railLabel(event)}</div>`;
 			}).join("");
 			const today_index = day_index(today);
 			return `<div class="inst-schedule-gantt-row">
 				<div class="inst-schedule-gantt-member">${N.esc(resource.name)}<small>${N.esc(__(resource.role || ""))}</small></div>
-				<div class="inst-schedule-gantt-track" style="min-height:${Math.max(1, lane_ends.length) * 42 + 16}px">
+				<div class="inst-schedule-gantt-track" style="min-height:${Math.max(1, lane_ends.length) * 58 + 16}px">
 					${Array.from({ length: is_day ? (high - low) / 60 + 1 : day_count }, (_, i) => `<i style="inset-inline-start:${is_day ? (i * 60 * 100) / span : i * day_width}%"></i>`).join("")}
 					${!is_day && today_index >= 0 && today_index < day_count ? `<span class="inst-schedule-today-band" style="inset-inline-start:${today_index * day_width}%;width:${day_width}%"></span>` : ""}
 					${show_now ? `<span class="inst-schedule-now-line" style="inset-inline-start:${((now_minutes - low) / span) * 100}%"></span>` : ""}
@@ -1083,7 +1126,7 @@ function render_schedule(page) {
 					</div>
 				</aside>
 				<div class="inst-schedule-rg-area">
-					${rows_html ? `<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${Math.max(860, 190 + day_count * 72)}px">
+					${rows_html ? `<div class="inst-schedule-gantt"><div class="inst-schedule-gantt-inner" style="min-width:${is_day ? 180 + span*2.6 : Math.max(860,180+day_count*158)}px">
 						<div class="inst-schedule-gantt-row inst-schedule-gantt-head">
 							<div class="inst-schedule-gantt-member">${N.esc(__("Resources"))}</div>
 							<div class="inst-schedule-gantt-ruler">${ruler}</div>
@@ -1117,6 +1160,7 @@ function render_schedule(page) {
 				input.setSelectionRange(position, position);
 			}
 		});
+		focusRail(body);
 		body.find("[data-rg-expand]").on("click", () => { state.gantt_collapsed.clear(); render_gantt(); });
 		body.find("[data-rg-collapse]").on("click", () => {
 			["Technician", "Driver", "Assistant"].forEach((role) => state.gantt_collapsed.add(role));
@@ -1146,6 +1190,24 @@ function render_schedule(page) {
 		});
 	}
 
+	function render_board() {
+		const events = visible_events();
+		const states = [...new Set(["Open","Assigned","In Progress","Done - Pending Approval","Closed",...events.map(e=>e.status)])];
+		const board = $('<div class="inst-board"></div>').appendTo(pane("board").empty());
+		for (const status of states) {
+			const rows=events.filter(e=>e.status===status);
+			const column=$('<section></section>').appendTo(board);
+			$('<h5></h5>').text(__(status)+" · "+rows.length).appendTo(column);
+			for (const event of rows) {
+				const card=$('<button type="button" class="text-left"></button>').attr("data-work-order",event.name).appendTo(column);
+				$("<strong>").text(event.customer||event.name).appendTo(card);
+				$("<small>").text(event.name).appendTo(card);
+				$("<span>").text([N.date_label(event.scheduled_date),[event.scheduled_start_time,event.scheduled_end_time].filter(Boolean).join(" – ")].filter(Boolean).join(" · ")).appendTo(card);
+				$("<small>").text(team_names(event)).appendTo(card);
+			}
+		}
+		bind_open(board);
+	}
 	function render_view() {
 		root.find("[data-view]").removeClass("active").attr("aria-selected", "false");
 		root.find(`[data-view="${state.view}"]`).addClass("active").attr("aria-selected", "true");
@@ -1160,14 +1222,14 @@ function render_schedule(page) {
 		views.forEach((view) => pane(view).prop("hidden", view !== state.view));
 		if (dirty_views.has(state.view)) {
 			dirty_views.delete(state.view);
-			({ map: render_map, calendar: render_calendar, grid: render_grid, timeline: render_timeline, gantt: render_gantt })[state.view]();
+			({ map: render_map, calendar: render_calendar, grid: render_grid, timeline: render_timeline, gantt: render_gantt, board: render_board })[state.view]();
 		} else if (state.view === "map" && state.map) {
 			setTimeout(() => state.map.invalidateSize({ pan: false }), 0);
 		}
 	}
 
 	function populate_employee_filter() {
-		const select = root.find("[data-employee]");
+
 		const options = new Map();
 		state.resources.forEach((resource) => {
 			options.set(resource.name, resource.employee_label || resource.employee_name || resource.name);
@@ -1177,40 +1239,34 @@ function render_schedule(page) {
 				if (!options.has(person.employee)) options.set(person.employee, team_label(person));
 			});
 		});
-		select.empty().append(`<option value="">${N.esc(__("All employees"))}</option>`);
-		[...options.entries()]
-			.sort((a, b) => a[1].localeCompare(b[1], frappe.boot.lang || undefined))
-			.forEach(([value, label]) => {
-				select.append(`<option value="${N.esc(value)}">${N.esc(label)}</option>`);
-			});
+		people = [...options.entries()].sort((a,b) => a[1].localeCompare(b[1])).map(([value,label]) => ({label,value}));
 		if (state.employee && !options.has(state.employee)) state.employee = "";
-		select.val(state.employee);
+		update_filter_inputs();
 	}
 
 	async function load(silent) {
+		if (silent && state.fetching) {refresh_pending=true; return;}
 		const marker = ++load_marker;
 		const [from, to] = effective_range();
-		mark_all_dirty();
-		const scroll_y = window.scrollY;
-		if (silent && state.map) {
-			state.saved_map_view = {
-				center: state.map.getCenter(),
-				zoom: state.map.getZoom(),
-				bounds: state.map.getBounds(),
-			};
-		}
+		state.fetching=true;
 		if (!silent) {
 			root.find("[data-load-status]").text(__("Loading work orders"));
 			views.forEach((view) => pane(view).prop("hidden", view !== state.view));
-			pane(state.view).html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
+			if (state.view!=="map" || !state.map) pane(state.view).html(`<div class="inst-loading">${N.esc(__("Loading work orders"))}</div>`);
 		}
 		try {
 			const response = await frappe.call({
 				method: `${N.api}.get_schedule`,
-				args: { from_date: from, to_date: to },
+				args: { from_date: from, to_date: to, include_cancelled: 1 },
 			});
 			if (marker !== load_marker) return;
+			state.fetching=false;
 			const data = response.message || {};
+			const signature = JSON.stringify([from,to,data.events,data.resources,data.can_reschedule]);
+			lastSync=Date.now();
+			if (silent && state.signature===signature && !state.retryRender) return;
+			state.retryRender=true;
+			mark_all_dirty();
 			state.events = data.events || [];
 			state.resources = data.resources || [];
 			state.unlocated = data.unlocated || [];
@@ -1219,10 +1275,14 @@ function render_schedule(page) {
 			root.find("[data-load-status]").text("");
 			populate_employee_filter();
 			render_view();
-			if (silent) window.scrollTo(0, scroll_y);
+			state.signature=signature;
+			state.retryRender=false;
+
 		} catch (error) {
-			if (silent) return;
 			if (marker !== load_marker) return;
+			state.fetching=false;
+			if (silent) return;
+			if (state.map && state.view==="map") {root.find("[data-load-status]").text(__("Could not load work orders"));return;}
 			root.find("[data-load-status]").text(__("Could not load work orders"));
 			pane(state.view).html(
 				N.error_html(__("Only an installation manager can view the schedule."))
@@ -1230,69 +1290,45 @@ function render_schedule(page) {
 		}
 	}
 
-	function close_filters() { root.find("[data-filter-panel]").removeClass("open"); }
 	root.find("[data-filters-btn]").on("click", () => {
-		root.find("[data-filter-panel]").toggleClass("open");
+		const dialog = new frappe.ui.Dialog({
+			title: __("Filters"),
+			fields: [
+				{fieldtype:"Select", fieldname:"mode", label:__("Period"), default:state.mode, options:[
+					{value:"day",label:__("Day")},{value:"month",label:__("Month")},{value:"range",label:__("Date Range")}]},
+				{fieldtype:"Date",fieldname:"day",label:__("Date"),default:state.day,depends_on:"eval:doc.mode=='day'"},
+				{fieldtype:"Date",fieldname:"month",label:__("Month"),description:__("Select any day in the month"),default:state.month+"-01",depends_on:"eval:doc.mode=='month'"},
+				{fieldtype:"Date",fieldname:"from_date",label:__("From Date"),default:state.from,depends_on:"eval:doc.mode=='range'"},
+				{fieldtype:"Date",fieldname:"to_date",label:__("To Date"),default:state.to,depends_on:"eval:doc.mode=='range'"},
+				{fieldtype:"Section Break"},
+				{fieldtype:"Data",fieldname:"search",label:__("Search"),default:state.search},
+				{fieldtype:"Select",fieldname:"status",label:__("Status"),default:state.status,options:[
+					{value:"",label:__("All")},{value:"active",label:__("In Progress and Scheduled")},{value:"Closed",label:__("Closed")}]},
+				{fieldtype:"Select",fieldname:"employee",label:__("Employee"),default:state.employee,options:[{value:"",label:__("All employees")},...people]}
+			],
+			primary_action_label:__("Apply"),
+			primary_action(v) {
+				if (v.mode==="range" && (!v.from_date || !v.to_date || v.from_date>v.to_date)) return frappe.msgprint(__("From date must be before or equal to To date."));
+				if ((v.mode==="day" && !v.day) || (v.mode==="month" && !v.month)) return frappe.msgprint(__("Please select a date"));
+				Object.assign(state,{mode:v.mode,search:v.search||"",employee:v.employee||"",status:v.status||""});
+				if (v.mode==="range") {state.from=v.from_date;state.to=v.to_date;}
+				if (v.mode==="day") state.day=v.day;
+				if (v.mode==="month") state.month=v.month.slice(0,7);
+				dialog.hide();
+				load();
+			},
+			secondary_action_label:__("Reset"),
+			secondary_action() {
+				Object.assign(state,{mode:"day",day:today,month:today.slice(0,7),search:"",employee:"",status:""});
+				dialog.hide();
+				load();
+			}
+		});
+		dialog.show();
 	});
-	root.find("[data-filter-panel]").on("click", function (event) {
-		if (event.target === this || $(event.target).closest("[data-close-filters]").length) close_filters();
-	});
-	root.find("[data-filter-panel]").on("change", function (event) {
-		if (!$(event.target).is("[data-search]")) close_filters();
-	});
-	$(document).off("keydown.instScheduleFilters").on("keydown.instScheduleFilters", (event) => {
-		if (event.key === "Escape") close_filters();
-	});
-
 	root.find("[data-view]").on("click", function () {
 		state.view = $(this).attr("data-view");
 		render_view();
-	});
-	root.find("[data-mode]").on("click", function () {
-		const mode = $(this).attr("data-mode");
-		if (mode === state.mode) return;
-		state.mode = mode;
-		if (mode === "month") state.month = state.day.slice(0, 7);
-		if (mode === "range") { state.from = state.day; state.to = state.day; }
-		load();
-	});
-	root.find("[data-day]").on("change", function () {
-		if (!$(this).val()) return;
-		state.day = $(this).val();
-		state.month = state.day.slice(0, 7);
-		load();
-	});
-	root.find("[data-month]").on("change", function () {
-		if (!$(this).val()) return;
-		state.month = $(this).val();
-		load();
-	});
-	root.find("[data-from]").on("change", function () {
-		if (!$(this).val()) return;
-		state.from = $(this).val();
-		if (state.from > state.to) state.to = state.from;
-		load();
-	});
-	root.find("[data-to]").on("change", function () {
-		if (!$(this).val()) return;
-		state.to = $(this).val();
-		if (state.to < state.from) state.from = state.to;
-		load();
-	});
-	root.find("[data-status]").on("change", function () {
-		state.status = $(this).val();
-		mark_all_dirty();
-		render_view();
-	});
-	root.find("[data-employee]").on("change", function () {
-		state.employee = $(this).val();
-		mark_all_dirty();
-		render_view();
-	});
-	root.find("[data-search]").on("input", function () {
-		state.search = $(this).val();
-		clearTimeout(search_timer);
-		search_timer = setTimeout(() => { mark_all_dirty(); render_view(); }, 200);
 	});
 	root.find("[data-today]").on("click", () => {
 		state.mode = "day";
@@ -1315,44 +1351,56 @@ function render_schedule(page) {
 		load();
 	});
 	update_filter_inputs();
-	root.find("[data-status]").val(state.status);
+
 	// Realtime auto-refresh: any work order create/status/assign/
 	// reschedule/collect change refetches silently, preserving
 	// filters, view, map zoom/pan, selection and scroll.
 	let refresh_timer = null;
 	let refresh_pending = false;
+	let lastSync=0;
 	function schedule_refresh(data) {
-		const date = data && data.scheduled_date;
-		if (date) {
-			const [from, to] = effective_range();
-			if (date < from || date > to) {
-				frappe.show_alert({ message: __("Work order updated outside the current schedule range"), indicator: "orange" });
-			}
-		}
 		// Do not drop the event when the schedule is hidden behind
 		// another Desk screen (e.g. saving the work order form in
 		// the same tab): refresh as soon as it becomes visible.
-		if (!root.is(":visible")) { refresh_pending = true; return; }
+		if (document.hidden || !root.is(":visible")) { refresh_pending = true; return; }
 		clearTimeout(refresh_timer);
-		refresh_timer = setTimeout(() => load(true), 800);
+		refresh_timer = setTimeout(() => load(true), 250);
 	}
-	setInterval(() => {
-		if (refresh_pending && root.is(":visible")) {
-			refresh_pending = false;
-			load(true);
+	// Rebind if Desk replaces its Socket.IO client after a network change.
+	let subscribed=null;
+	function bindSocket() {
+		const socket=frappe.realtime?.socket;
+		if (socket===subscribed) return;
+		for (const event of ["connect","installations_work_order_changed"]) {
+			subscribed?.off(event,schedule_refresh);
+			socket?.on(event,schedule_refresh);
 		}
-	}, 1000);
-	(function subscribe() {
-		if (!window.frappe || !frappe.realtime || !frappe.realtime.socket) {
-			setTimeout(subscribe, 1000);
+		subscribed=socket;
+	}
+	const resume=()=>{if (!document.hidden) schedule_refresh();};
+	document.addEventListener("visibilitychange",resume);
+	window.addEventListener("online",resume);
+	window.addEventListener("pageshow",resume);
+	bindSocket();
+	const watch=setInterval(()=>{
+		if (!root[0].isConnected) {
+			clearInterval(watch);
+			clearTimeout(refresh_timer);
+			document.removeEventListener("visibilitychange",resume);
+			window.removeEventListener("online",resume);
+			window.removeEventListener("pageshow",resume);
+			subscribed?.off("connect",schedule_refresh);
+			subscribed?.off("installations_work_order_changed",schedule_refresh);
 			return;
 		}
-		frappe.realtime.on("installations_work_order_changed", schedule_refresh);
-	})();
-	// Safety net: silent poll every 30s while visible (covers a
-	// missed socket event / stale session), skipping open dialogs.
-	setInterval(() => {
-		if (root.is(":visible") && !document.querySelector(".modal.show")) load(true);
-	}, 30000);
+		bindSocket();
+		if (document.hidden || !root.is(":visible") || state.fetching || !navigator.onLine) return;
+		const delay=subscribed?.connected ? 30000 : 5000;
+		if (refresh_pending || Date.now()-lastSync>=delay) {
+			refresh_pending=false;
+			lastSync=Date.now();
+			load(true);
+		}
+	},1000);
 	load();
 }

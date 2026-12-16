@@ -141,8 +141,11 @@ def _is_pure_technician(user):
 # landing route) redirects to its native equivalent, for every role;
 # only the Work Order FORM route (with a document name, or a new
 # document) stays, because that form is the work cycle itself.
-_NATIVE_WORK_ORDERS = "/desk/installations/installation-native-work-orders"
+_NATIVE_WORK_ORDERS = "/desk/installations/installation-work-order"
 _NATIVE_ACTIVITY_LOG = "/desk/installations/installation-native-reports/activity"
+_STANDARD_WORK_ORDERS = "/desk/installations/installation-work-order"
+_STANDARD_OVERVIEW = "/desk/installations/installation-overview"
+_REPORT_SLUGS = {"status": "Installation Order Status", "performance": "Installation Team Performance", "collections": "Installation Collections", "revenue": "Installation Revenue", "bundles": "Installation Bundles", "maintenance": "Installation Maintenance", "services": "Installation Services", "activity": "Installation Activity"}
 _ROUTE_PREFIXES = ("desk/installations/", "app/installations/", "desk/", "app/")
 # Child tables of the Work Order: istable, no permissions of their
 # own, edited only inside the Work Order form. Their standard
@@ -209,6 +212,8 @@ def legacy_route_redirect(path, query=None):
     from urllib.parse import quote, unquote
 
     p = unquote(path or "").strip("/ ")
+    if p in ("desk/installations/installation-overview", "desk/installation-overview"):
+        return None
     # Module landing / workspace routes: no landing page by design.
     if p in (
         "desk/installations",
@@ -218,25 +223,30 @@ def legacy_route_redirect(path, query=None):
         "desk/workspace/installations",
         "app/workspace/installations",
     ):
-        return _NATIVE_WORK_ORDERS
+        return _STANDARD_WORK_ORDERS
     slug, tail = _route_slug_and_tail(p)
-    if slug == "installation-work-order":
-        if tail and tail[0] not in _LIST_VIEW_SEGMENTS:
-            return None  # the form itself (existing or new document)
-        names = _names_from_name_filter((query or {}).get("name"))
-        if len(names) == 1:
-            return (
-                "/desk/installations/installation-work-order/"
-                + quote(names[0], safe="")
-            )
+    if slug == "installation-native-work-orders":
+        names = [n for n in str((query or {}).get("names") or "").split(",") if n]
         if names:
-            return _NATIVE_WORK_ORDERS + "?names=" + quote(",".join(names), safe=",")
-        return _NATIVE_WORK_ORDERS
+            import json
+            return _STANDARD_WORK_ORDERS + "?name=" + quote(json.dumps(["in", names]), safe="")
+        return _STANDARD_WORK_ORDERS
+    if slug == "installation-native-dashboard":
+        return _STANDARD_WORK_ORDERS if _is_pure_technician(frappe.session.user) else _STANDARD_OVERVIEW
+    if slug == "installation-native-reports":
+        if _is_pure_technician(frappe.session.user):
+            return _STANDARD_WORK_ORDERS
+        if tail and tail[0] in _REPORT_SLUGS:
+            return "/desk/installations/query-report/" + quote(_REPORT_SLUGS[tail[0]], safe="")
+        return _STANDARD_OVERVIEW
+    if slug == "installation-work-order":
+        return None
     if slug in _CHILD_DOCTYPE_SLUGS:
-        return _NATIVE_WORK_ORDERS
+        return _STANDARD_WORK_ORDERS
     if slug == "installation-activity-log":
-        # Read-only report only; no standard list or form.
-        return _NATIVE_ACTIVITY_LOG
+        if _is_pure_technician(frappe.session.user):
+            return _STANDARD_WORK_ORDERS
+        return "/desk/installations/query-report/" + quote("Installation Activity", safe="")
     return None
 
 
@@ -248,8 +258,9 @@ def _is_work_order_form_path(path):
         and tail[0] not in _LIST_VIEW_SEGMENTS
     )
 _TECH_ALLOWED_PATHS = (
-    "app/installation-native-work-orders",
-    "desk/installations/installation-native-work-orders",
+    "app/installation-work-order",
+    "desk/installation-work-order",
+    "desk/installations/installation-work-order",
 )
 _TECH_ALLOWED_PREFIXES = (
     "app/installation-work-order/",
@@ -363,6 +374,14 @@ _TECH_INTERNAL_METHODS = {
     "frappe.email.doctype.email_template.email_template.get_email_template",
     "frappe.email.get_contact_list",
     "frappe.email.get_recipient_avatars",
+    # Standard list / Desk shell housekeeping (read-only layers):
+    # blocking these showed the lockdown toast on normal list load.
+    "frappe.desk.doctype.sidebar.sidebar.get_app_sidebar_layer",
+    "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_user_sidebar_layer",
+    "frappe.desk.doctype.custom_sidebar.custom_sidebar.get_site_sidebar_layer",
+    "frappe.desk.doctype.dock.dock.get_site_dock_layer",
+    "frappe.desk.doctype.dock.dock.get_user_dock_layer",
+    "frappe.desk.doctype.workspace.workspace.get_workspace_settings",
 }
 
 # Generic Desk/client methods are allowed only when their document scope
@@ -397,8 +416,8 @@ _TECH_WORK_ORDER_METHODS = {
     "frappe.desk.reportview.get",
     "frappe.desk.reportview.get_list",
     "frappe.desk.reportview.get_sidebar_stats",
-    "frappe.desk.reportview.export_query",
-    "frappe.desk.reportview.delete_items",
+    "frappe.desk.reportview.get_count",
+    "frappe.desk.listview.set_list_settings",
     "frappe.desk.listview.get_list_settings",
     "frappe.desk.listview.get_group_by_count",
     "frappe.desk.form.utils.get_next",
@@ -477,6 +496,50 @@ def _request_doctype(values):
     return None
 
 
+def _filters_reference_work_order(values):
+    """True when list filters target Installation Work Order.
+
+    The standard list loads its saved filters via
+    reportview.get_list with doctype="List Filter" and
+    filters={"reference_doctype": "Installation Work Order"}.
+    That is Desk housekeeping for the allowed list, not opening
+    another document; blocking it toasted the lockdown message
+    on every standard-list load for technicians.
+    """
+    filters = values.get("filters")
+    if isinstance(filters, str):
+        try:
+            import json
+
+            filters = json.loads(filters)
+        except Exception:
+            return False
+    if isinstance(filters, dict):
+        return filters.get("reference_doctype") == "Installation Work Order"
+    if isinstance(filters, list):
+        return any(
+            isinstance(f, (list, tuple)) and len(f) >= 3
+            and f[-2] == "reference_doctype"
+            and f[-1] == "Installation Work Order"
+            for f in filters
+        )
+    return False
+
+
+def _list_filter_scoped_to_work_order(values):
+    name = values.get("name") or values.get("list_filter")
+    if not name:
+        return _filters_reference_work_order(values)
+    row = frappe.db.get_value(
+        "List Filter", name, ["reference_doctype", "for_user"], as_dict=True
+    )
+    return bool(
+        row
+        and row.reference_doctype == "Installation Work Order"
+        and row.for_user in ("", frappe.session.user)
+    )
+
+
 def _pure_technician_api_allowed(path):
     from urllib.parse import unquote
 
@@ -501,11 +564,41 @@ def _pure_technician_api_allowed(path):
     if method in _TECH_APP_METHODS or method in _TECH_INTERNAL_METHODS:
         return True
     if method == "frappe.desk.desk_page.getpage":
-        return values.get("name") == "installation-native-work-orders"
+        return False
     if method == "frappe.desk.form.load.getdoctype":
         return _request_doctype(values) in _TECH_META_DOCTYPES
     if method in ("frappe.desk.search.search_link", "frappe.desk.search.get_link_title"):
-        return _request_doctype(values) == "Mode of Payment"
+        # Link fields inside the Work Order / standard-list filters.
+        # External doctypes stay empty via permission query conditions
+        # (1 = 0), so this only avoids a lockdown toast during normal
+        # list/form use; it opens no document.
+        return _request_doctype(values) in (
+            "Mode of Payment",
+        ) + EXTERNAL_LOCKED_DOCTYPES
+    if method in ("frappe.desk.reportview.get_list", "frappe.client.get_list"):
+        if _request_doctype(values) == "List Filter":
+            return _filters_reference_work_order(values)
+    if method in (
+        "frappe.desk.doctype.list_filter.list_filter.update_list_filter",
+        "frappe.desk.doctype.list_filter.list_filter.delete_list_filter",
+    ):
+        return _list_filter_scoped_to_work_order(values)
+    if method in (
+        "frappe.desk.doctype.list_view_settings.list_view_settings.save_listview_settings",
+        "frappe.desk.doctype.list_view_settings.list_view_settings.get_default_listview_fields",
+    ):
+        return _request_doctype(values) == "Installation Work Order"
+    if method == "frappe.desk.doctype.kanban_board.kanban_board.get_kanban_boards":
+        return _request_doctype(values) == "Installation Work Order"
+    if method in (
+        "frappe.desk.doctype.kanban_board.kanban_board.get_kanban_board_data",
+        "frappe.desk.doctype.kanban_board.kanban_board.get_kanban_column_page",
+        "frappe.desk.doctype.kanban_board.kanban_board.get_kanban_group_values",
+    ):
+        board = values.get("board_name") or values.get("kanban_board") or values.get("name")
+        return bool(board) and frappe.db.get_value(
+            "Kanban Board", board, "reference_doctype"
+        ) == "Installation Work Order"
     if method in (
         "frappe.model.utils.user_settings.get",
         "frappe.model.utils.user_settings.save",
@@ -519,18 +612,15 @@ def _pure_technician_api_allowed(path):
 
 
 _SUPERVISOR_ALLOWED_PATHS = (
-    "desk/installations/installation-native-work-orders",
+    "desk/installations/installation-overview",
+    "desk/installation-overview",
+    "desk/installations/installation-work-order",
+    "desk/installation-work-order",
+    "app/installation-work-order",
     "desk/installations/installation-native-schedule",
-    "desk/installations/installation-native-reports",
-    "desk/installations/installation-native-dashboard",
-    "app/installation-native-work-orders",
     "app/installation-native-schedule",
-    "app/installation-native-reports",
-    "app/installation-native-dashboard",
 )
 _SUPERVISOR_ALLOWED_PREFIXES = (
-    "desk/installations/installation-native-reports/",
-    "app/installation-native-reports/",
     "desk/installation-work-order/",
     "desk/installations/installation-work-order/",
     "app/installation-work-order/",
@@ -542,6 +632,17 @@ _SUPERVISOR_ALLOWED_PREFIXES = (
 
 
 def _is_allowed_supervisor_path(path):
+    from urllib.parse import unquote
+    parts = unquote(path).strip("/ ").split("/")
+    if "/".join(parts[:-1]) in (
+        "desk/installations/query-report", "desk/query-report", "app/query-report"
+    ) and parts[-1] in (
+            "Installation Order Status", "Installation Team Performance",
+            "Installation Collections", "Installation Revenue",
+            "Installation Bundles", "Installation Maintenance",
+            "Installation Services", "Installation Activity",
+        ):
+        return True
     p = (path or "").strip("/ ")
     if p in ("login", "logout", "api"):
         return True
@@ -581,16 +682,16 @@ def technician_desk_guard():
         if req_path == "printview":
             if _request_doctype(_request_values()) == "Installation Work Order":
                 return
-            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
+            raise _DeskRedirect(_STANDARD_WORK_ORDERS)
         if not _is_allowed_tech_path(req_path):
-            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
+            raise _DeskRedirect(_STANDARD_WORK_ORDERS)
     elif _is_installations_supervisor(user):
         if not req_path.startswith(("app/", "desk")):
             return
         if _is_own_user_form(req_path, user):
             return
         if not _is_allowed_supervisor_path(req_path):
-            raise _DeskRedirect("/desk/installations/installation-native-work-orders")
+            raise _DeskRedirect(_STANDARD_WORK_ORDERS)
 
 
 class _DeskRedirect(HTTPException):
@@ -618,11 +719,11 @@ def root_home_redirect(path):
             frappe.redirect(legacy_target)
     if user != "Guest" and _is_pure_technician(user):
         if not _is_allowed_tech_path(path):
-            frappe.redirect("/desk/installations/installation-native-work-orders")
+            frappe.redirect(_STANDARD_WORK_ORDERS)
         return resolve_path(path)
     if user != "Guest" and _is_installations_supervisor(user):
         if not _is_allowed_supervisor_path(path):
-            frappe.redirect("/desk/installations/installation-native-work-orders")
+            frappe.redirect(_STANDARD_WORK_ORDERS)
         return resolve_path(path)
     if path.strip("/ ") in ("", "index") and user != "Guest":
         home = get_home_page()
@@ -636,11 +737,11 @@ def technician_home_page(user):
         return None
     roles = set(frappe.get_roles(user))
     if "Installation Technician" in roles and not _is_manager(user):
-        return "/desk/installations/installation-native-work-orders"
+        return _STANDARD_WORK_ORDERS
     if "Installation Manager" in roles and "System Manager" not in roles:
         # Work Orders is the module landing screen for managers and
         # supervisors, ahead of Schedule in the sidebar.
-        return "/desk/installations/installation-native-work-orders"
+        return _STANDARD_WORK_ORDERS
     return None
 
 

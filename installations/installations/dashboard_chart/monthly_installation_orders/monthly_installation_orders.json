@@ -1,0 +1,31 @@
+{
+ "doctype": "Dashboard Chart",
+ "name": "Monthly Installation Orders",
+ "module": "Installations",
+ "creation": "2026-12-15 18:51:00.000000",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "chart_name": "Monthly Installation Orders",
+ "chart_type": "Count",
+ "group_by_type": "Count",
+ "group_by_based_on": "status",
+ "is_standard": 1,
+ "is_public": 1,
+ "document_type": "Installation Work Order",
+ "based_on": "creation",
+ "time_interval": "Monthly",
+ "timeseries": 1,
+ "timespan": "Last Year",
+ "type": "Line",
+ "filters_json": "[]",
+ "dynamic_filters_json": "[]",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Installation Manager"
+  }
+ ],
+ "modified": "2026-12-15 19:03:00.000000"
+}

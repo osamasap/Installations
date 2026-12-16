@@ -6,45 +6,69 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "naming_series",
-  "customer",
-  "sales_invoice",
-  "service_item",
-  "service_item_name",
+  "tab_supervisor",
+  "section_break_order_details",
   "installation_job_type",
+  "column_break_sup_1",
   "sales_order",
-  "status",
-  "team",
-  "location",
-  "location_link",
+  "column_break_sup_1b",
+  "naming_series",
+  "sales_invoice",
+  "section_break_sup_customer",
+  "customer",
+  "column_break_sup_customer_2",
   "customer_phone",
+  "customer_phone_2",
+  "column_break_sup_customer_3",
   "customer_address",
+  "section_break_sup_schedule",
   "scheduled_date",
+  "column_break_sup_2",
   "scheduled_start_time",
+  "column_break_sup_3",
   "scheduled_end_time",
+  "section_break_sup_main",
+  "team",
+  "section_break_location",
+  "location_link",
+  "location",
   "notes",
   "sales_order_notes",
+  "section_break_sup_services",
+  "additional_services",
+  "section_break_sup_totals",
+  "services_total",
+  "column_break_sup_totals",
+  "manual_services_total",
   "tab_what_to_do",
   "sales_items",
   "bundle_components",
-  "additional_services",
+  "services_what_to_do",
   "tab_technicians_work",
   "work_done",
-  "photos",
+  "column_break_tech_1",
   "technician_notes",
+  "section_break_tech_2",
   "execution_date",
+  "column_break_tech_3",
+  "photos",
+  "section_break_tech_4",
   "execution_quantities",
   "tab_collections",
   "collections",
   "tab_close",
   "work_approved",
-  "visit_summary",
   "installation_count_override",
   "collection_target_set",
   "collection_target",
   "close_without_invoice",
+  "column_break_close_1",
   "company",
-  "cost_center"
+  "cost_center",
+  "visit_summary",
+  "service_item",
+  "service_item_name",
+  "status"
  ],
  "fields": [
   {
@@ -55,21 +79,29 @@
    "label": "Supervisor"
   },
   {
+   "fieldtype": "Section Break",
+   "fieldname": "section_break_order_details",
+   "label": "Order Details",
+   "idx": 2
+  },
+  {
    "fieldname": "installation_job_type",
    "fieldtype": "Select",
-   "idx": 2,
+   "idx": 3,
    "label": "Job Type",
-   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance"
+   "options": "\nSales Installation\nExternal Installation\nExternal Maintenance",
+   "in_list_view": 1,
+   "in_standard_filter": 1
   },
   {
    "fieldname": "column_break_sup_1",
    "fieldtype": "Column Break",
-   "idx": 3
+   "idx": 4
   },
   {
    "fieldname": "sales_order",
    "fieldtype": "Link",
-   "idx": 4,
+   "idx": 5,
    "label": "Sales Order",
    "options": "Sales Order",
    "read_only": 1,
@@ -78,12 +110,12 @@
   {
    "fieldname": "column_break_sup_1b",
    "fieldtype": "Column Break",
-   "idx": 5
+   "idx": 6
   },
   {
    "fieldname": "naming_series",
    "fieldtype": "Select",
-   "idx": 6,
+   "idx": 7,
    "label": "Series",
    "no_copy": 1,
    "options": "WO-.YYYY.-",
@@ -94,169 +126,131 @@
    "fieldname": "sales_invoice",
    "fieldtype": "Data",
    "hidden": 1,
-   "idx": 7,
-   "in_list_view": 1,
+   "idx": 8,
    "label": "Sales Invoice",
    "read_only": 1
   },
   {
    "fieldname": "section_break_sup_customer",
    "fieldtype": "Section Break",
-   "idx": 8,
+   "idx": 9,
    "label": ""
   },
   {
    "fieldname": "customer",
    "fieldtype": "Link",
-   "idx": 9,
-   "in_list_view": 1,
+   "idx": 10,
    "in_standard_filter": 1,
    "label": "Customer",
    "options": "Customer",
    "reqd": 1,
-   "ignore_user_permissions": 1
+   "ignore_user_permissions": 1,
+   "in_list_view": 1
   },
   {
    "fieldname": "column_break_sup_customer_2",
    "fieldtype": "Column Break",
-   "idx": 10,
+   "idx": 11,
    "label": ""
   },
   {
    "fieldname": "customer_phone",
    "fieldtype": "Data",
-   "idx": 11,
+   "idx": 12,
    "label": "Customer Phone"
   },
   {
    "fieldname": "customer_phone_2",
    "fieldtype": "Data",
-   "idx": 12,
+   "idx": 13,
    "label": "Customer Phone 2"
   },
   {
    "fieldname": "column_break_sup_customer_3",
    "fieldtype": "Column Break",
-   "idx": 13,
+   "idx": 14,
    "label": ""
   },
   {
    "fieldname": "customer_address",
    "fieldtype": "Small Text",
-   "idx": 14,
+   "idx": 15,
    "label": "Customer Address",
    "max_height": "48px"
   },
   {
+   "fieldname": "section_break_sup_schedule",
+   "fieldtype": "Section Break",
+   "idx": 16,
+   "label": "Schedule"
+  },
+  {
+   "fieldname": "scheduled_date",
+   "fieldtype": "Date",
+   "idx": 17,
+   "label": "Scheduled Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "column_break_sup_2",
+   "fieldtype": "Column Break",
+   "idx": 18
+  },
+  {
+   "fieldname": "scheduled_start_time",
+   "fieldtype": "Time",
+   "idx": 19,
+   "label": "Scheduled Start Time"
+  },
+  {
+   "fieldname": "column_break_sup_3",
+   "fieldtype": "Column Break",
+   "idx": 20
+  },
+  {
+   "fieldname": "scheduled_end_time",
+   "fieldtype": "Time",
+   "idx": 21,
+   "label": "Scheduled End Time"
+  },
+  {
    "fieldname": "section_break_sup_main",
    "fieldtype": "Section Break",
-   "idx": 15,
+   "idx": 22,
    "label": ""
   },
   {
    "description": "The crew for this job. Pick the Technician, the Driver and the Assistant in the three columns - any one of them is enough; the others are optional.",
    "fieldname": "team",
    "fieldtype": "Table",
-   "idx": 16,
+   "idx": 23,
    "label": "Team",
    "options": "Installation Work Order Team"
   },
   {
-   "fieldname": "section_break_sup_services",
-   "fieldtype": "Section Break",
-   "idx": 17,
-   "label": ""
-  },
-  {
-   "fieldname": "additional_services",
-   "fieldtype": "Table",
-   "idx": 18,
-   "label": "Services",
-   "options": "Installation Additional Service",
-   "permlevel": 1
-  },
-  {
-   "fieldname": "section_break_sup_totals",
-   "fieldtype": "Section Break",
-   "idx": 19,
-   "label": ""
-  },
-  {
-   "fieldname": "services_total",
-   "fieldtype": "Currency",
-   "idx": 20,
-   "label": "Total Services",
-   "read_only": 1
-  },
-  {
-   "fieldname": "column_break_sup_totals",
-   "fieldtype": "Column Break",
-   "idx": 21
-  },
-  {
-   "fieldname": "manual_services_total",
-   "fieldtype": "Currency",
-   "idx": 22,
-   "label": "Manual Services Total",
-   "read_only": 1
-  },
-  {
-   "fieldname": "section_break_sup_schedule",
-   "fieldtype": "Section Break",
-   "idx": 23,
-   "label": ""
-  },
-  {
-   "fieldname": "scheduled_date",
-   "fieldtype": "Date",
-   "idx": 24,
-   "label": "Scheduled Date"
-  },
-  {
-   "fieldname": "column_break_sup_2",
-   "fieldtype": "Column Break",
-   "idx": 25
-  },
-  {
-   "fieldname": "scheduled_start_time",
-   "fieldtype": "Time",
-   "idx": 26,
-   "label": "Scheduled Start Time"
-  },
-  {
-   "fieldname": "column_break_sup_3",
-   "fieldtype": "Column Break",
-   "idx": 27
-  },
-  {
-   "fieldname": "scheduled_end_time",
-   "fieldtype": "Time",
-   "idx": 28,
-   "label": "Scheduled End Time"
-  },
-  {
    "fieldname": "section_break_location",
    "fieldtype": "Section Break",
-   "idx": 29,
+   "idx": 24,
    "label": ""
   },
   {
    "description": "Paste a Google Maps link or lat,lng - the location is set on the map on save",
    "fieldname": "location_link",
    "fieldtype": "Data",
-   "idx": 30,
+   "idx": 25,
    "label": "Location link"
   },
   {
    "fieldname": "location",
    "fieldtype": "Geolocation",
-   "idx": 31,
+   "idx": 26,
    "label": "Location"
   },
   {
    "fieldname": "notes",
    "fieldtype": "Text",
-   "idx": 32,
+   "idx": 27,
    "label": "Notes"
   },
   {
@@ -265,21 +259,52 @@
    "hidden": 1,
    "label": "Sales Order Notes",
    "read_only": 1,
+   "idx": 28
+  },
+  {
+   "fieldname": "section_break_sup_services",
+   "fieldtype": "Section Break",
+   "idx": 29,
+   "label": ""
+  },
+  {
+   "fieldname": "additional_services",
+   "fieldtype": "Table",
+   "idx": 30,
+   "label": "Additional Services",
+   "options": "Installation Additional Service",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "section_break_sup_totals",
+   "fieldtype": "Section Break",
+   "idx": 31,
+   "label": ""
+  },
+  {
+   "fieldname": "services_total",
+   "fieldtype": "Currency",
+   "idx": 32,
+   "label": "Total Services",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_sup_totals",
+   "fieldtype": "Column Break",
    "idx": 33
   },
   {
-   "description": "Manager approval of the completed work. Required before billing and closing.",
-   "fieldname": "work_approved",
-   "fieldtype": "Check",
-   "hidden": 1,
+   "fieldname": "manual_services_total",
+   "fieldtype": "Currency",
    "idx": 34,
-   "label": "Work Approved"
+   "label": "Manual Services Total",
+   "read_only": 1
   },
   {
    "fieldname": "tab_what_to_do",
    "fieldtype": "Tab Break",
    "idx": 35,
-   "label": "What to Do"
+   "label": "Scope of Work"
   },
   {
    "fieldname": "sales_items",
@@ -307,7 +332,7 @@
    "fieldname": "tab_technicians_work",
    "fieldtype": "Tab Break",
    "idx": 39,
-   "label": "Technician's Work"
+   "label": "Execution"
   },
   {
    "description": "Describe the work performed here. This description is REQUIRED - the Work Order cannot be marked Done - Pending Approval until it is filled in.",
@@ -382,12 +407,20 @@
    "fieldname": "tab_close",
    "fieldtype": "Tab Break",
    "idx": 51,
-   "label": "Close"
+   "label": "Approval and Closing"
+  },
+  {
+   "description": "Manager approval of the completed work. Required before billing and closing.",
+   "fieldname": "work_approved",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "idx": 52,
+   "label": "Work Approved"
   },
   {
    "fieldname": "installation_count_override",
    "fieldtype": "Int",
-   "idx": 52,
+   "idx": 53,
    "label": "Planned Installations Override",
    "non_negative": 1,
    "permlevel": 1
@@ -395,7 +428,7 @@
   {
    "fieldname": "collection_target_set",
    "fieldtype": "Check",
-   "idx": 53,
+   "idx": 54,
    "label": "Set Collection Target Before Invoice",
    "permlevel": 1
   },
@@ -403,7 +436,7 @@
    "depends_on": "eval:doc.collection_target_set",
    "fieldname": "collection_target",
    "fieldtype": "Currency",
-   "idx": 54,
+   "idx": 55,
    "label": "Collection Target Before Invoice",
    "mandatory_depends_on": "eval:doc.collection_target_set",
    "non_negative": 1,
@@ -413,19 +446,19 @@
    "description": "Manager override: close this work order without a submitted Sales Invoice.",
    "fieldname": "close_without_invoice",
    "fieldtype": "Check",
-   "idx": 55,
+   "idx": 56,
    "label": "Close Without Invoice",
    "permlevel": 1
   },
   {
    "fieldname": "column_break_close_1",
    "fieldtype": "Column Break",
-   "idx": 56
+   "idx": 57
   },
   {
    "fieldname": "company",
    "fieldtype": "Link",
-   "idx": 57,
+   "idx": 58,
    "label": "Company",
    "options": "Company",
    "read_only": 1,
@@ -434,7 +467,7 @@
   {
    "fieldname": "cost_center",
    "fieldtype": "Link",
-   "idx": 58,
+   "idx": 59,
    "label": "Cost Center",
    "options": "Cost Center",
    "read_only": 1,
@@ -444,14 +477,14 @@
    "fieldname": "visit_summary",
    "fieldtype": "HTML",
    "hidden": 1,
-   "idx": 59,
+   "idx": 60,
    "label": "Visit Summary"
   },
   {
    "fieldname": "service_item",
    "fieldtype": "Link",
    "hidden": 1,
-   "idx": 60,
+   "idx": 61,
    "label": "Service Item",
    "options": "Item",
    "ignore_user_permissions": 1
@@ -462,8 +495,7 @@
    "fieldname": "service_item_name",
    "fieldtype": "Data",
    "hidden": 1,
-   "idx": 61,
-   "in_list_view": 1,
+   "idx": 62,
    "label": "Service Item Name",
    "read_only": 1
   },
@@ -472,18 +504,18 @@
    "fieldname": "status",
    "fieldtype": "Select",
    "hidden": 1,
-   "idx": 62,
-   "in_list_view": 1,
+   "idx": 63,
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Open\nAssigned\nIn Progress\nDone - Pending Approval\nClosed\nCancelled",
    "read_only": 1,
-   "reqd": 1
+   "reqd": 1,
+   "in_list_view": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-15 13:32:25.150210",
+ "modified": "2026-12-15 19:03:00.000000",
  "modified_by": "Administrator",
  "module": "Installations",
  "name": "Installation Work Order",

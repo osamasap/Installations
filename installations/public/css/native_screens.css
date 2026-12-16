@@ -118,11 +118,11 @@
 .inst-schedule-unlocated { position: absolute; z-index: 500; inset-inline-end: 12px; bottom: 12px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--card-bg); color: var(--text-color); padding: 7px 12px; box-shadow: var(--shadow-sm); }
 .inst-schedule-map-sheet { display: none; }
 .inst-schedule-pin-wrap { position: relative; width: 180px; }
-.inst-schedule-pin { margin: 0 auto; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 5px rgb(0 0 0 / 45%); }
+.inst-schedule-pin { margin: 0 auto; line-height: 0; transform-origin: 50% 100%; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 40%)); }
 .inst-schedule-pin-label { margin-top: 4px; padding: 3px 7px; border-radius: 6px; background: rgb(255 255 255 / 92%); color: #1f272e; box-shadow: 0 1px 4px rgb(0 0 0 / 25%); font-size: 11px; line-height: 1.25; text-align: center; }
 .inst-schedule-pin-label b, .inst-schedule-pin-label span { display: block; }
 .inst-schedule-pin-ac { font-weight: 700; }
-.leaflet-marker-icon.selected .inst-schedule-pin { transform: scale(1.6); box-shadow: 0 0 0 7px rgb(37 99 235 / 25%); }
+.leaflet-marker-icon.selected .inst-schedule-pin { transform: scale(1.35); filter: drop-shadow(0 0 7px rgb(37 99 235 / 75%)) drop-shadow(0 2px 3px rgb(0 0 0 / 40%)); }
 .inst-schedule-calendar-wrap { display: flex; gap: 16px; align-items: flex-start; }
 .inst-schedule-calendar-panel { width: 330px; flex: none; }
 .inst-schedule-calendar-panel h3, .inst-schedule-calendar-main h3 { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
@@ -294,3 +294,77 @@ body[data-route^="Form/Installation Work Order"] .layout-main-section { box-sizi
 	.inst-native.inst-reports { padding-inline: 12px; }
 	body[data-route^="Form/Installation Work Order"] .layout-main-section { padding-inline: 12px; }
 }
+
+.inst-native .inst-schedule-filters-btn {display:inline-flex;align-items:center;margin:0}
+.inst-native .inst-schedule-tabs {border-bottom:1px solid var(--border-color);gap:var(--margin-sm)}
+.inst-native .inst-schedule-tabs .btn {background:transparent;color:var(--text-muted);border:0;border-radius:0;padding:9px 12px}
+.inst-native .inst-schedule-tabs .btn.active {background:transparent;color:var(--text-color);box-shadow:inset 0 -2px var(--text-color)}
+.inst-native .inst-table-wrap {border-radius:var(--border-radius-md)}
+.inst-native .inst-native-title {font-size:var(--text-lg)}
+.inst-native .inst-board {display:flex;gap:12px;overflow-x:auto;align-items:stretch;padding-bottom:12px}
+.inst-board section {flex:1 0 225px;background:var(--subtle-fg);padding:12px;border-radius:var(--border-radius-lg)}
+.inst-board button {width:100%;display:grid;gap:4px;background:var(--card-bg);border:1px solid var(--border-color);color:var(--text-color);border-radius:var(--border-radius-md);padding:12px;text-align:start!important;margin-top:8px}
+.inst-board button:hover {border-color:var(--text-muted)}
+.inst-board small {color:var(--text-muted)}
+@media(max-width:767px) {
+ .inst-native .inst-schedule-tabs {flex-wrap:nowrap;overflow-x:auto}
+ .inst-native .inst-schedule-tabs .btn {flex:none}
+ .inst-native .inst-footer {flex-wrap:wrap}
+ .inst-native .inst-table-wrap:has(tr.inst-row-located,tr.inst-row-unlocated) {border:0;background:transparent}
+ .inst-native table:has(tr.inst-row-located,tr.inst-row-unlocated) thead {display:none}
+ .inst-native table:has(tr.inst-row-located,tr.inst-row-unlocated) tbody {display:grid;gap:12px}
+ .inst-native tr[data-work-order]:is(.inst-row-located,.inst-row-unlocated) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-radius:var(--border-radius-lg);border:1px solid var(--border-color);padding:12px;background:var(--card-bg)}
+ .inst-native tr[data-work-order] td[data-label] {padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+ .inst-native tr[data-work-order] td[data-label]:nth-child(n+3) {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .inst-native tr[data-work-order] td[data-label]:nth-child(n+3)::before {content:attr(data-label);color:var(--text-muted);flex:none;font-size:var(--text-sm)}
+}
+
+/* Installation list, including the native list header. */
+.inst-crew-col,.inst-pin-col {display:flex;align-items:center;min-width:0;line-height:1.5;padding:4px 8px;white-space:normal;overflow-wrap:anywhere}
+.inst-crew-col {flex:1.8 1 0%;min-width:190px}
+.inst-pin-col {flex:0 0 72px;justify-content:center;text-align:center}
+.inst-route-pin {display:inline-grid;place-items:center;color:var(--blue-600,#1967d2)!important;width:30px;height:30px;border-radius:8px}
+.inst-route-pin:hover {background:var(--subtle-fg)}
+.inst-no-pin {color:#dc2626;font-size:23px;font-weight:600;line-height:24px}
+.list-row:has(.inst-crew-col),.list-row-container:has(.inst-crew-col),.list-row:has(.inst-crew-col)>.level-left {height:auto!important;min-height:40px;max-height:none!important}
+.list-row:has(.inst-crew-col)>.level-left,.list-row-head:has(.inst-crew-col)>.list-header-subject {flex:1 1 0;min-width:0}
+@media(max-width:767px){
+ .list-row-head .inst-crew-col,.list-row-head .inst-pin-col {display:none}
+ .list-row:has(.inst-crew-col)>.level-left {flex-wrap:wrap}
+ .inst-crew-col {order:30;flex:1 0 72%;min-width:0;font-size:12px}
+ .inst-pin-col {order:29;flex-basis:38px}
+}
+/* The time axis follows reading direction. Each crew stays in view. */
+.inst-schedule-gantt {width:100%;max-width:100%;overflow:auto;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg);max-height:67vh;isolation:isolate}
+.inst-schedule-gantt-inner {width:100%;position:relative}
+.inst-schedule-gantt-row {display:grid;grid-template-columns:180px minmax(0,1fr);border-bottom:1px solid var(--border-color)}
+.inst-schedule-gantt-head {position:sticky;top:0;background:var(--subtle-fg);z-index:6}
+.inst-schedule-gantt-member {position:sticky;inset-inline-start:0;z-index:4;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;background:var(--card-bg);padding:10px 14px;border-inline-end:1px solid var(--border-color);font-weight:600;overflow-wrap:anywhere}
+.inst-schedule-gantt-member small,.inst-schedule-gantt-ruler small {color:var(--text-muted);font-size:11px;font-weight:400}
+.inst-schedule-gantt-head .inst-schedule-gantt-member {background:var(--subtle-fg)}
+.inst-schedule-gantt-ruler,.inst-schedule-gantt-track {position:relative;min-width:0;overflow:hidden}
+.inst-schedule-gantt-ruler {height:52px;display:flex;align-items:stretch}
+.inst-schedule-gantt-ruler>span {position:static!important;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;border-inline-end:1px solid var(--border-color);white-space:nowrap;font-variant-numeric:tabular-nums}
+.inst-schedule-gantt-ruler>span[dir=ltr] {flex:none;position:absolute!important;top:16px;direction:inherit;border:none;padding-inline-start:5px}
+.inst-schedule-gantt-track>i {position:absolute;inset-block:0;border-inline-start:1px solid var(--border-color);pointer-events:none}
+.inst-schedule-gantt-bar {position:absolute;box-sizing:border-box;overflow:hidden;white-space:nowrap;display:flex;flex-direction:column;justify-content:center;gap:2px;height:50px;padding:4px 9px;margin-inline-start:3px;cursor:pointer;background:var(--card-bg);background:color-mix(in srgb,var(--bar) 11%,var(--card-bg));color:var(--text-color);border-inline-start:4px solid var(--bar);border-radius:7px;line-height:1.35;z-index:1;text-align:start;user-select:none}
+.inst-schedule-gantt-bar strong,.inst-schedule-gantt-bar small {display:block;text-overflow:ellipsis;overflow:hidden}
+.inst-schedule-gantt-bar small {font-size:11px;color:var(--text-color);text-align:center}
+.inst-schedule-gantt-bar:hover {box-shadow:inset 0 0 0 1px var(--bar)}
+.inst-schedule-rg-bar.is-overdue {outline:1px solid #dc2626}
+.inst-schedule-rg-bar.is-conflict {outline:2px dashed #dc2626}
+.inst-schedule .inst-schedule-today-band {pointer-events:none;z-index:0}
+.inst-schedule-gantt-ruler .inst-schedule-today {color:var(--blue-600);background:rgb(37 99 235 / 9%)}
+.inst-schedule-pane,.inst-schedule [data-body] {min-width:0;max-width:100%}
+@media(max-width:700px){
+ .inst-schedule-gantt-row {grid-template-columns:105px minmax(0,1fr)}
+ .inst-schedule-gantt-member {padding:7px;font-size:12px}
+}
+.inst-orders-list [data-fieldname="scheduled_start_time"] {display:none!important}
+@media(min-width:1100px){
+ .inst-orders-list .list-row-col.list-subject {flex:0 0 150px!important;min-width:150px}
+ .inst-orders-list [data-fieldname="scheduled_date"] {flex:0 0 126px!important;min-width:126px}
+ .inst-orders-list [data-fieldname="status_field"] {min-width:135px}
+ .inst-orders-list .inst-crew-col {flex:2 1 0;min-width:230px}
+}
+.inst-schedule-gantt-ruler>span[dir=ltr] {unicode-bidi:plaintext}

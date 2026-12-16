@@ -746,7 +746,7 @@ class InstallationWorkOrder(Document):
 	def validate_close_requirements(self):
 		"""Extra gates for closing (on top of approval).
 
-		- A submitted Sales Invoice must exist for the Work Order, unless
+		- A linked Sales Invoice (draft or submitted) must exist, unless
 		  a manager explicitly ticked Close Without Invoice.
 		- The money is NOT a close gate: approval/close is not linked
 		  to Accounts submitting a non-cash draft or to cash being
@@ -762,14 +762,22 @@ class InstallationWorkOrder(Document):
 		if not has_billable_service_items(self):
 			return
 		if not self.get("close_without_invoice"):
+			# A linked invoice draft is enough to close: the owner
+			# creates the draft, then closes without being asked
+			# about the invoice again; the draft stays a draft
+			# for Accounts to submit later (owner, 2026-12-15).
 			has_invoice = frappe.db.exists(
 				"Sales Invoice",
-				{"custom_installation_work_order": self.name, "docstatus": 1, "is_return": 0},
+				{
+					"custom_installation_work_order": self.name,
+					"docstatus": ["in", [0, 1]],
+					"is_return": 0,
+				},
 			)
 			if not has_invoice and self.get("sales_invoice"):
-				has_invoice = (
-					frappe.db.get_value("Sales Invoice", self.sales_invoice, "docstatus") == 1
-				)
+				has_invoice = frappe.db.get_value(
+					"Sales Invoice", self.sales_invoice, "docstatus"
+				) in (0, 1)
 			if not has_invoice and self.get("sales_order"):
 				has_invoice = frappe.db.exists(
 					"Sales Invoice Item", {"sales_order": self.sales_order, "docstatus": 1}

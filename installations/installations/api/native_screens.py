@@ -379,7 +379,7 @@ person.get("employee") == employee
             # same as the pin inside the work order.
             row.location_url = (
                 "https://www.google.com/maps/dir/?api=1&destination="
-                f"{coordinates['lat']},{coordinates['lng']}"
+                f"{coordinates['lat']},{coordinates['lng']}&travelmode=driving&dir_action=navigate"
             )
         elif location_link.startswith(("http://", "https://")):
             row.location_url = location_link
@@ -606,7 +606,7 @@ def _installation_counts(rows):
 
 
 @frappe.whitelist()
-def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None):
+def get_schedule(from_date=None, to_date=None, search=None, status=None, employee=None, include_cancelled=0):
     """Native schedule data for Map/Calendar/Grid/Timeline/Gantt.
 
     Manager/supervisor only. Resources are active Employees whose
@@ -623,7 +623,7 @@ def get_schedule(from_date=None, to_date=None, search=None, status=None, employe
     rows = frappe.get_all(
         "Installation Work Order",
         filters={
-            "status": ["!=", "Cancelled"],
+            **({} if cint(include_cancelled) else {"status": ["!=", "Cancelled"]}),
             "scheduled_date": ["between", [from_date, to_date]],
         },
         fields=[

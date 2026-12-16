@@ -1,0 +1,18 @@
+{
+ "doctype": "Number Card",
+ "name": "Awaiting Installation Approval",
+ "module": "Installations",
+ "creation": "2026-12-15 18:51:00.000000",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "label": "Awaiting Installation Approval",
+ "is_standard": 1,
+ "is_public": 1,
+ "type": "Document Type",
+ "function": "Count",
+ "document_type": "Installation Work Order",
+ "filters_json": "[[\"Installation Work Order\", \"status\", \"=\", \"Done - Pending Approval\"], [\"Installation Work Order\", \"work_approved\", \"=\", 0]]",
+ "dynamic_filters_json": "[]",
+ "show_percentage_stats": 0,
+ "modified": "2026-12-15 19:03:00.000000"
+}

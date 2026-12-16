@@ -109,10 +109,13 @@ def _team_condition(doctype, allowed):
 
 
 def sales_order_query(user=None):
+	user = user or frappe.session.user
 	allowed = get_allowed_sales_persons(user)
 	if allowed is None:
 		return ""
 	if not allowed:
+		if "Custom Sales User" in frappe.get_roles(user):
+			return "`tabSales Order`.`owner` = " + frappe.db.escape(user)
 		return "1 = 0"
 	return _team_condition("Sales Order", allowed)
 
@@ -176,6 +179,11 @@ def _doc_sales_persons(doc, doctype):
 
 
 def _doc_permission(doc, doctype, user=None, ptype=None, permission_type=None):
+	user = user or frappe.session.user
+	if doctype == "Sales Order" and "Custom Sales User" in frappe.get_roles(user):
+		ptype = ptype or permission_type
+		if doc.owner == user or (doc.is_new() and ptype == "create"):
+			return True
 	allowed = get_allowed_sales_persons(user)
 	if allowed is None:
 		return True

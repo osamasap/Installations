@@ -125,28 +125,34 @@
 			"desk/installations/installations", "app/installations/installations",
 			"desk/workspace/installations", "app/workspace/installations",
 		].indexOf(p) !== -1) {
-			return "/desk/installations/installation-native-work-orders";
+			return "/desk/installations/installation-work-order";
+		}
+		var route0 = route_slug_and_tail(p);
+		if (route0.slug === "installation-native-work-orders") {
+			var names0 = new URLSearchParams(window.location.search).get("names");
+			return "/desk/installations/installation-work-order" + (names0
+				? "?name=" + encodeURIComponent(JSON.stringify(["in", names0.split(",").filter(Boolean)]))
+				: "");
+		}
+		if (route0.slug === "installation-native-dashboard") {
+			return is_pure_technician() ? "/desk/installations/installation-work-order" : "/desk/installations/installation-overview";
+		}
+		if (route0.slug === "installation-native-reports") {
+			if (is_pure_technician()) return "/desk/installations/installation-work-order";
+			var reportNames = { status: "Installation Order Status", performance: "Installation Team Performance", collections: "Installation Collections", revenue: "Installation Revenue", bundles: "Installation Bundles", maintenance: "Installation Maintenance", services: "Installation Services", activity: "Installation Activity" };
+			return reportNames[route0.tail[0]]
+				? "/desk/installations/query-report/" + encodeURIComponent(reportNames[route0.tail[0]])
+				: "/desk/installations/installation-overview";
 		}
 		var route = route_slug_and_tail(p);
-		if (route.slug === "installation-work-order") {
-			if (route.tail.length && LIST_VIEW_SEGMENTS.indexOf(route.tail[0]) === -1) {
-				return null; // the form itself
-			}
-			var names = names_from_name_filter();
-			if (names.length === 1) {
-				return "/desk/installations/installation-work-order/" + encodeURIComponent(names[0]);
-			}
-			if (names.length) {
-				return "/desk/installations/installation-native-work-orders?names=" +
-					names.map(encodeURIComponent).join(",");
-			}
-			return "/desk/installations/installation-native-work-orders";
-		}
+		if (route.slug === "installation-work-order") return null;
 		if (CHILD_DOCTYPE_SLUGS.indexOf(route.slug) !== -1) {
-			return "/desk/installations/installation-native-work-orders";
+			return "/desk/installations/installation-work-order";
 		}
 		if (route.slug === "installation-activity-log") {
-			return "/desk/installations/installation-native-reports/activity";
+			return is_pure_technician()
+				? "/desk/installations/installation-work-order"
+				: "/desk/installations/query-report/Installation%20Activity";
 		}
 		return null;
 	}
@@ -166,101 +172,99 @@
 			event.stopPropagation();
 			var names = (chip.getAttribute("data-unlocated-names") || "")
 				.split(",").filter(Boolean);
-			window.location.href =
-				"/desk/installations/installation-native-work-orders" +
+			window.location.href = "/desk/installations/installation-work-order" +
 				(names.length
-					? "?names=" + names.map(encodeURIComponent).join(",")
+					? "?name=" + encodeURIComponent(JSON.stringify(["in", names]))
 					: "");
 		}, true);
 	}
 
+
 	function redirect_standard_work_order_list() {
 		var target = legacy_route_target(window.location.pathname);
 		if (!target) return false;
-		// Full navigation to the canonical native URL: set_route
-		// would drop the ?names= filter intent.
 		window.location.replace(target);
 		return true;
 	}
 
 	function is_allowed_tech_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
-		// No other document at all for pure field staff, not even User.
+		try { p = decodeURIComponent(p); } catch (e) {}
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
-		if (p.indexOf("app/installation-work-order/") === 0) return true;
-		if (p.indexOf("desk/installations/installation-work-order/") === 0) return true;
-		if (p.indexOf("desk/installation-work-order/") === 0) return true;
-		if (p === "app/installation-native-work-orders") return true;
-		if (p === "desk/installations/installation-native-work-orders") return true;
-		return false;
+		// Standard Work Order list + form only; nothing else.
+		return (
+			p === "desk/installations/installation-work-order" ||
+			p === "desk/installation-work-order" ||
+			p === "app/installation-work-order" ||
+			p.indexOf("desk/installations/installation-work-order/") === 0 ||
+			p.indexOf("desk/installation-work-order/") === 0 ||
+			p.indexOf("app/installation-work-order/") === 0
+		);
 	}
 
 	function is_allowed_supervisor_path(path) {
 		var p = (path || window.location.pathname || "").replace(/^\/+|\/+$/g, "");
+		try { p = decodeURIComponent(p); } catch (e) {}
 		if (is_own_user_form(p)) return true;
 		if (p === "" || p === "index" || p === "login" || p === "logout") return true;
 		var allowed = [
-			"desk/installations/installation-native-work-orders",
+			"desk/installations/installation-work-order",
+			"desk/installation-work-order",
+			"app/installation-work-order",
+			"desk/installations/installation-overview",
+			"desk/installation-overview",
 			"desk/installations/installation-native-schedule",
-			"desk/installations/installation-native-reports",
-			"desk/installations/installation-native-dashboard",
-			"app/installation-native-work-orders",
 			"app/installation-native-schedule",
-			"app/installation-native-reports",
-			"app/installation-native-dashboard",
 		];
 		if (allowed.indexOf(p) !== -1) return true;
-		return p.indexOf("desk/installations/installation-native-reports/") === 0 ||
-			p.indexOf("app/installation-native-reports/") === 0 ||
-			p.indexOf("desk/installation-work-order/") === 0 ||
+		return (
 			p.indexOf("desk/installations/installation-work-order/") === 0 ||
-			p.indexOf("app/installation-work-order/") === 0;
+			p.indexOf("desk/installation-work-order/") === 0 ||
+			p.indexOf("app/installation-work-order/") === 0 ||
+			p.indexOf("desk/installations/query-report/") === 0 ||
+			p.indexOf("desk/query-report/") === 0 ||
+			p.indexOf("app/query-report/") === 0
+		);
 	}
 
 	function go_to_work_orders() {
 		if (is_allowed_tech_path(window.location.pathname)) return;
-		if (window.frappe && frappe.set_route) {
-			frappe.set_route("installation-native-work-orders");
-		} else {
-			window.location.href = "/desk/installations/installation-native-work-orders";
-		}
+		window.location.href = "/desk/installations/installation-work-order";
 	}
 
 	function go_to_supervisor_home() {
 		if (is_allowed_supervisor_path(window.location.pathname)) return;
-		window.location.href = "/desk/installations/installation-native-work-orders";
+		window.location.href = "/desk/installations/installation-work-order";
 	}
 
 	function inject_css() {
 		if (document.getElementById("tech-lockdown-css")) return;
 		var css = [
-			// Technician: hide everything.
-						// New Desk (v16): the navigation is the Dock (vertical rail),
-			// not a horizontal .navbar. Hide the whole Dock (rail +
-			// search + notifications + settings + module buttons +
-			// user menu), the body sidebar, and the breadcrumbs.
+			// Pure technician/driver: NO main sidebar with all
+			// modules, no Dock rail, no breadcrumbs. Only their
+			// Work Orders list/form (plus logout/bell/custody).
 			"body.tech-locked #desk-dock,",
-			"body.tech-locked .dock { display: none !important; }",
+			"body.tech-locked .dock,",
+			"body.tech-locked .body-sidebar-container,",
 			"body.tech-locked .body-sidebar,",
-			"body.tech-locked .layout-side-section { display: none !important; }",
+			"body.tech-locked .sidebar-panel,",
+			"body.tech-locked .sidebar-collapse-arrow,",
+			"body.tech-locked .desk-mobile-sheet,",
+			"body.tech-locked .desk-mobile-sheet-dock,",
+			"body.tech-locked .desk-mobile-sheet-sidebar,",
+			"body.tech-locked .layout-side-section,",
 			"body.tech-locked .navbar-breadcrumbs { display: none !important; }",
-			"body.tech-locked .layout-main-section { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; }",
+			"body.tech-locked .layout-main-section { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }",
 			"body.tech-locked .desk-page,",
-			"body.tech-locked .page-container { margin-left: 0 !important; }",
-			// Supervisor: hide only the Dock (module rail). The
-			// Installations sidebar stays visible (they need it).
+			"body.tech-locked .page-container { margin-left: 0 !important; margin-right: 0 !important; }",
+			// Supervisor: hide only the Dock (module rail); the
+			// Installations sidebar stays.
 			"body.supervisor-locked #desk-dock,",
 			"body.supervisor-locked .dock { display: none !important; }",
-"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
+			"#tech-lockdown-logout { position: fixed; top: 10px; right: 12px; z-index: 1050; padding: 6px 14px; font-size: 13px; font-weight: 600; color: #fff; background: #5e2b8a; border: 1px solid #5e2b8a; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-logout:hover { background: #4c2270; }",
-			// Notification bell next to the Logout button (technician
-			// only, Osama 2026-12-01): the panel above the cash card
-			// took too much space, so the notifications live here.
-			// `right` is set from JS (it sits left of the Logout
-			// button, whose width depends on the language).
 			"#tech-lockdown-bell { position: fixed; top: 10px; z-index: 1050; padding: 6px 10px; line-height: 0; color: #6c7680; background: #fff; border: 1px solid #d1d8dd; border-radius: 6px; cursor: pointer; }",
 			"#tech-lockdown-bell:hover { background: #f5f7fa; }",
-			// New notifications: the bell takes the alert colour.
 			"#tech-lockdown-bell.has-unread { color: #d92d20; background: #fef3f2; border-color: #d92d20; }",
 			"#tech-lockdown-bell .tech-bell-badge { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; text-align: center; }",
 			"#tech-lockdown-custody { position: fixed; top: 10px; z-index: 1050; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; max-width: calc(100vw - 190px); padding: 5px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border: 1px solid #f6d365; border-radius: 8px; background: #fff8e1; color: #7a5b00; font-size: 13px; font-weight: 600; }",

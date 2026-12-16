@@ -1,0 +1,18 @@
+{
+ "doctype": "Number Card",
+ "name": "Work Orders Due Today",
+ "module": "Installations",
+ "creation": "2026-12-15 18:51:00.000000",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "label": "Work Orders Due Today",
+ "is_standard": 1,
+ "is_public": 1,
+ "type": "Document Type",
+ "function": "Count",
+ "document_type": "Installation Work Order",
+ "filters_json": "[[\"Installation Work Order\", \"scheduled_date\", \"Timespan\", \"today\"], [\"Installation Work Order\", \"status\", \"in\", [\"Open\", \"Assigned\", \"In Progress\"]]]",
+ "dynamic_filters_json": "[]",
+ "show_percentage_stats": 0,
+ "modified": "2026-12-15 19:03:00.000000"
+}

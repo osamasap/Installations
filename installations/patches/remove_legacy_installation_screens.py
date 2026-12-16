@@ -19,6 +19,9 @@ LEGACY_PAGES = [
     "installation-warehouse",
     "installation-treasury",
     "installation-studio",
+    "installation-native-work-orders",
+    "installation-native-dashboard",
+    "installation-native-reports",
 ]
 
 LEGACY_WORKSPACES = [

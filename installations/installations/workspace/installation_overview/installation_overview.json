@@ -1,0 +1,148 @@
+{
+ "doctype": "Workspace",
+ "name": "Installation Overview",
+ "module": "Installations",
+ "creation": "2026-12-15 18:51:00.000000",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "title": "Installation Overview",
+ "label": "Installation Overview",
+ "app": "installations",
+ "public": 1,
+ "standard": 1,
+ "type": "Workspace",
+ "icon": "tool",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Installation Manager"
+  }
+ ],
+ "content": "[{\"id\": \"ins0000000\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Open Installation Work Orders\", \"col\": 3}}, {\"id\": \"ins0000001\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Work Orders In Progress\", \"col\": 3}}, {\"id\": \"ins0000002\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Awaiting Installation Approval\", \"col\": 3}}, {\"id\": \"ins0000003\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Completed Installation Work Orders\", \"col\": 3}}, {\"id\": \"ins0000004\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Closed Installation Orders\", \"col\": 3}}, {\"id\": \"ins0000005\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Work Orders Due Today\", \"col\": 3}}, {\"id\": \"ins0000006\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Overdue work orders\", \"col\": 3}}, {\"id\": \"ins0000007\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Total Work Orders\", \"col\": 3}}, {\"id\": \"ins0000008\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Installation Order Distribution\", \"col\": 6}}, {\"id\": \"ins0000009\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Monthly Installation Orders\", \"col\": 6}}, {\"id\": \"ins0000010\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Work Order\", \"col\": 4}}, {\"id\": \"ins0000011\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Schedule\", \"col\": 4}}, {\"id\": \"ins0000012\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Reports\", \"col\": 4}}, {\"id\": \"ins0000013\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Order Status\", \"col\": 4}}, {\"id\": \"ins0000014\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Team Performance\", \"col\": 4}}, {\"id\": \"ins0000015\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Collections\", \"col\": 4}}, {\"id\": \"ins0000016\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Revenue\", \"col\": 4}}, {\"id\": \"ins0000017\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Bundles\", \"col\": 4}}, {\"id\": \"ins0000018\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Maintenance\", \"col\": 4}}, {\"id\": \"ins0000019\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Services\", \"col\": 4}}, {\"id\": \"ins0000020\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Installation Activity\", \"col\": 4}}]",
+ "number_cards": [
+  {
+   "label": "Open Installation Work Orders",
+   "number_card_name": "Open Installation Work Orders"
+  },
+  {
+   "label": "Work Orders In Progress",
+   "number_card_name": "Work Orders In Progress"
+  },
+  {
+   "label": "Awaiting Installation Approval",
+   "number_card_name": "Awaiting Installation Approval"
+  },
+  {
+   "label": "Completed Installation Work Orders",
+   "number_card_name": "Completed Installation Work Orders"
+  },
+  {
+   "label": "Closed Installation Orders",
+   "number_card_name": "Closed Installation Orders"
+  },
+  {
+   "label": "Work Orders Due Today",
+   "number_card_name": "Work Orders Due Today"
+  },
+  {
+   "label": "Overdue work orders",
+   "number_card_name": "Overdue work orders"
+  },
+  {
+   "label": "Total Work Orders",
+   "number_card_name": "Total Work Orders"
+  }
+ ],
+ "charts": [
+  {
+   "chart_name": "Installation Order Distribution",
+   "label": "Installation Order Distribution"
+  },
+  {
+   "chart_name": "Monthly Installation Orders",
+   "label": "Monthly Installation Orders"
+  }
+ ],
+ "shortcuts": [
+  {
+   "label": "Installation Work Order",
+   "type": "DocType",
+   "link_to": "Installation Work Order",
+   "doc_view": "List",
+   "report_ref_doctype": null
+  },
+  {
+   "label": "Installation Schedule",
+   "type": "Page",
+   "link_to": "installation-native-schedule",
+   "doc_view": "",
+   "report_ref_doctype": null
+  },
+  {
+   "label": "Installation Reports",
+   "type": "Page",
+   "link_to": "Installation Overview",
+   "doc_view": "",
+   "report_ref_doctype": null
+  },
+  {
+   "label": "Installation Order Status",
+   "type": "Report",
+   "link_to": "Installation Order Status",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Team Performance",
+   "type": "Report",
+   "link_to": "Installation Team Performance",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Collections",
+   "type": "Report",
+   "link_to": "Installation Collections",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Revenue",
+   "type": "Report",
+   "link_to": "Installation Revenue",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Bundles",
+   "type": "Report",
+   "link_to": "Installation Bundles",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Maintenance",
+   "type": "Report",
+   "link_to": "Installation Maintenance",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Services",
+   "type": "Report",
+   "link_to": "Installation Services",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  },
+  {
+   "label": "Installation Activity",
+   "type": "Report",
+   "link_to": "Installation Activity",
+   "doc_view": "",
+   "report_ref_doctype": "Installation Work Order"
+  }
+ ],
+ "modified": "2026-12-15 19:03:00.000000"
+}
